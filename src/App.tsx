@@ -1,0 +1,121 @@
+import React from 'react';
+import { StoreProvider, useStore } from './context/StoreContext';
+import { LanguageProvider } from './context/LanguageContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Header } from './components/Header';
+import { Footer } from './components/Footer';
+import { FloatingWhatsApp } from './components/FloatingWhatsApp';
+import { QuickViewModal } from './components/QuickViewModal';
+import { ToastContainer } from './components/ToastContainer';
+import { HomePage } from './pages/HomePage';
+import { CatalogPage } from './pages/CatalogPage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
+import { CartPage } from './pages/CartPage';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
+import { OrderTrackingPage } from './pages/OrderTrackingPage';
+import { AccountPage } from './pages/AccountPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { ContactPage } from './pages/ContactPage';
+import { BlogPage } from './pages/BlogPage';
+import { InfoPolicyPage, type InfoPageKind } from './pages/InfoPolicyPage';
+
+const INFO_ROUTES = new Set<InfoPageKind>([
+  'about',
+  'faq',
+  'shipping-policy',
+  'return-policy',
+  'privacy-policy',
+  'terms',
+  'cookie-policy',
+]);
+
+const AppRouter: React.FC = () => {
+  const { pathname, customerToken, customerProfile, firebaseUser } = useStore();
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const isAuthenticated = Boolean(firebaseUser || (customerToken && customerProfile));
+  const isAuthScreen =
+    (clean === '/login' || clean === '/register' || clean === '/account') && !isAuthenticated;
+
+  let page: React.ReactNode;
+
+  if (clean === '/') {
+    page = <HomePage />;
+  } else if (clean === '/categories') {
+    page = <CatalogPage mode="categories-dir" />;
+  } else if (clean.startsWith('/category/')) {
+    const slug = clean.slice('/category/'.length);
+    page = <CatalogPage mode="category" categorySlug={decodeURIComponent(slug)} />;
+  } else if (clean === '/search') {
+    page = <CatalogPage mode="search" />;
+  } else if (clean === '/wishlist') {
+    page = <CatalogPage mode="wishlist" />;
+  } else if (clean.startsWith('/product/')) {
+    const slug = clean.slice('/product/'.length);
+    page = <ProductDetailPage slug={decodeURIComponent(slug)} />;
+  } else if (clean === '/cart') {
+    page = <CartPage />;
+  } else if (clean === '/checkout') {
+    page = <CheckoutPage />;
+  } else if (clean === '/order-confirmation') {
+    page = <OrderConfirmationPage />;
+  } else if (clean === '/track-order') {
+    page = <OrderTrackingPage />;
+  } else if (clean === '/login') {
+    page = <AccountPage initialMode="login" />;
+  } else if (clean === '/register') {
+    page = <AccountPage initialMode="register" />;
+  } else if (clean === '/account') {
+    page = <AccountPage initialMode="login" />;
+  } else if (clean === '/admin') {
+    page = <AdminDashboardPage />;
+  } else if (clean === '/blog' || clean === '/updates') {
+    page = <BlogPage />;
+  } else if (clean.startsWith('/blog/')) {
+    const slug = clean.slice('/blog/'.length);
+    page = <BlogPage slug={decodeURIComponent(slug)} />;
+  } else if (clean === '/ebooks') {
+    page = <CatalogPage mode="category" categorySlug="ebooks" />;
+  } else if (clean === '/contact') {
+    page = <ContactPage />;
+  } else if (INFO_ROUTES.has(clean.slice(1) as InfoPageKind)) {
+    page = <InfoPolicyPage kind={clean.slice(1) as InfoPageKind} />;
+  } else {
+    page = <HomePage />;
+  }
+
+  if (isAuthScreen) {
+    return (
+      <div className="h-dvh w-full overflow-hidden bg-[#131921] text-[#0F1111]">
+        {page}
+        <ToastContainer />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111]">
+      <Header />
+      <div className="flex-1">{page}</div>
+      <Footer />
+      {!clean.startsWith('/product/') &&
+        clean !== '/cart' &&
+        clean !== '/checkout' &&
+        clean !== '/admin' && <FloatingWhatsApp />}
+      <QuickViewModal />
+      <ToastContainer />
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <LanguageProvider>
+        <StoreProvider>
+          <AppRouter />
+        </StoreProvider>
+      </LanguageProvider>
+    </ErrorBoundary>
+  );
+}

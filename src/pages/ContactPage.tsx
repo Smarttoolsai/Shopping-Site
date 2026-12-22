@@ -1,0 +1,198 @@
+import React, { useState } from 'react';
+import { Clock, Mail, MapPin, PhoneCall, Send } from 'lucide-react';
+import { usePageSeo } from '../context/StoreContext';
+import { SocialIcon } from '../components/SocialIcons';
+import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { apiRequest } from '../utils/api';
+
+export const ContactPage: React.FC = () => {
+  usePageSeo(
+    'Contact Us',
+    'Reach BazarMart BD customer support by WhatsApp, direct phone, email, or our Tejgaon, Dhaka office.'
+  );
+
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', subject: '', message: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resultMsg, setResultMsg] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setResultMsg(null);
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ message: string }>('/api/contact', {
+        method: 'POST',
+        body: JSON.stringify(form),
+      });
+      setResultMsg(res.message);
+      setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
+    } catch (err) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message: string }).message)
+          : 'Could not submit inquiry.';
+      setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="max-w-[1200px] mx-auto px-4 lg:px-6 py-10">
+      <div className="mb-8 max-w-2xl">
+        <p className="text-xs font-bold text-[#007185] uppercase tracking-wide mb-1">
+          BazarMart BD · Customer Support
+        </p>
+        <h1 className="font-display text-3xl font-extrabold text-[#0F1111]">Contact Us</h1>
+        <p className="text-sm text-[#374151] mt-2 leading-relaxed">
+          Have a question about delivery, Cash on Delivery orders, coupons, or product details? Reach us instantly on WhatsApp, call us directly, or send a message below.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <aside className="lg:col-span-5 bg-white rounded-2xl border border-[#D5D9D9] p-6 space-y-5 shadow-sm">
+          <a
+            href={buildWhatsAppUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-start gap-3 p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] hover:bg-[#D1FAE5] transition-colors btn-press"
+          >
+            <div className="w-10 h-10 rounded-lg bg-[#25D366] text-white flex items-center justify-center shrink-0">
+              <SocialIcon id="whatsapp" className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#065F46]">WhatsApp Customer Service</h2>
+              <p className="text-sm font-semibold text-[#047857] mt-0.5">
+                {SITE_CONFIG.contact.whatsappDisplay}
+              </p>
+              <p className="text-[11px] text-[#065F46]/80 mt-0.5">
+                Tap to start chatting with a ready-made greeting
+              </p>
+            </div>
+          </a>
+
+          <a
+            href={SITE_CONFIG.contact.phoneHref}
+            className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] hover:border-[#F3A847] transition-colors btn-press"
+          >
+            <div className="w-10 h-10 rounded-lg bg-[#232F3E] text-[#FF9900] flex items-center justify-center shrink-0">
+              <PhoneCall className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#0F1111]">Direct Call Support</h2>
+              <p className="text-sm font-semibold text-[#007185] mt-0.5">
+                {SITE_CONFIG.contact.phoneDisplay}
+              </p>
+            </div>
+          </a>
+
+          <a
+            href={SITE_CONFIG.contact.emailHref}
+            className="flex items-start gap-3 px-1"
+          >
+            <div className="w-10 h-10 rounded-lg bg-[#FFFBEB] text-[#B45309] flex items-center justify-center shrink-0">
+              <Mail className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#0F1111]">Email Support</h2>
+              <p className="text-sm text-[#007185] hover:underline mt-0.5">
+                {SITE_CONFIG.contact.emailText}
+              </p>
+            </div>
+          </a>
+
+          <div className="flex items-start gap-3 px-1">
+            <div className="w-10 h-10 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#0F1111]">Address</h2>
+              <p className="text-sm text-[#374151] mt-0.5 leading-snug">
+                {SITE_CONFIG.contact.address}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 px-1">
+            <div className="w-10 h-10 rounded-lg bg-[#F3F4F6] text-[#374151] flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#0F1111]">Business Hours</h2>
+              <p className="text-sm text-[#007600] font-semibold mt-0.5">
+                {SITE_CONFIG.contact.hours}
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={SITE_CONFIG.contact.facebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full h-11 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors btn-press"
+          >
+            <SocialIcon id="facebook" className="w-4 h-4" />
+            <span>Visit Our Facebook Page</span>
+          </a>
+        </aside>
+
+        <section className="lg:col-span-7 bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 space-y-5 shadow-sm">
+          <div>
+            <h2 className="font-display text-lg font-extrabold text-[#0F1111]">Send a Message</h2>
+            <p className="text-xs text-[#565959] mt-1">
+              Submit your inquiry and our customer support team will respond as quickly as possible.
+            </p>
+          </div>
+
+          {error && (
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-2.5 text-sm">
+              {error}
+            </div>
+          )}
+          {resultMsg && (
+            <div role="status" className="bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] rounded-xl px-4 py-3 text-sm font-medium">
+              {resultMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="cnt-name" className="block text-xs font-bold text-[#0F1111] mb-1">Full Name *</label>
+                <input id="cnt-name" required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
+              </div>
+              <div>
+                <label htmlFor="cnt-email" className="block text-xs font-bold text-[#0F1111] mb-1">Email *</label>
+                <input id="cnt-email" type="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="cnt-mobile" className="block text-xs font-bold text-[#0F1111] mb-1">Mobile (optional)</label>
+                <input id="cnt-mobile" type="tel" value={form.mobile} onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm tabular-nums focus:border-[#FA8900] focus:outline-none" />
+              </div>
+              <div>
+                <label htmlFor="cnt-subject" className="block text-xs font-bold text-[#0F1111] mb-1">Subject *</label>
+                <input id="cnt-subject" required value={form.subject} onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="cnt-message" className="block text-xs font-bold text-[#0F1111] mb-1">Message *</label>
+              <textarea id="cnt-message" rows={4} required value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} className="w-full p-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="h-11 px-6 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold inline-flex items-center gap-2 transition-all disabled:opacity-60 btn-press"
+            >
+              <Send className="w-4 h-4" />
+              <span>{busy ? 'Sending...' : 'Send Message'}</span>
+            </button>
+          </form>
+        </section>
+      </div>
+    </main>
+  );
+};

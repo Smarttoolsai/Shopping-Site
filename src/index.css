@@ -1,0 +1,183 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Amazon-inspired deep slate-navy + amber/orange commerce tokens harmonized with BazarMart BD blue logo */
+  --color-amazon-dark: #131921;
+  --color-amazon-nav: #232F3E;
+  --color-amazon-amber: #FF9900;
+  --color-amazon-amber-hover: #F3A847;
+  --color-amazon-gold: #FFD814;
+  --color-amazon-gold-hover: #F7CA00;
+  --color-amazon-orange: #FA8900;
+  --color-amazon-teal: #007185;
+  --color-amazon-deal: #CC0C39;
+  --color-amazon-price: #B12704;
+
+  --color-brand-royal: #007185;
+  --color-brand-royal-hover: #005F70;
+  --color-brand-blue: #1D4ED8;
+  --color-brand-navy: #131921;
+  --color-brand-navy-deep: #0F141B;
+  --color-brand-sky: #F0F9FF;
+  --color-brand-sky-border: #BAE6FD;
+  --color-surface-canvas: #EAEDED;
+  --color-surface-card: #FFFFFF;
+  --color-ink-primary: #0F1111;
+  --color-ink-secondary: #374151;
+  --color-ink-muted: #565959;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color: var(--color-ink-primary);
+    background-color: var(--color-surface-canvas);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #FF9900;
+  }
+
+  :focus-visible {
+    outline: 2px solid #FF9900;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Smooth tactile animations for menus, drawers, modals, dropdowns, and buttons */
+@keyframes menuFadeDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tickerSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  15%, 85% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-menu-in {
+  animation: menuFadeDown 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-drawer-in {
+  animation: drawerSlideIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: backdropFadeIn 200ms ease-out both;
+}
+
+.animate-modal-in {
+  animation: modalPopIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ticker {
+  animation: tickerSlideUp 3200ms ease-in-out both;
+}
+
+.animate-fade-up {
+  animation: fadeInUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.btn-press {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.btn-press:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Hide scrollbars cleanly on horizontal chip rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,0 +1,277 @@
+import type { CartItem, PublicProduct, StoreSettings } from '../types/commerce';
+
+export function formatBDT(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `৳${safe.toLocaleString('en-BD')}`;
+}
+
+export function calculateDiscountPercent(
+  sellingPrice: number,
+  originalPrice?: number
+): number {
+  if (!originalPrice || originalPrice <= sellingPrice || sellingPrice <= 0) {
+    return 0;
+  }
+  return Math.round(((originalPrice - sellingPrice) / originalPrice) * 100);
+}
+
+export function calculateExpectedProfit(
+  sellingPrice: number,
+  supplierCost: number,
+  applicableExpenses = 0
+): number {
+  return Math.round(sellingPrice - supplierCost - applicableExpenses);
+}
+
+export function calculateDeliveryCharge(
+  subtotal: number,
+  zone: 'inside-dhaka' | 'outside-dhaka',
+  settings: Pick<
+    StoreSettings,
+    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold'
+  >
+): number {
+  if (subtotal <= 0) return 0;
+  if (
+    settings.freeDeliveryThreshold > 0 &&
+    subtotal >= settings.freeDeliveryThreshold
+  ) {
+    return 0;
+  }
+  return zone === 'inside-dhaka'
+    ? settings.deliveryChargeInsideDhaka
+    : settings.deliveryChargeOutsideDhaka;
+}
+
+export function calculateCartTotals(
+  items: CartItem[],
+  zone: 'inside-dhaka' | 'outside-dhaka',
+  settings: Pick<
+    StoreSettings,
+    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold'
+  >
+): { subtotal: number; deliveryCharge: number; total: number; itemCount: number } {
+  const subtotal = items.reduce(
+    (sum, item) => sum + item.sellingPrice * item.quantity,
+    0
+  );
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const deliveryCharge = calculateDeliveryCharge(subtotal, zone, settings);
+  return {
+    subtotal,
+    deliveryCharge,
+    total: subtotal + deliveryCharge,
+    itemCount,
+  };
+}
+
+export function upsertCartItem(items: CartItem[], next: CartItem): CartItem[] {
+  const safeMax = Math.max(0, next.maxStock);
+  if (safeMax === 0) return items;
+
+  const keyIndex = items.findIndex(
+    (it) => it.productId === next.productId && (it.variantId || '') === (next.variantId || '')
+  );
+
+  if (keyIndex === -1) {
+    const qty = Math.min(Math.max(1, next.quantity), safeMax);
+    return [...items, { ...next, quantity: qty, maxStock: safeMax }];
+  }
+
+  return items.map((it, idx) => {
+    if (idx !== keyIndex) return it;
+    const mergedQty = Math.min(it.quantity + Math.max(1, next.quantity), safeMax);
+    return {
+      ...it,
+      sellingPrice: next.sellingPrice,
+      originalPrice: next.originalPrice,
+      maxStock: safeMax,
+      quantity: mergedQty,
+    };
+  });
+}
+
+export function updateCartItemQty(
+  items: CartItem[],
+  productId: string,
+  variantId: string | undefined,
+  quantity: number
+): CartItem[] {
+  if (quantity <= 0) {
+    return items.filter(
+      (it) => !(it.productId === productId && (it.variantId || '') === (variantId || ''))
+    );
+  }
+  return items.map((it) => {
+    if (it.productId === productId && (it.variantId || '') === (variantId || '')) {
+      return { ...it, quantity: Math.min(quantity, Math.max(1, it.maxStock)) };
+    }
+    return it;
+  });
+}
+
+export function normalizeBangladeshMobile(input: string): string {
+  const digits = input.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+8801')) return '0' + digits.slice(4);
+  if (digits.startsWith('8801')) return '0' + digits.slice(3);
+  return digits;
+}
+
+export function isValidBangladeshMobile(input: string): boolean {
+  const normalized = normalizeBangladeshMobile(input);
+  return /^01[3-9]\d{8}$/.test(normalized);
+}
+
+export function isValidEmail(input: string): boolean {
+  if (!input.trim()) return true; // optional where specified
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.trim());
+}
+
+export interface CheckoutFormInput {
+  fullName: string;
+  mobile: string;
+  email: string;
+  division: string;
+  district: string;
+  upazila: string;
+  fullAddress: string;
+}
+
+export function validateCheckoutForm(
+  input: CheckoutFormInput
+): Partial<Record<keyof CheckoutFormInput, string>> {
+  const errors: Partial<Record<keyof CheckoutFormInput, string>> = {};
+  if (input.fullName.trim().length < 2) {
+    errors.fullName = 'Please enter your full name (at least 2 characters).';
+  }
+  if (!isValidBangladeshMobile(input.mobile)) {
+    errors.mobile = 'Enter a valid Bangladesh mobile number (e.g. 017XXXXXXXX).';
+  }
+  if (input.email.trim() && !isValidEmail(input.email)) {
+    errors.email = 'Enter a valid email address or leave this blank.';
+  }
+  if (!input.division.trim()) {
+    errors.division = 'Select a division.';
+  }
+  if (!input.district.trim()) {
+    errors.district = 'Select a district.';
+  }
+  if (input.upazila.trim().length < 2) {
+    errors.upazila = 'Enter your upazila or thana.';
+  }
+  if (input.fullAddress.trim().length < 8) {
+    errors.fullAddress = 'Enter your full delivery address (house, road, area).';
+  }
+  return errors;
+}
+
+export type ProductSortOption =
+  | 'featured'
+  | 'bestseller'
+  | 'price-asc'
+  | 'price-desc'
+  | 'discount'
+  | 'newest';
+
+export function filterAndSortProducts(
+  products: PublicProduct[],
+  opts: {
+    query?: string;
+    categorySlug?: string;
+    tag?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    inStockOnly?: boolean;
+    sort?: ProductSortOption;
+  }
+): PublicProduct[] {
+  const q = (opts.query || '').trim().toLowerCase();
+  const cat = (opts.categorySlug || '').trim().toLowerCase();
+
+  let result = products.filter((p) => {
+    if (cat && cat !== 'all') {
+      const matchesCat =
+        p.categorySlug.toLowerCase() === cat ||
+        p.subcategory.toLowerCase().includes(cat.replace(/-/g, ' '));
+      if (cat === 'fashion') {
+        if (!['fashion-clothing', 'mens-fashion', 'womens-fashion'].includes(p.categorySlug)) {
+          return false;
+        }
+      } else if (cat === 'electronics-group') {
+        if (!['electronics', 'mobile-accessories'].includes(p.categorySlug)) {
+          return false;
+        }
+      } else if (cat === 'home-group') {
+        if (!['home-living', 'kitchen-dining'].includes(p.categorySlug)) {
+          return false;
+        }
+      } else if (!matchesCat) {
+        return false;
+      }
+    }
+
+    if (opts.tag && !p.tags.includes(opts.tag as PublicProduct['tags'][number])) {
+      return false;
+    }
+
+    if (opts.inStockOnly && p.stock <= 0) {
+      return false;
+    }
+
+    if (typeof opts.minPrice === 'number' && opts.minPrice >= 0 && p.sellingPrice < opts.minPrice) {
+      return false;
+    }
+    if (typeof opts.maxPrice === 'number' && opts.maxPrice > 0 && p.sellingPrice > opts.maxPrice) {
+      return false;
+    }
+
+    if (q) {
+      const directHaystack = [
+        p.name,
+        p.brand,
+        p.subcategory,
+        p.description,
+        p.sku,
+        ...p.features,
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!directHaystack.includes(q)) return false;
+    }
+
+    return true;
+  });
+
+  const sort = opts.sort || 'featured';
+  result = [...result].sort((a, b) => {
+    switch (sort) {
+      case 'bestseller': {
+        const aBest = a.tags.includes('bestseller') ? 1 : 0;
+        const bBest = b.tags.includes('bestseller') ? 1 : 0;
+        if (aBest !== bBest) return bBest - aBest;
+        return b.createdAt.localeCompare(a.createdAt);
+      }
+      case 'price-asc':
+        return a.sellingPrice - b.sellingPrice;
+      case 'price-desc':
+        return b.sellingPrice - a.sellingPrice;
+      case 'discount':
+        return (
+          calculateDiscountPercent(b.sellingPrice, b.originalPrice) -
+          calculateDiscountPercent(a.sellingPrice, a.originalPrice)
+        );
+      case 'newest':
+        return b.createdAt.localeCompare(a.createdAt);
+      default: {
+        const aNameMatch = q && a.name.toLowerCase().includes(q) ? 1 : 0;
+        const bNameMatch = q && b.name.toLowerCase().includes(q) ? 1 : 0;
+        if (aNameMatch !== bNameMatch) return bNameMatch - aNameMatch;
+        const aFeat = a.tags.includes('featured') ? 1 : 0;
+        const bFeat = b.tags.includes('featured') ? 1 : 0;
+        return bFeat - aFeat;
+      }
+    }
+  });
+
+  return result;
+}

@@ -1,0 +1,1057 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Flame,
+  Globe,
+  Heart,
+  MapPin,
+  Menu,
+  Phone,
+  Search,
+  ShoppingCart,
+  TrendingUp,
+  User,
+  X,
+} from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { SocialIcon } from './SocialIcons';
+import { useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
+import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { formatBDT } from '../utils/commerce';
+
+const MEGA_MENU_GROUPS = [
+  {
+    title: 'Fashion & Apparel',
+    links: [
+      { label: "Men's Fashion", to: '/category/mens-fashion' },
+      { label: "Women's Fashion", to: '/category/womens-fashion' },
+      { label: 'Clothing & Accessories', to: '/category/fashion-clothing' },
+    ],
+  },
+  {
+    title: 'Electronics & Technology',
+    links: [
+      { label: 'Mobile Accessories', to: '/category/mobile-accessories' },
+      { label: 'Audio & Gadgets', to: '/category/electronics' },
+    ],
+  },
+  {
+    title: 'Home & Living',
+    links: [
+      { label: 'Home & Living', to: '/category/home-living' },
+      { label: 'Kitchen & Dining', to: '/category/kitchen-dining' },
+    ],
+  },
+  {
+    title: 'Care, Lifestyle & eBooks',
+    links: [
+      { label: 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
+      { label: 'Watches & Accessories', to: '/category/watches-accessories' },
+      { label: 'Lifestyle Products', to: '/category/lifestyle-products' },
+      { label: 'eBooks & Digital Guides', to: '/category/ebooks' },
+    ],
+  },
+];
+
+export const Header: React.FC = () => {
+  const {
+    navigate,
+    products,
+    categories,
+    settings,
+    cartCount,
+    wishlistIds,
+    recentSearches,
+    recordSearch,
+    clearRecentSearches,
+    deliveryLabel,
+    setDeliveryLabel,
+    customerProfile,
+  } = useStore();
+  const { lang, setLang, toggleLang, t } = useLanguage();
+
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchCategory, setSearchCategory] = useState('all');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [megaOpen, setMegaOpen] = useState(false);
+  const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>('Fashion & Apparel');
+  const [locationMenuOpen, setLocationMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const megaRef = useRef<HTMLDivElement>(null);
+  const locationRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  const popularProducts = useMemo(() => {
+    const featured = products.filter(
+      (p) => p.tags.includes('bestseller') || p.tags.includes('deal') || p.tags.includes('featured')
+    );
+    return (featured.length > 0 ? featured : products).slice(0, 6);
+  }, [products]);
+
+  const suggestions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter((p) => {
+        if (searchCategory !== 'all' && p.categorySlug !== searchCategory) return false;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.brand.toLowerCase().includes(q) ||
+          p.subcategory.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 6);
+  }, [products, searchQuery, searchCategory]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+      if (megaRef.current && !megaRef.current.contains(e.target as Node)) {
+        setMegaOpen(false);
+      }
+      if (locationRef.current && !locationRef.current.contains(e.target as Node)) {
+        setLocationMenuOpen(false);
+      }
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSearchFocused(false);
+        setMegaOpen(false);
+        setMobileSearchOpen(false);
+        setMobileDrawerOpen(false);
+        setLocationMenuOpen(false);
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const executeSearch = (queryOverride?: string) => {
+    const q = (queryOverride ?? searchQuery).trim();
+    if (q) recordSearch(q);
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (searchCategory !== 'all') params.set('category', searchCategory);
+    setSearchFocused(false);
+    setMobileSearchOpen(false);
+    navigate(`/search${params.toString() ? `?${params.toString()}` : ''}`);
+  };
+
+  const handleLink = (to: string) => {
+    setMegaOpen(false);
+    setAccountMenuOpen(false);
+    setMobileDrawerOpen(false);
+    setMobileSearchOpen(false);
+    navigate(to);
+  };
+
+  const accountRoute = customerProfile ? '/account' : '/login';
+
+  return (
+    <>
+      {/* Slim Dismissible Top Announcement Bar */}
+      {!bannerDismissed && settings.showAnnouncementBar !== false && (
+        <div className="bg-[#0F141B] text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-white/10">
+          <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
+            <p className="truncate text-[#E2E8F0] font-medium">
+              {lang === 'bn' ? t.home.announcementDefault : settings.announcementText}
+            </p>
+            <div className="flex items-center gap-4 shrink-0">
+              <a
+                href={SITE_CONFIG.contact.phoneHref}
+                className="hidden md:inline-flex items-center gap-1 text-[#F3A847] hover:text-white transition-colors whitespace-nowrap"
+              >
+                <Phone className="w-3 h-3" />
+                <span>{SITE_CONFIG.contact.phoneDisplay}</span>
+              </a>
+              <a
+                href={buildWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden sm:inline-flex items-center gap-1 text-[#4ADE80] hover:text-white transition-colors whitespace-nowrap"
+              >
+                <SocialIcon id="whatsapp" className="w-3 h-3" />
+                <span>{t.nav.whatsappHelp}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setBannerDismissed(true)}
+                aria-label="Dismiss announcement"
+                className="text-white/60 hover:text-white p-0.5 btn-press"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Amazon-Inspired Sticky Dark Navy Header */}
+      <header className="sticky top-0 z-40 bg-[#131921] text-white shadow-[0_2px_10px_rgba(0,0,0,0.22)]">
+        {/* Primary Row */}
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-[72px] flex items-center justify-between gap-2.5 sm:gap-4 lg:gap-6">
+          {/* Left: Integrated Transparent Logo + Overlaid 3-Line Cut Menu Button + Deliver to */}
+          <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 shrink-0">
+            <button
+              type="button"
+              data-testid="logo-menu-btn"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Open BazarMart BD navigation menu"
+              title="Open Menu"
+              className="group relative inline-flex items-center justify-center w-[74px] h-[56px] sm:w-[86px] sm:h-[60px] rounded-xl px-1 py-0.5 hover:bg-white/[0.06] hover:ring-1 hover:ring-white/25 transition-all shrink-0 btn-press cursor-pointer"
+            >
+              <span className="inline-flex items-center justify-center scale-x-[1.06] transition-transform duration-150 group-hover:scale-x-[1.09]">
+                <BrandLogo variant="light" transparent compact={false} />
+              </span>
+              {/* Razor-sharp 3-line menu cut overlaid across the logo bag emblem */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-[9px] sm:top-[8px] bottom-[21px] sm:bottom-[22px] flex flex-col items-center justify-center gap-[5px] sm:gap-[5.5px]"
+              >
+                <span className="w-[46px] sm:w-[54px] h-[2px] rounded-full bg-white/95 shadow-[0_0_0_1.5px_#131921,0_1px_3px_rgba(0,0,0,0.65)] transition-all duration-150 group-hover:w-[52px] sm:group-hover:w-[60px]" />
+                <span className="w-[38px] sm:w-[44px] h-[2px] rounded-full bg-[#FFD814] shadow-[0_0_0_1.5px_#131921,0_1px_3px_rgba(0,0,0,0.65)] transition-all duration-150 group-hover:w-[52px] sm:group-hover:w-[60px]" />
+                <span className="w-[46px] sm:w-[54px] h-[2px] rounded-full bg-white/95 shadow-[0_0_0_1.5px_#131921,0_1px_3px_rgba(0,0,0,0.65)] transition-all duration-150 group-hover:w-[52px] sm:group-hover:w-[60px]" />
+              </span>
+            </button>
+
+            {/* Delivery Location Selector (Desktop) */}
+            <div ref={locationRef} className="relative hidden xl:block">
+              <button
+                type="button"
+                onClick={() => setLocationMenuOpen((v) => !v)}
+                className="flex items-center gap-1.5 text-left px-2.5 py-1.5 rounded-md hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+              >
+                <MapPin className="w-4 h-4 text-[#FF9900] shrink-0 mt-1" />
+                <span className="leading-tight">
+                  <span className="block text-[11px] text-[#CBD5E1]">{t.nav.deliverTo}</span>
+                  <span className="block text-xs font-bold text-white">{deliveryLabel}</span>
+                </span>
+              </button>
+              {locationMenuOpen && (
+                <div className="absolute left-0 top-full mt-1.5 w-64 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-2.5 z-50 animate-menu-in">
+                  <p className="px-2.5 py-1.5 text-xs font-bold text-[#131921]">
+                    Choose your delivery zone
+                  </p>
+                  {[
+                    { label: 'Dhaka City', fee: settings.deliveryChargeInsideDhaka },
+                    { label: 'Outside Dhaka', fee: settings.deliveryChargeOutsideDhaka },
+                  ].map((zone) => (
+                    <button
+                      key={zone.label}
+                      type="button"
+                      onClick={() => {
+                        setDeliveryLabel(zone.label);
+                        setLocationMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors btn-press ${
+                        deliveryLabel === zone.label
+                          ? 'bg-[#FFF7ED] text-[#B45309] font-bold ring-1 ring-[#FDBA74]'
+                          : 'text-[#0F1111] hover:bg-[#F3F4F6]'
+                      }`}
+                    >
+                      <span>{zone.label}</span>
+                      <span className="tabular-nums font-semibold">{formatBDT(zone.fee)}</span>
+                    </button>
+                  ))}
+                  <p className="px-2.5 pt-2 pb-1 text-[11px] text-[#565959] border-t border-[#E5E7EB] mt-1.5">
+                    Free delivery on orders {formatBDT(settings.freeDeliveryThreshold)}+
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Center: Prominent Amazon-Style Search Bar with Auto-Rotating Trending Hints */}
+          <div ref={searchBoxRef} className="hidden lg:block flex-1 max-w-[700px] relative">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                executeSearch();
+              }}
+              className="flex items-stretch h-10 rounded-lg bg-white ring-2 ring-transparent focus-within:ring-[#FF9900] overflow-hidden transition-shadow shadow-sm"
+              role="search"
+              aria-label="Site product search"
+            >
+              <label htmlFor="desktop-search-cat" className="sr-only">
+                Search category
+              </label>
+              <select
+                id="desktop-search-cat"
+                value={searchCategory}
+                onChange={(e) => setSearchCategory(e.target.value)}
+                className="bg-[#E6E6E6] hover:bg-[#D5D9D9] text-xs font-medium text-[#131921] pl-3 pr-2 border-r border-[#CDCDCD] max-w-[138px] shrink-0 focus:outline-none cursor-pointer transition-colors"
+              >
+                <option value="all">{t.nav.all}</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.slug}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative flex-1 min-w-0 flex items-center">
+                <label htmlFor="desktop-search-input" className="sr-only">
+                  Search products
+                </label>
+                <input
+                  id="desktop-search-input"
+                  type="search"
+                  value={searchQuery}
+                  onFocus={() => setSearchFocused(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchFocused(true);
+                  }}
+                  placeholder={t.nav.searchPlaceholder}
+                  aria-label="Search BazarMart BD products"
+                  className="w-full h-full px-3.5 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none bg-transparent relative z-10"
+                />
+              </div>
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search query"
+                  className="px-2 text-[#565959] hover:text-[#0F1111] relative z-10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+
+              <button
+                type="submit"
+                aria-label="Submit search"
+                className="bg-[#FEBD69] hover:bg-[#F3A847] text-[#131921] px-4 flex items-center justify-center transition-colors shrink-0 btn-press"
+              >
+                <Search className="w-5 h-5 stroke-[2.2]" />
+              </button>
+            </form>
+
+            {/* Auto-Suggest / Trending / Recent Searches Dropdown */}
+            {searchFocused && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl overflow-hidden z-50 animate-menu-in">
+                {searchQuery.trim() ? (
+                  suggestions.length > 0 ? (
+                    <div className="py-1.5">
+                      <p className="px-3.5 py-1 text-[11px] font-bold text-[#565959] uppercase tracking-wider">
+                        Matching products
+                      </p>
+                      {suggestions.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            recordSearch(searchQuery);
+                            setSearchFocused(false);
+                            navigate(`/product/${p.slug}`);
+                          }}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left hover:bg-[#F3F4F6] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[#0F1111] truncate">{p.name}</p>
+                            <p className="text-xs text-[#565959]">{p.categoryName}</p>
+                          </div>
+                          <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                            {formatBDT(p.sellingPrice)}
+                          </span>
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => executeSearch()}
+                        className="w-full px-3.5 py-2.5 text-xs font-bold text-[#007185] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-left transition-colors"
+                      >
+                        See all results for &ldquo;{searchQuery.trim()}&rdquo;
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-4 text-sm text-[#565959]">
+                      No instant matches for &ldquo;{searchQuery.trim()}&rdquo;. Press Enter to browse all results.
+                    </div>
+                  )
+                ) : (
+                  <div className="py-2 divide-y divide-[#F1F5F9]">
+                    {recentSearches.length > 0 && (
+                      <div className="pb-2">
+                        <div className="flex items-center justify-between px-3.5 py-1">
+                          <p className="text-[11px] font-bold text-[#565959] uppercase tracking-wider">
+                            Recent searches
+                          </p>
+                          <button
+                            type="button"
+                            onClick={clearRecentSearches}
+                            className="text-[11px] font-semibold text-[#007185] hover:underline"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                        {recentSearches.map((term) => (
+                          <button
+                            key={term}
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery(term);
+                              executeSearch(term);
+                            }}
+                            className="w-full px-3.5 py-1.5 text-sm text-[#374151] hover:bg-[#F3F4F6] text-left flex items-center gap-2 transition-colors"
+                          >
+                            <Search className="w-3.5 h-3.5 text-[#9CA3AF]" />
+                            <span>{term}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="pt-2">
+                      <p className="px-3.5 py-1 text-[11px] font-bold text-[#CC0C39] uppercase tracking-wider flex items-center gap-1.5">
+                        <Flame className="w-3.5 h-3.5" />
+                        <span>Popular Picks</span>
+                      </p>
+                      <div className="mt-0.5">
+                        {popularProducts.slice(0, 5).map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              recordSearch(p.name);
+                              setSearchFocused(false);
+                              navigate(`/product/${p.slug}`);
+                            }}
+                            className="w-full px-3.5 py-2 hover:bg-[#FFF7ED] text-left flex items-center justify-between gap-3 transition-colors"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <TrendingUp className="w-3.5 h-3.5 text-[#FA8900] shrink-0" />
+                              <span className="text-sm font-medium text-[#0F1111] truncate">
+                                {p.name}
+                              </span>
+                            </span>
+                            <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                              {formatBDT(p.sellingPrice)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Language Switcher + Account Menu + Wishlist + Cart */}
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              data-testid="lang-toggle"
+              onClick={toggleLang}
+              aria-label={`Switch language to ${lang === 'en' ? 'Bangla' : 'English'}`}
+              className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] sm:text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 btn-press cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 text-[#FFD814] shrink-0" />
+              <span>{t.langToggleLabel}</span>
+            </button>
+
+            <div ref={accountRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  if (window.innerWidth < 1024) {
+                    handleLink(accountRoute);
+                  } else {
+                    setAccountMenuOpen((v) => !v);
+                  }
+                }}
+                aria-label={customerProfile ? t.nav.myAccount : t.nav.helloSignIn}
+                className="flex items-center gap-2 px-2 sm:px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+              >
+                <User className="w-5 h-5 sm:w-[18px] sm:h-[18px] text-[#F3A847] shrink-0" />
+                <span className="hidden sm:block text-left leading-tight">
+                  <span className="block text-[11px] text-[#CBD5E1]">
+                    {customerProfile ? (lang === 'bn' ? 'স্বাগতম,' : 'Hello,') : t.nav.helloSignIn}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-white">
+                    <span>
+                      {customerProfile ? customerProfile.fullName.split(' ')[0] : t.nav.account}
+                    </span>
+                    <ChevronDown
+                      className={`hidden lg:inline w-3 h-3 text-[#CBD5E1] transition-transform duration-150 ${
+                        accountMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </span>
+              </button>
+
+              {accountMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account navigation"
+                  className="hidden lg:block absolute right-0 top-full mt-1.5 w-60 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-2 z-50 animate-menu-in"
+                >
+                  {!customerProfile && (
+                    <div className="p-2 pb-2.5 border-b border-[#E5E7EB] mb-1.5 space-y-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleLink('/login')}
+                        className="w-full h-9 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold transition-colors btn-press"
+                      >
+                        {t.auth.signInTab} / {t.auth.createAccountTab}
+                      </button>
+                    </div>
+                  )}
+                  {[
+                    { label: t.nav.myAccount, to: customerProfile ? '/account' : '/login' },
+                    { label: t.nav.myOrders, to: customerProfile ? '/account' : '/track-order' },
+                    { label: `${t.nav.myWishlist} (${wishlistIds.length})`, to: '/wishlist' },
+                    { label: t.nav.customerSupport, to: '/contact' },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleLink(item.to)}
+                      className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-[#1F2937] hover:bg-[#F3F4F6] hover:text-[#1D4ED8] transition-colors"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleLink('/wishlist')}
+              aria-label={`${t.nav.wishlist} (${wishlistIds.length})`}
+              className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 text-xs font-bold transition-all whitespace-nowrap shrink-0 btn-press"
+            >
+              <Heart className="w-[18px] h-[18px] shrink-0" />
+              <span>{t.nav.wishlist}</span>
+              {wishlistIds.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#FF9900] text-[#131921] text-[10px] font-bold tabular-nums">
+                  {wishlistIds.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleLink('/cart')}
+              aria-label={`${t.nav.cart} (${cartCount})`}
+              className="flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+            >
+              <span className="relative flex items-center">
+                <ShoppingCart className="w-6 h-6 text-white shrink-0" />
+                <span
+                  data-testid="header-cart-count"
+                  className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9900] text-[#131921] text-[11px] font-extrabold flex items-center justify-center tabular-nums leading-none"
+                >
+                  {cartCount}
+                </span>
+              </span>
+              <span className="hidden sm:inline text-xs font-bold ml-0.5">{t.nav.cart}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Always-Visible Compact Search Row (Amazon-style) */}
+        <div className="lg:hidden px-3 pb-2.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeSearch();
+            }}
+            onClick={() => setMobileSearchOpen(true)}
+            className="flex items-stretch h-10 rounded-lg bg-white overflow-hidden shadow-sm"
+            role="search"
+          >
+            <div className="flex-1 px-3 flex items-center gap-2 min-w-0">
+              <Search className="w-4 h-4 text-[#565959] shrink-0" />
+              <span className="text-sm text-[#6B7280] truncate">
+                {t.nav.searchPlaceholder}
+              </span>
+            </div>
+            <span className="bg-[#FEBD69] text-[#131921] px-3.5 flex items-center justify-center">
+              <Search className="w-4 h-4 stroke-[2.2]" />
+            </span>
+          </form>
+        </div>
+
+        {/* Secondary Category Navigation Bar (#232F3E Amazon slate-navy) */}
+        <nav
+          aria-label="Main navigation"
+          className="bg-[#232F3E] text-white border-t border-white/5"
+        >
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-10 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1 sm:gap-2 text-[13px] font-medium shrink-0">
+              <button
+                type="button"
+                onClick={() => handleLink('/')}
+                className="px-2.5 h-8 rounded text-[#F1F5F9] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+              >
+                {t.nav.home}
+              </button>
+
+              {/* Mega Menu Trigger (Desktop) */}
+              <div
+                ref={megaRef}
+                className="relative hidden lg:block"
+                onMouseEnter={() => setMegaOpen(true)}
+                onMouseLeave={() => setMegaOpen(false)}
+              >
+                <button
+                  type="button"
+                  aria-expanded={megaOpen}
+                  aria-controls="catalog-mega-menu"
+                  onClick={() => setMegaOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded font-bold text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                >
+                  <Menu className="w-4 h-4" />
+                  <span>{t.nav.allCategories}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${megaOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {megaOpen && (
+                  <div
+                    id="catalog-mega-menu"
+                    className="absolute left-0 top-full pt-1 z-50"
+                  >
+                    <div className="w-[780px] bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-6 grid grid-cols-4 gap-6 animate-menu-in">
+                      {MEGA_MENU_GROUPS.map((group) => (
+                        <div key={group.title}>
+                          <h3 className="text-xs font-bold text-[#131921] uppercase tracking-wide mb-2.5 pb-1.5 border-b border-[#E5E7EB]">
+                            {group.title}
+                          </h3>
+                          <ul className="space-y-2">
+                            {group.links.map((link) => (
+                              <li key={link.to}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLink(link.to)}
+                                  className="text-[13px] text-[#374151] hover:text-[#B45309] hover:translate-x-0.5 transition-all text-left"
+                                >
+                                  {link.label}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                      <div className="col-span-4 pt-4 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
+                        <span className="text-[#565959]">
+                          Browse all {categories.length} departments with Cash on Delivery nationwide.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleLink('/categories')}
+                          className="font-bold text-[#007185] hover:underline"
+                        >
+                          {t.home.seeAllDepts}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleLink('/categories')}
+                className="lg:hidden px-2.5 h-8 rounded text-[#F1F5F9] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+              >
+                {t.nav.allCategories}
+              </button>
+
+              {[
+                { label: t.nav.todaysDeals, to: '/search?tag=deal' },
+                { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
+                { label: t.nav.newArrivals, to: '/search?tag=new' },
+                { label: t.nav.ebooks, to: '/category/ebooks' },
+                { label: t.nav.blogUpdates, to: '/blog' },
+                { label: t.nav.trackOrder, to: '/track-order' },
+              ].map((item) => (
+                <button
+                  key={item.to}
+                  type="button"
+                  onClick={() => handleLink(item.to)}
+                  className="px-2.5 h-8 rounded text-[#F1F5F9] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="hidden lg:flex items-center gap-1 text-[13px] font-medium shrink-0">
+              <button
+                type="button"
+                onClick={() => handleLink('/contact')}
+                className="px-2.5 h-8 rounded text-[#CBD5E1] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+              >
+                {t.nav.customerSupport}
+              </button>
+            </div>
+          </div>
+        </nav>
+      </header>
+
+      {/* Mobile Fullscreen Search Overlay with Auto-Suggest & Trending */}
+      {mobileSearchOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-white flex flex-col animate-backdrop-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search products"
+        >
+          <div className="p-3.5 bg-[#131921] flex items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                executeSearch();
+              }}
+              className="flex-1 flex items-center h-11 rounded-lg bg-white overflow-hidden"
+            >
+              <input
+                autoFocus
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.nav.searchPlaceholder}
+                className="flex-1 min-w-0 px-3 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="px-2 text-[#565959]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="submit"
+                aria-label="Search"
+                className="h-full px-3.5 bg-[#FEBD69] text-[#131921] btn-press"
+              >
+                <Search className="w-4 h-4 stroke-[2.2]" />
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen(false)}
+              className="px-2.5 py-2 text-sm font-semibold text-white btn-press"
+            >
+              {t.auth.cancel}
+            </button>
+          </div>
+          <div className="p-4 overflow-y-auto flex-1 space-y-5">
+            {searchQuery.trim() && suggestions.length > 0 && (
+              <div>
+                <p className="text-xs font-bold text-[#565959] uppercase tracking-wider mb-2">
+                  Matches
+                </p>
+                <div className="divide-y divide-[#F1F5F9]">
+                  {suggestions.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        recordSearch(searchQuery);
+                        setMobileSearchOpen(false);
+                        navigate(`/product/${p.slug}`);
+                      }}
+                      className="w-full py-3 flex items-center justify-between text-left"
+                    >
+                      <span className="text-sm font-medium text-[#0F1111] truncate pr-3">
+                        {p.name}
+                      </span>
+                      <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                        {formatBDT(p.sellingPrice)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!searchQuery.trim() && recentSearches.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-bold text-[#565959] uppercase tracking-wider">
+                    Recent searches
+                  </p>
+                  <button
+                    type="button"
+                    onClick={clearRecentSearches}
+                    className="text-xs font-semibold text-[#007185]"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {recentSearches.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery(term);
+                        executeSearch(term);
+                      }}
+                      className="w-full py-2.5 text-left text-sm text-[#374151] border-b border-[#F1F5F9] flex items-center gap-2"
+                    >
+                      <Search className="w-3.5 h-3.5 text-[#9CA3AF]" />
+                      <span>{term}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!searchQuery.trim() && (
+              <div>
+                <p className="text-xs font-bold text-[#CC0C39] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>Popular Picks</span>
+                </p>
+                <div className="divide-y divide-[#F1F5F9]">
+                  {popularProducts.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        recordSearch(p.name);
+                        setMobileSearchOpen(false);
+                        navigate(`/product/${p.slug}`);
+                      }}
+                      className="w-full py-3 flex items-center justify-between gap-3 text-left"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <TrendingUp className="w-4 h-4 text-[#FA8900] shrink-0" />
+                        <span className="text-sm font-medium text-[#0F1111] truncate">{p.name}</span>
+                      </span>
+                      <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                        {formatBDT(p.sellingPrice)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Amazon-Inspired Slide-Out Navigation Drawer (Mobile & Desktop) */}
+      {mobileDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <div
+            className="fixed inset-0 bg-[#0F141B]/60 backdrop-blur-[1px] animate-backdrop-in"
+            onClick={() => setMobileDrawerOpen(false)}
+          />
+          <div className="relative w-[84%] max-w-[340px] bg-white h-full shadow-2xl flex flex-col animate-drawer-in">
+            {/* Dark Navy Drawer Header inspired by Amazon mobile drawer */}
+            <div className="px-5 pt-4 pb-5 bg-[#232F3E] text-white">
+              <div className="flex items-center justify-between mb-4">
+                <button
+                  type="button"
+                  onClick={() => handleLink(accountRoute)}
+                  className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#F3A847] btn-press"
+                >
+                  <span>{customerProfile ? customerProfile.fullName.split(' ')[0] : t.nav.signIn}</span>
+                  <User className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-xs text-[#CBD5E1] font-medium">{t.nav.browseTitle}</p>
+              <p className="font-display text-2xl font-bold tracking-tight leading-tight">
+                {SITE_CONFIG.brandName}
+              </p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y-[6px] divide-[#EAEDED]">
+              {/* Language Switcher Row */}
+              <div className="py-3 px-5 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#374151] inline-flex items-center gap-1.5">
+                  <Globe className="w-4 h-4 text-[#146EB4]" />
+                  <span>{t.nav.language}</span>
+                </span>
+                <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[#F0F2F2] border border-[#D5D9D9]">
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`px-3 py-1 rounded text-xs font-bold transition-all ${
+                      lang === 'en' ? 'bg-[#131921] text-white shadow-sm' : 'text-[#374151]'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('bn')}
+                    className={`px-3 py-1 rounded text-xs font-bold transition-all ${
+                      lang === 'bn' ? 'bg-[#131921] text-white shadow-sm' : 'text-[#374151]'
+                    }`}
+                  >
+                    বাংলা
+                  </button>
+                </div>
+              </div>
+
+              {/* Primary Navigation */}
+              <div className="py-3 px-5 space-y-1">
+                <p className="font-display text-sm font-bold text-[#0F1111] mb-2">{t.nav.shopSection}</p>
+                {[
+                  { label: t.nav.home, to: '/' },
+                  { label: t.nav.allCategories, to: '/categories' },
+                  { label: t.nav.todaysDeals, to: '/search?tag=deal' },
+                  { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
+                  { label: t.nav.newArrivals, to: '/search?tag=new' },
+                  { label: t.nav.ebooks, to: '/category/ebooks' },
+                  { label: t.nav.blogUpdates, to: '/blog' },
+                  { label: t.nav.trackOrder, to: '/track-order' },
+                ].map((item) => (
+                  <button
+                    key={item.to}
+                    type="button"
+                    onClick={() => handleLink(item.to)}
+                    className="w-full py-2.5 text-left text-sm font-medium text-[#0F1111] hover:text-[#007185] flex items-center justify-between btn-press"
+                  >
+                    <span>{item.label}</span>
+                    <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+                  </button>
+                ))}
+              </div>
+
+              {/* Top Departments */}
+              <div className="py-3 px-5">
+                <p className="font-display text-sm font-bold text-[#0F1111] mb-2">
+                  {t.nav.topDepartments}
+                </p>
+                {MEGA_MENU_GROUPS.map((group) => {
+                  const isOpen = expandedMobileGroup === group.title;
+                  return (
+                    <div key={group.title} className="border-b border-[#F1F5F9] last:border-b-0">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setExpandedMobileGroup(isOpen ? null : group.title)}
+                        className="w-full py-3 flex items-center justify-between text-sm font-medium text-[#0F1111]"
+                      >
+                        <span>{group.title}</span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#565959] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <div className="pb-3 pl-2 space-y-2 animate-fade-up">
+                          {group.links.map((link) => (
+                            <button
+                              key={link.to}
+                              type="button"
+                              onClick={() => handleLink(link.to)}
+                              className="block w-full text-left py-1 text-sm text-[#374151] hover:text-[#007185]"
+                            >
+                              {link.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Account & Direct Support */}
+              <div className="py-3 px-5 space-y-1">
+                <p className="font-display text-sm font-bold text-[#0F1111] mb-2">
+                  {t.nav.helpSettings}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleLink(accountRoute)}
+                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                >
+                  {customerProfile ? t.nav.myAccount : `${t.auth.signInTab} / ${t.auth.createAccountTab}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLink('/track-order')}
+                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                >
+                  {t.nav.trackOrder}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLink('/wishlist')}
+                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                >
+                  {t.nav.myWishlist} ({wishlistIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLink('/contact')}
+                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                >
+                  {t.nav.customerSupport}
+                </button>
+                <a
+                  href={buildWhatsAppUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2 text-left text-sm font-semibold text-[#15803D] flex items-center gap-2"
+                >
+                  <SocialIcon id="whatsapp" className="w-4 h-4" />
+                  <span>WhatsApp ({SITE_CONFIG.contact.whatsappDisplay})</span>
+                </a>
+                <a
+                  href={SITE_CONFIG.contact.phoneHref}
+                  className="w-full py-2 text-left text-sm font-semibold text-[#007185] flex items-center gap-2"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>Call {SITE_CONFIG.contact.phoneDisplay}</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(false)}
+            aria-label="Close navigation menu"
+            className="absolute top-3.5 right-3.5 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-sm btn-press"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      )}
+    </>
+  );
+};

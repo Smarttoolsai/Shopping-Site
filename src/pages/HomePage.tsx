@@ -1,0 +1,697 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Banknote,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Flame,
+  Headphones,
+  Newspaper,
+  Phone,
+  RefreshCcw,
+  ShieldCheck,
+  Tag,
+  Truck,
+} from 'lucide-react';
+import { usePageSeo, useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
+import { ProductCard } from '../components/ProductCard';
+import { SocialIcon } from '../components/SocialIcons';
+import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { formatBDT } from '../utils/commerce';
+
+const HERO_SLIDES = [
+  {
+    id: 'fashion',
+    eyebrow: 'Fashion & Apparel · Everyday Essentials',
+    headline: 'Refined style built for Bangladesh.',
+    subtitle:
+      'Discover breathable linen shirts, tailored trousers, and cotton-silk scarves designed for warm-weather comfort and effortless layering.',
+    ctaLabel: 'Shop Fashion',
+    ctaTo: '/category/fashion',
+    secondaryLabel: 'All Categories',
+    secondaryTo: '/categories',
+    image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
+    imageAlt: 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
+  },
+  {
+    id: 'electronics',
+    eyebrow: 'Electronics & Technology · Audio & Gear',
+    headline: 'Clean sound & dependable daily tech.',
+    subtitle:
+      'Browse wireless studio headphones, fast-charging accessories, and everyday workspace hardware with clear BDT pricing.',
+    ctaLabel: 'Shop Electronics',
+    ctaTo: '/category/electronics',
+    secondaryLabel: "Today's Deals",
+    secondaryTo: '/search?tag=deal',
+    image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
+    imageAlt: 'Matte black wireless over-ear headphones and compact charging case',
+  },
+  {
+    id: 'home-living',
+    eyebrow: 'Home & Living · Calm Functional Spaces',
+    headline: 'Thoughtful essentials for your home.',
+    subtitle:
+      'Elevate daily rituals with matte ceramic pour-over sets, insulated travel tumblers, and solid natural oak serving trays.',
+    ctaLabel: 'Shop Home & Living',
+    ctaTo: '/category/home-living',
+    secondaryLabel: 'New Arrivals',
+    secondaryTo: '/search?tag=new',
+    image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
+    imageAlt: 'Matte slate ceramic pour-over coffee set and steel tumbler on natural oak tray',
+  },
+];
+
+const CATEGORY_TILES = [
+  {
+    slug: 'mens-fashion',
+    title: "Men's Fashion",
+    subtitle: 'Tailored linen & cotton',
+    image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
+  },
+  {
+    slug: 'womens-fashion',
+    title: "Women's Fashion",
+    subtitle: 'Scarves & everyday tunics',
+    image: '/src/assets/images/prod_fashion_womens_1797880335944.jpg',
+  },
+  {
+    slug: 'electronics',
+    title: 'Electronics & Audio',
+    subtitle: 'Wireless headphones & kits',
+    image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
+  },
+  {
+    slug: 'watches-accessories',
+    title: 'Watches & Accessories',
+    subtitle: 'Chronographs & leather goods',
+    image: '/src/assets/images/prod_watch_leather_1797880339644.jpg',
+  },
+  {
+    slug: 'kitchen-dining',
+    title: 'Home & Kitchen',
+    subtitle: 'Ceramics, trays & tumblers',
+    image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
+  },
+  {
+    slug: 'ebooks',
+    title: 'eBooks',
+    subtitle: 'Digital guides & handbooks',
+    image: '/src/assets/images/ebook_ecommerce_guide_1797910270549.jpg',
+  },
+];
+
+export const HomePage: React.FC = () => {
+  const {
+    products,
+    coupons,
+    blogPosts,
+    settings,
+    catalogLoading,
+    catalogError,
+    refreshCatalog,
+    navigate,
+    showToast,
+    setAppliedCouponCode,
+  } = useStore();
+  const { t, lang } = useLanguage();
+
+  const heroSlides = [
+    {
+      id: 'fashion',
+      eyebrow: t.home.heroSlide1Badge,
+      headline: t.home.heroSlide1Title,
+      subtitle: t.home.heroSlide1Desc,
+      ctaLabel: t.home.heroSlide1Cta,
+      ctaTo: '/category/fashion',
+      secondaryLabel: t.nav.allCategories,
+      secondaryTo: '/categories',
+      image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
+      imageAlt: 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
+    },
+    {
+      id: 'electronics',
+      eyebrow: t.home.heroSlide2Badge,
+      headline: t.home.heroSlide2Title,
+      subtitle: t.home.heroSlide2Desc,
+      ctaLabel: t.home.heroSlide2Cta,
+      ctaTo: '/category/electronics',
+      secondaryLabel: t.nav.todaysDeals,
+      secondaryTo: '/search?tag=deal',
+      image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
+      imageAlt: 'Matte black wireless over-ear headphones and compact charging case',
+    },
+    {
+      id: 'home-living',
+      eyebrow: t.home.heroSlide3Badge,
+      headline: t.home.heroSlide3Title,
+      subtitle: t.home.heroSlide3Desc,
+      ctaLabel: t.home.heroSlide3Cta,
+      ctaTo: '/category/home-living',
+      secondaryLabel: t.nav.newArrivals,
+      secondaryTo: '/search?tag=new',
+      image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
+      imageAlt: 'Matte slate ceramic pour-over coffee set and steel tumbler on natural oak tray',
+    },
+  ];
+
+  const categoryTiles = [
+    {
+      slug: 'mens-fashion',
+      title: t.home.deptMens,
+      subtitle: t.home.deptMensSub,
+      image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
+    },
+    {
+      slug: 'womens-fashion',
+      title: t.home.deptWomens,
+      subtitle: t.home.deptWomensSub,
+      image: '/src/assets/images/prod_fashion_womens_1797880335944.jpg',
+    },
+    {
+      slug: 'electronics',
+      title: t.home.deptElectronics,
+      subtitle: t.home.deptElectronicsSub,
+      image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
+    },
+    {
+      slug: 'watches-accessories',
+      title: t.home.deptWatches,
+      subtitle: t.home.deptWatchesSub,
+      image: '/src/assets/images/prod_watch_leather_1797880339644.jpg',
+    },
+    {
+      slug: 'kitchen-dining',
+      title: t.home.deptHome,
+      subtitle: t.home.deptHomeSub,
+      image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
+    },
+    {
+      slug: 'ebooks',
+      title: t.home.deptEbooks,
+      subtitle: t.home.deptEbooksSub,
+      image: '/src/assets/images/ebook_ecommerce_guide_1797910270549.jpg',
+    },
+  ];
+
+  const [heroIdx, setHeroIdx] = useState(0);
+
+  usePageSeo(
+    'Discover More. Live Better.',
+    'Shop fashion, electronics, watches, beauty, and home essentials online at BazarMart BD with Cash on Delivery across Bangladesh.'
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 6500);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const activeSlide = heroSlides[heroIdx];
+  const hasDemoItems = products.some((p) => p.isSampleData);
+  const featuredProducts = products.filter((p) => p.tags.includes('featured')).slice(0, 4);
+  const dealsProducts = products.filter((p) => p.tags.includes('deal')).slice(0, 4);
+  const bestSellers = products.filter((p) => p.tags.includes('bestseller')).slice(0, 4);
+  const newArrivals = products.filter((p) => p.tags.includes('new')).slice(0, 4);
+
+  const handleCopyCoupon = (code: string) => {
+    setAppliedCouponCode(code);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => undefined);
+    }
+    showToast(`Coupon ${code} copied & ready for your order!`, 'success');
+  };
+
+  return (
+    <main className="pb-12">
+      {/* Amazon-Inspired Hero Carousel Banner */}
+      <section className="bg-[#131921]">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-5">
+          <div className="relative rounded-2xl overflow-hidden bg-[#232F3E] min-h-[340px] sm:min-h-[390px] lg:min-h-[440px] flex items-center shadow-xl">
+            <img
+              key={activeSlide.id}
+              src={activeSlide.image}
+              alt={activeSlide.imageAlt}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover object-center lg:object-right transition-opacity duration-500"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-r from-[#131921]/95 via-[#131921]/82 to-[#131921]/45 lg:from-[#131921]/92 lg:via-[#131921]/70 lg:to-[#131921]/18"
+              aria-hidden="true"
+            />
+
+            <div
+              key={`copy-${activeSlide.id}`}
+              className="relative z-10 max-w-xl px-6 sm:px-10 lg:px-14 py-9 sm:py-12 text-white animate-fade-up"
+            >
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#FF9900] text-[#131921] text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap mb-3.5 shadow-sm max-w-full">
+                <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="truncate">{activeSlide.eyebrow}</span>
+              </span>
+              <h1 className="font-display text-[1.85rem] sm:text-[2.5rem] lg:text-[3.1rem] font-extrabold leading-[1.1] tracking-tight text-balance mb-3.5">
+                {activeSlide.headline}
+              </h1>
+              <p className="text-sm sm:text-base text-[#E2E8F0] leading-relaxed max-w-md mb-6">
+                {activeSlide.subtitle}
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate(activeSlide.ctaTo)}
+                  className="h-11 px-6 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-sm font-extrabold inline-flex items-center gap-2 shadow-md transition-all whitespace-nowrap btn-press"
+                >
+                  <span>{activeSlide.ctaLabel}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(activeSlide.secondaryTo)}
+                  className="h-11 px-5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/30 text-sm font-semibold transition-all whitespace-nowrap btn-press"
+                >
+                  {activeSlide.secondaryLabel}
+                </button>
+              </div>
+            </div>
+
+            {/* Carousel Controls */}
+            <button
+              type="button"
+              aria-label="Previous slide"
+              onClick={() => setHeroIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
+              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next slide"
+              onClick={() => setHeroIdx((i) => (i + 1) % HERO_SLIDES.length)}
+              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+
+            <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
+              {HERO_SLIDES.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={`Show slide ${idx + 1}`}
+                  onClick={() => setHeroIdx(idx)}
+                  className={`h-2 rounded-full transition-all ${
+                    idx === heroIdx ? 'w-7 bg-[#FF9900]' : 'w-2 bg-white/50 hover:bg-white/80'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Trust & Shopping Benefits Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4">
+            {[
+              {
+                icon: Banknote,
+                title: t.home.trustCodTitle,
+                desc: t.home.trustCodDesc,
+              },
+              {
+                icon: Truck,
+                title: t.home.trustDeliveryTitle,
+                desc:
+                  lang === 'bn'
+                    ? t.home.trustDeliveryDesc
+                    : `Dhaka ${formatBDT(settings.deliveryChargeInsideDhaka)} · Outside ${formatBDT(settings.deliveryChargeOutsideDhaka)}`,
+              },
+              {
+                icon: RefreshCcw,
+                title: lang === 'bn' ? t.home.trustReturnTitle : `${settings.defaultReturnDays}-Day Easy Return`,
+                desc: t.home.trustReturnDesc,
+              },
+              {
+                icon: ShieldCheck,
+                title: t.home.trustSupportTitle,
+                desc: t.home.trustSupportDesc,
+              },
+            ].map(({ icon: Icon, title, desc }) => (
+              <div
+                key={title}
+                className="bg-[#232F3E] border border-white/10 rounded-xl p-3.5 flex items-start gap-3"
+              >
+                <div className="w-9 h-9 rounded-lg bg-[#FF9900]/15 text-[#FF9900] flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs sm:text-sm font-bold text-white leading-tight">{title}</h2>
+                  <p className="text-[11px] text-[#CBD5E1] mt-0.5 leading-snug">{desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Admin-Controlled Coupon Voucher Strip (Hidden by default until turned ON in Admin Panel) */}
+      {settings.showCouponsOnHomepage === true && coupons.length > 0 && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-6" data-testid="homepage-coupons-section">
+          <div className="bg-white rounded-2xl border border-[#D5D9D9] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-sm">
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] text-[#CC0C39] flex items-center justify-center shrink-0">
+                <Tag className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-extrabold text-[#0F1111]">
+                  {t.home.couponsHeading}
+                </h2>
+                <p className="text-xs text-[#565959]">
+                  {t.home.couponsSubtitle}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1 lg:max-w-2xl">
+              {coupons.slice(0, 6).map((coupon) => (
+                <button
+                  key={coupon.code}
+                  type="button"
+                  onClick={() => handleCopyCoupon(coupon.code)}
+                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#FA8900] bg-[#FFFBEB] hover:bg-[#FEF3C7] text-left transition-colors btn-press"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#B12704] font-mono tracking-wide">
+                      {coupon.code}
+                    </p>
+                    <p className="text-[11px] text-[#78350F] truncate">{coupon.badgeText}</p>
+                  </div>
+                  <Copy className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Catalog Load Error State */}
+      {catalogError && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-6">
+          <div className="bg-white border border-red-200 rounded-xl p-5 flex items-center justify-between gap-4">
+            <p className="text-sm text-red-700">{catalogError}</p>
+            <button
+              type="button"
+              onClick={() => void refreshCatalog()}
+              className="px-4 py-2 rounded-lg bg-[#FFD814] text-[#0F1111] text-xs font-bold btn-press"
+            >
+              Retry
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Shop by Category */}
+      <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
+        <div className="bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-6 shadow-sm">
+          <div className="flex items-end justify-between gap-4 mb-5">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                {t.home.deptHeading}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#565959] mt-0.5">
+                {t.home.deptSubtitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/categories')}
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+            >
+              {t.home.seeAllDepts}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+            {categoryTiles.map((cat) => (
+              <button
+                key={cat.slug}
+                type="button"
+                onClick={() => navigate(`/category/${cat.slug}`)}
+                className="group bg-[#F9FAFB] hover:bg-white rounded-xl border border-[#E5E7EB] hover:border-[#F3A847] overflow-hidden text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md btn-press"
+              >
+                <div className="aspect-[4/3] bg-[#EEF2F6] overflow-hidden">
+                  <img
+                    src={cat.image}
+                    alt={cat.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-3">
+                  <h3 className="text-sm font-bold text-[#0F1111] group-hover:text-[#007185] transition-colors">
+                    {cat.title}
+                  </h3>
+                  <p className="text-[11px] text-[#565959] mt-0.5 truncate">{cat.subtitle}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Today's Deals Grid */}
+      {dealsProducts.length > 0 && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#CC0C39] text-white shrink-0">
+                <Flame className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  Today&apos;s Top Deals
+                </h2>
+                <p className="text-xs text-[#565959]">
+                  {hasDemoItems
+                    ? 'Demo catalog pricing — original and selling prices calculated automatically.'
+                    : 'Clear savings with original prices displayed alongside selling prices.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/search?tag=deal')}
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+            >
+              See all deals →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {dealsProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Featured Products */}
+      <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+        <div className="flex items-end justify-between gap-4 mb-4">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+              {t.home.featuredHeading}
+            </h2>
+            <p className="text-xs text-[#565959] mt-0.5">
+              {t.home.featuredSubtitle}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/search?tag=featured')}
+            className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+          >
+            {t.home.viewAll}
+          </button>
+        </div>
+
+        {catalogLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-busy="true" aria-label="Loading products">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="bg-white rounded-xl border border-[#D5D9D9] overflow-hidden animate-pulse">
+                <div className="aspect-[4/3] bg-[#E5E7EB]" />
+                <div className="p-4 space-y-2.5">
+                  <div className="h-3 w-1/2 rounded bg-[#E5E7EB]" />
+                  <div className="h-4 w-5/6 rounded bg-[#E5E7EB]" />
+                  <div className="h-5 w-1/3 rounded bg-[#E5E7EB]" />
+                  <div className="h-9 w-full rounded-lg bg-[#E5E7EB]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {featuredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Best Sellers */}
+      {bestSellers.length > 0 && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                Best Sellers &amp; Popular Picks
+              </h2>
+              <p className="text-xs text-[#565959] mt-0.5">
+                Everyday favorites ready for quick Cash on Delivery checkout.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/search?tag=bestseller')}
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+            >
+              Explore all →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {bestSellers.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* New Arrivals */}
+      {newArrivals.length > 0 && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                New Arrivals
+              </h2>
+              <p className="text-xs text-[#565959] mt-0.5">
+                Fresh additions across apparel, homeware, skincare, and mobile tech.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/search?tag=new')}
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+            >
+              Browse new →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {newArrivals.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Blog & Updates Preview Section */}
+      {settings.showBlogOnHomepage !== false && blogPosts.length > 0 && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#146EB4] text-white shrink-0">
+                <Newspaper className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  {t.home.blogHeading}
+                </h2>
+                <p className="text-xs text-[#565959]">
+                  {t.home.blogSubtitle}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/blog')}
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+            >
+              {t.home.viewAllArticles}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {blogPosts.slice(0, 3).map((post) => (
+              <button
+                key={post.id}
+                type="button"
+                onClick={() => navigate(`/blog/${post.slug}`)}
+                className="group bg-white rounded-2xl border border-[#D5D9D9] hover:border-[#F3A847] overflow-hidden shadow-sm hover:shadow-md transition-all text-left flex flex-col"
+              >
+                {post.coverImageUrl && (
+                  <div className="aspect-[16/9] bg-[#EEF2F6] overflow-hidden">
+                    <img
+                      src={post.coverImageUrl}
+                      alt={post.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                )}
+                <div className="p-4 sm:p-5 flex-1 flex flex-col gap-1.5">
+                  <span className="text-[11px] font-bold text-[#007185] uppercase tracking-wide">
+                    {post.category}
+                  </span>
+                  <h3 className="font-display text-base font-extrabold text-[#0F1111] group-hover:text-[#007185] line-clamp-2 transition-colors">
+                    {post.title}
+                  </h3>
+                  <p className="text-xs text-[#565959] line-clamp-2 flex-1">{post.excerpt}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Direct Customer Service Callout */}
+      <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+        <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm">
+          <div className="lg:col-span-7 space-y-2.5">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#007185] uppercase tracking-wide">
+              <Headphones className="w-4 h-4" />
+              <span>{t.home.supportBadge}</span>
+            </div>
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+              {t.home.supportHeading}
+            </h2>
+            <p className="text-sm text-[#374151] leading-relaxed max-w-2xl">
+              {t.home.supportDesc}
+            </p>
+          </div>
+          <div className="lg:col-span-5 flex flex-wrap lg:justify-end gap-2.5">
+            <a
+              href={buildWhatsAppUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-11 px-5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
+            >
+              <SocialIcon id="whatsapp" className="w-4 h-4" />
+              <span>{t.home.whatsappSupportBtn}</span>
+            </a>
+            <a
+              href={SITE_CONFIG.contact.phoneHref}
+              className="h-11 px-5 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
+            >
+              <Phone className="w-4 h-4" />
+              <span>{t.home.callNowBtn}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => navigate('/track-order')}
+              className="h-11 px-5 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-[#0F1111] text-sm font-bold transition-all whitespace-nowrap btn-press"
+            >
+              {t.nav.trackOrder}
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+};

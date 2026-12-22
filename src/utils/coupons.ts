@@ -1,0 +1,101 @@
+export interface CouponDefinition {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  maxDiscount?: number;
+  minSubtotal: number;
+  description: string;
+  badgeText: string;
+  isActive?: boolean;
+}
+
+export interface AppliedCoupon {
+  code: string;
+  discountAmount: number;
+  description: string;
+  badgeText: string;
+}
+
+export interface CouponEvaluationResult {
+  valid: boolean;
+  coupon?: AppliedCoupon;
+  error?: string;
+}
+
+export const COUPON_DEFINITIONS: CouponDefinition[] = [
+  {
+    code: 'BAZAR10',
+    type: 'percent',
+    value: 10,
+    maxDiscount: 1000,
+    minSubtotal: 0,
+    description: '10% off your order (up to ৳1,000)',
+    badgeText: '10% OFF',
+  },
+  {
+    code: 'WELCOME100',
+    type: 'fixed',
+    value: 100,
+    minSubtotal: 800,
+    description: '৳100 off orders of ৳800 or more',
+    badgeText: '৳100 OFF',
+  },
+  {
+    code: 'SAVE200',
+    type: 'fixed',
+    value: 200,
+    minSubtotal: 2000,
+    description: '৳200 off orders of ৳2,000 or more',
+    badgeText: '৳200 OFF',
+  },
+];
+
+export function evaluateCoupon(
+  rawCode: string,
+  subtotal: number,
+  customDefinitions?: Array<CouponDefinition & { isActive?: boolean }>
+): CouponEvaluationResult {
+  const code = (rawCode || '').trim().toUpperCase();
+  if (!code) {
+    return { valid: false, error: 'Please enter a coupon code.' };
+  }
+
+  const list = customDefinitions ?? COUPON_DEFINITIONS;
+  const safeSubtotal = Number.isFinite(subtotal) ? Math.max(0, Math.round(subtotal)) : 0;
+  const def = list.find((c) => c.code.toUpperCase() === code && c.isActive !== false);
+  if (!def) {
+    return {
+      valid: false,
+      error: `Invalid or inactive coupon code "${code}".`,
+    };
+  }
+
+  if (safeSubtotal < def.minSubtotal) {
+    return {
+      valid: false,
+      error: `Code ${def.code} requires a minimum order of ৳${def.minSubtotal.toLocaleString('en-BD')}.`,
+    };
+  }
+
+  let discount = 0;
+  if (def.type === 'percent') {
+    discount = Math.round((safeSubtotal * def.value) / 100);
+    if (typeof def.maxDiscount === 'number') {
+      discount = Math.min(discount, def.maxDiscount);
+    }
+  } else {
+    discount = Math.round(def.value);
+  }
+
+  discount = Math.min(discount, safeSubtotal);
+
+  return {
+    valid: true,
+    coupon: {
+      code: def.code,
+      discountAmount: discount,
+      description: def.description,
+      badgeText: def.badgeText,
+    },
+  };
+}

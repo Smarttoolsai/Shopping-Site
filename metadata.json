@@ -1,0 +1,6 @@
+{
+  "name": "BazarMart BD",
+  "description": "Premium online shopping marketplace in Bangladesh. Discover fashion, electronics, beauty, watches, and home essentials with Cash on Delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,436 @@
+import React, { useMemo, useState } from 'react';
+import { Filter, Search, SlidersHorizontal, X } from 'lucide-react';
+import { usePageSeo, useStore } from '../context/StoreContext';
+import { ProductCard } from '../components/ProductCard';
+import { filterAndSortProducts, type ProductSortOption } from '../utils/commerce';
+
+interface CatalogPageProps {
+  mode: 'categories-dir' | 'category' | 'search' | 'wishlist';
+  categorySlug?: string;
+}
+
+const ITEMS_PER_PAGE = 8;
+
+export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) => {
+  const { products, categories, catalogLoading, searchParams, wishlistIds, navigate, recordSearch } = useStore();
+
+  const initialQuery = searchParams.get('q') || '';
+  const initialTag = searchParams.get('tag') || '';
+  const queryParamCat = searchParams.get('category') || '';
+
+  const [localQuery, setLocalQuery] = useState(initialQuery);
+  const [minPrice, setMinPrice] = useState<string>('');
+  const [maxPrice, setMaxPrice] = useState<string>('');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<ProductSortOption>('featured');
+  const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const effectiveCatSlug =
+    mode === 'category' ? categorySlug || '' : mode === 'search' ? queryParamCat : '';
+
+  const activeCategory = categories.find((c) => c.slug === effectiveCatSlug);
+
+  const pageTitle =
+    mode === 'categories-dir'
+      ? 'All Categories'
+      : mode === 'wishlist'
+        ? 'My Wishlist'
+        : activeCategory
+          ? activeCategory.name
+          : effectiveCatSlug === 'fashion'
+            ? 'Fashion & Apparel'
+            : initialTag === 'deal'
+              ? "Today's Deals"
+              : initialTag === 'bestseller'
+                ? 'Best Sellers'
+                : initialTag === 'new'
+                  ? 'New Arrivals'
+                  : initialQuery
+                    ? `Search: "${initialQuery}"`
+                    : 'All Products';
+
+  usePageSeo(
+    pageTitle,
+    activeCategory?.description ||
+      'Browse curated BazarMart BD products with filtering, sorting, and Cash on Delivery across Bangladesh.'
+  );
+
+  const filteredProducts = useMemo(() => {
+    const base =
+      mode === 'wishlist'
+        ? products.filter((p) => wishlistIds.includes(p.id))
+        : products;
+
+    return filterAndSortProducts(base, {
+      query: mode === 'search' ? (localQuery || initialQuery) : localQuery,
+      categorySlug: effectiveCatSlug || undefined,
+      tag: initialTag || undefined,
+      minPrice: minPrice ? Number(minPrice) : undefined,
+      maxPrice: maxPrice ? Number(maxPrice) : undefined,
+      inStockOnly,
+      sort: sortBy,
+    });
+  }, [
+    mode,
+    products,
+    wishlistIds,
+    localQuery,
+    initialQuery,
+    effectiveCatSlug,
+    initialTag,
+    minPrice,
+    maxPrice,
+    inStockOnly,
+    sortBy,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const visibleProducts = filteredProducts.slice(
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
+  );
+
+  const clearFilters = () => {
+    setLocalQuery('');
+    setMinPrice('');
+    setMaxPrice('');
+    setInStockOnly(false);
+    setSortBy('featured');
+    setPage(1);
+    if (mode === 'search') navigate('/search');
+  };
+
+  if (mode === 'categories-dir') {
+    return (
+      <main className="max-w-[1380px] mx-auto px-4 lg:px-6 py-10">
+        <div className="mb-8">
+          <nav aria-label="Breadcrumb" className="text-xs text-[#64748B] mb-2 flex items-center gap-1.5">
+            <button type="button" onClick={() => navigate('/')} className="hover:text-[#1D4ED8] hover:underline">
+              Home
+            </button>
+            <span>/</span>
+            <span className="text-[#0F172A] font-medium">All Categories</span>
+          </nav>
+          <h1 className="font-display text-3xl font-bold text-[#0F172A] tracking-tight">
+            All Categories
+          </h1>
+          <p className="text-sm text-[#475569] mt-2 max-w-2xl">
+            Browse all {categories.length} departments available across our Bangladesh marketplace catalog.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {categories.map((cat) => {
+            const count = products.filter((p) => p.categorySlug === cat.slug).length;
+            return (
+              <div
+                key={cat.id}
+                className="bg-white rounded-xl border border-[#E2E8F0] hover:border-[#BFDBFE] p-6 flex flex-col justify-between transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] mb-2">
+                    <span>{cat.parentGroup}</span>
+                    <span className="tabular-nums">{count} {count === 1 ? 'item' : 'items'}</span>
+                  </div>
+                  <h2 className="font-display text-lg font-bold text-[#0F172A] mb-1.5">
+                    {cat.name}
+                  </h2>
+                  <p className="text-sm text-[#475569] leading-relaxed mb-4">
+                    {cat.description}
+                  </p>
+                  {cat.subcategories.length > 0 && (
+                    <p className="text-xs text-[#64748B] mb-5">
+                      {cat.subcategories.join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/category/${cat.slug}`)}
+                  className="self-start text-sm font-semibold text-[#1D4ED8] hover:underline"
+                >
+                  Browse {cat.name}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="max-w-[1380px] mx-auto px-4 lg:px-6 py-8">
+      {/* Category / Search Banner */}
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 lg:p-8 mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <p className="text-xs text-[#64748B] mb-1">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="hover:text-[#1D4ED8]"
+            >
+              Home
+            </button>
+            <span className="mx-1.5">/</span>
+            <span>{pageTitle}</span>
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+            {pageTitle}
+          </h1>
+          <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
+            {activeCategory?.bannerSubtitle ||
+              (mode === 'wishlist'
+                ? 'Products saved in your browser for quick access later.'
+                : `${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'} shown${products.some((p) => p.isSampleData) ? ' (demo catalog until ShopeMart API is configured)' : ''}.`)}
+          </p>
+        </div>
+
+        {/* Search within page + Sort */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (localQuery.trim()) recordSearch(localQuery.trim());
+              setPage(1);
+            }}
+            className="flex items-center h-10 bg-[#F4F6FA] border border-[#CBD5E1] rounded-lg px-3 gap-2 focus-within:border-[#1D4ED8] focus-within:bg-white"
+          >
+            <Search className="w-4 h-4 text-[#64748B] shrink-0" />
+            <input
+              type="search"
+              aria-label="Filter within results"
+              value={localQuery}
+              onChange={(e) => {
+                setLocalQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Filter products..."
+              className="bg-transparent text-sm text-[#0F172A] focus:outline-none w-44 sm:w-52"
+            />
+            {localQuery && (
+              <button
+                type="button"
+                aria-label="Clear filter search"
+                onClick={() => setLocalQuery('')}
+                className="text-[#64748B] hover:text-[#0F172A]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            className="lg:hidden h-10 px-3.5 rounded-lg border border-[#CBD5E1] text-sm font-medium text-[#0F172A] flex items-center gap-2"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>Filters</span>
+          </button>
+
+          <label htmlFor="catalog-sort" className="sr-only">
+            Sort products
+          </label>
+          <select
+            id="catalog-sort"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as ProductSortOption)}
+            className="h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0F172A] cursor-pointer"
+          >
+            <option value="featured">Sort: Featured</option>
+            <option value="bestseller">Best Sellers</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="discount">Highest Discount</option>
+            <option value="newest">Newest Arrivals</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+        {/* Sidebar Filters */}
+        <aside
+          className={`${
+            filtersOpen ? 'block' : 'hidden'
+          } lg:block bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-6`}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
+              <Filter className="w-4 h-4 text-[#1D4ED8]" />
+              <span>Filters</span>
+            </h2>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-medium text-[#1D4ED8] hover:underline"
+            >
+              Reset all
+            </button>
+          </div>
+
+          <div className="border-t border-[#F1F5F9] pt-4">
+            <h3 className="text-xs font-semibold text-[#334155] mb-3">Categories</h3>
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  navigate('/search');
+                }}
+                className={`block w-full text-left text-sm py-1 ${
+                  !effectiveCatSlug ? 'font-semibold text-[#1D4ED8]' : 'text-[#475569] hover:text-[#1D4ED8]'
+                }`}
+              >
+                All Products
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setPage(1);
+                    navigate(`/category/${cat.slug}`);
+                  }}
+                  className={`block w-full text-left text-sm py-1 ${
+                    effectiveCatSlug === cat.slug
+                      ? 'font-semibold text-[#1D4ED8]'
+                      : 'text-[#475569] hover:text-[#1D4ED8]'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[#F1F5F9] pt-4">
+            <h3 className="text-xs font-semibold text-[#334155] mb-3">Price Range (BDT)</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="min-price" className="text-[11px] text-[#64748B] block mb-1">
+                  Min (৳)
+                </label>
+                <input
+                  id="min-price"
+                  type="number"
+                  min={0}
+                  value={minPrice}
+                  onChange={(e) => {
+                    setMinPrice(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="0"
+                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="max-price" className="text-[11px] text-[#64748B] block mb-1">
+                  Max (৳)
+                </label>
+                <input
+                  id="max-price"
+                  type="number"
+                  min={0}
+                  value={maxPrice}
+                  onChange={(e) => {
+                    setMaxPrice(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Any"
+                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] text-sm tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-[#F1F5F9] pt-4">
+            <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={inStockOnly}
+                onChange={(e) => {
+                  setInStockOnly(e.target.checked);
+                  setPage(1);
+                }}
+                className="w-4 h-4 rounded accent-[#1D4ED8]"
+              />
+              <span>In stock items only</span>
+            </label>
+          </div>
+        </aside>
+
+        {/* Product Grid */}
+        <section className="lg:col-span-3">
+          {catalogLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5" aria-busy="true" aria-label="Loading catalog">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="bg-white rounded-xl border border-[#D5D9D9] overflow-hidden animate-pulse">
+                  <div className="aspect-[4/3] bg-[#E5E7EB]" />
+                  <div className="p-4 space-y-2.5">
+                    <div className="h-3 w-1/2 rounded bg-[#E5E7EB]" />
+                    <div className="h-4 w-5/6 rounded bg-[#E5E7EB]" />
+                    <div className="h-5 w-1/3 rounded bg-[#E5E7EB]" />
+                    <div className="h-9 w-full rounded-lg bg-[#E5E7EB]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : visibleProducts.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-12 text-center space-y-3">
+              <h2 className="font-display text-xl font-bold text-[#0F172A]">
+                {mode === 'wishlist' ? 'Your wishlist is empty' : 'No matching products found'}
+              </h2>
+              <p className="text-sm text-[#64748B] max-w-md mx-auto">
+                {mode === 'wishlist'
+                  ? 'Save items while browsing to compare and purchase them later.'
+                  : 'Try adjusting your search keywords, clearing the price range, or exploring another category.'}
+              </p>
+              <button
+                type="button"
+                onClick={mode === 'wishlist' ? () => navigate('/search') : clearFilters}
+                className="mt-2 h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors"
+              >
+                {mode === 'wishlist' ? 'Browse Products' : 'Clear Filters'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                {visibleProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="mt-8 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F172A] disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span className="text-sm text-[#475569] px-3 tabular-nums">
+                    Page {safePage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F172A] disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+};

@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile stored in Firestore and isolated strictly to the owning user or an admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Customer display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified customer email address.",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional HTTPS avatar URL from Google Sign-In.",
+          "maxLength": 500
+        },
+        "mobile": {
+          "type": "string",
+          "description": "Optional Bangladesh mobile phone number.",
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every profile mutation."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "UserAddress": {
+      "title": "UserAddress",
+      "description": "Saved Bangladesh delivery address owned by a single customer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the saved address.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching parent userId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Short label such as Home or Office.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Name of parcel recipient.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mobile": {
+          "type": "string",
+          "description": "Recipient Bangladesh mobile number.",
+          "minLength": 6,
+          "maxLength": 24
+        },
+        "division": {
+          "type": "string",
+          "description": "Bangladesh division name.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "district": {
+          "type": "string",
+          "description": "Bangladesh district name.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "upazila": {
+          "type": "string",
+          "description": "Upazila or thana name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "fullAddress": {
+          "type": "string",
+          "description": "Street, house, road, and area details.",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on address creation."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "label",
+        "recipientName",
+        "mobile",
+        "division",
+        "district",
+        "upazila",
+        "fullAddress",
+        "createdAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Read-locked admin allowlist document managed solely in Firebase Console.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the admin account is active."
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private customer profile containing PII (email, phone); readable and writable only by the owning authenticated user."
+    },
+    "/users/{userId}/addresses/{addressId}": {
+      "schema": { "$ref": "UserAddress" },
+      "description": "Private saved Bangladesh delivery addresses for the owning customer."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "AdminMarker" },
+      "description": "Admin RBAC marker collection; client reads and writes are forbidden."
+    }
+  }
+}

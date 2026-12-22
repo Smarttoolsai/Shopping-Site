@@ -1,0 +1,214 @@
+import React, { useState } from 'react';
+import { Check, Eye, Heart, ShoppingCart } from 'lucide-react';
+import type { PublicProduct } from '../types/commerce';
+import { ProductVisual } from './ProductVisual';
+import { useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
+import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
+
+interface ProductCardProps {
+  product: PublicProduct;
+}
+
+function getDealLabel(tags: PublicProduct['tags']): { label: string; style: string } | null {
+  if (tags.includes('bestseller')) {
+    return { label: 'Hot Seller', style: 'bg-[#FF9900] text-[#131921]' };
+  }
+  if (tags.includes('deal')) {
+    return { label: 'Top Deal', style: 'bg-[#FA8900] text-white' };
+  }
+  if (tags.includes('new')) {
+    return { label: 'New Arrival', style: 'bg-[#232F3E] text-white' };
+  }
+  if (tags.includes('featured')) {
+    return { label: 'Featured', style: 'bg-[#007185] text-white' };
+  }
+  return null;
+}
+
+export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
+  const { navigate, addToCart, toggleWishlist, isWishlisted, openQuickView } = useStore();
+  const { t } = useLanguage();
+  const [justAdded, setJustAdded] = useState(false);
+
+  const discount = calculateDiscountPercent(product.sellingPrice, product.originalPrice);
+  const saveAmount =
+    product.originalPrice && product.originalPrice > product.sellingPrice
+      ? Math.round(product.originalPrice - product.sellingPrice)
+      : 0;
+  const dealTag = getDealLabel(product.tags);
+  const wished = isWishlisted(product.id);
+  const inStock = product.stock > 0;
+  const primaryImage = product.images[0];
+  const defaultVariant = product.variants[0];
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!inStock) return;
+    addToCart({
+      productId: product.id,
+      variantId: defaultVariant?.id,
+      variantLabel: defaultVariant?.label,
+      quantity: 1,
+      name: product.name,
+      sellingPrice: product.sellingPrice,
+      originalPrice: product.originalPrice,
+      imageUrl: primaryImage?.url || '',
+      imageAlt: primaryImage?.alt || product.name,
+      slug: product.slug,
+      maxStock: product.stock,
+      svgKind: primaryImage?.svgKind,
+      variantStyle: primaryImage?.variantStyle,
+    });
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 1200);
+  };
+
+  return (
+    <article className="group bg-white rounded-xl border border-[#D5D9D9] hover:border-[#F3A847] hover:shadow-[0_10px_28px_rgba(19,25,33,0.1)] transition-all duration-200 flex flex-col h-full overflow-hidden hover:-translate-y-0.5">
+      {/* Image Zone */}
+      <div className="relative aspect-[4/3] w-full bg-[#F3F4F6] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => navigate(`/product/${product.slug}`)}
+          aria-label={`View details for ${product.name}`}
+          className="w-full h-full block text-left"
+        >
+          <ProductVisual
+            image={primaryImage}
+            alt={product.name}
+            className="w-full h-full"
+            imgClassName="group-hover:scale-105 transition-transform duration-300"
+          />
+        </button>
+
+        {/* Top-left Discount & Deal Badge inspired by high-converting marketplace cards */}
+        <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
+          {discount > 0 && (
+            <span className="bg-[#CC0C39] text-white text-[11px] font-extrabold px-2 py-0.5 rounded shadow-sm tabular-nums tracking-tight">
+              -{discount}% OFF
+            </span>
+          )}
+          {dealTag && (
+            <span
+              className={`${dealTag.style} text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded shadow-sm`}
+            >
+              {dealTag.label}
+            </span>
+          )}
+        </div>
+
+        {/* Quick Icon Actions */}
+        <div className="absolute top-2.5 right-2.5 flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleWishlist(product.id, product.name);
+            }}
+            aria-label={wished ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+            className={`w-8 h-8 rounded-full flex items-center justify-center border shadow-sm transition-all btn-press ${
+              wished
+                ? 'bg-[#CC0C39] border-[#CC0C39] text-white'
+                : 'bg-white/95 border-[#D5D9D9] text-[#374151] hover:text-[#CC0C39] hover:border-[#FCA5A5]'
+            }`}
+          >
+            <Heart className="w-3.5 h-3.5" fill={wished ? 'currentColor' : 'none'} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openQuickView(product);
+            }}
+            aria-label={`Quick view ${product.name}`}
+            className="w-8 h-8 rounded-full bg-white/95 border border-[#D5D9D9] text-[#374151] hover:text-[#007185] hover:border-[#7DD3FC] flex items-center justify-center shadow-sm transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 btn-press"
+          >
+            <Eye className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Subtle Cash on Delivery Ribbon */}
+        <span className="absolute bottom-2 left-2.5 bg-[#FEF3C7]/95 text-[#92400E] text-[10px] font-bold px-2 py-0.5 rounded border border-[#FDE68A] pointer-events-none">
+          {t.product.cashOnDelivery}
+        </span>
+      </div>
+
+      {/* Metadata & Details */}
+      <div className="p-3.5 sm:p-4 flex flex-col flex-1">
+        <div className="flex items-center gap-1.5 text-[11px] text-[#565959] mb-1">
+          <span className="truncate">{product.categoryName}</span>
+          <span aria-hidden="true">·</span>
+          <span className={inStock ? 'text-[#007600] font-semibold shrink-0' : 'text-[#CC0C39] font-semibold shrink-0'}>
+            {inStock ? t.product.inStock : t.product.outOfStock}
+          </span>
+        </div>
+
+        <h3 className="font-display text-[14px] sm:text-[15px] font-semibold text-[#0F1111] leading-snug line-clamp-2 mb-2.5">
+          <a
+            href={`/product/${product.slug}`}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(`/product/${product.slug}`);
+            }}
+            className="hover:text-[#007185] transition-colors"
+          >
+            {product.name}
+          </a>
+        </h3>
+
+        <div className="mt-auto space-y-2.5">
+          <div>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-[18px] font-extrabold text-[#B12704] tabular-nums">
+                {formatBDT(product.sellingPrice)}
+              </span>
+              {product.originalPrice && product.originalPrice > product.sellingPrice && (
+                <span className="text-xs text-[#565959] line-through tabular-nums">
+                  {formatBDT(product.originalPrice)}
+                </span>
+              )}
+            </div>
+            {saveAmount > 0 && (
+              <p className="text-[11px] font-semibold text-[#007600] tabular-nums mt-0.5">
+                {t.product.saveAmount} {formatBDT(saveAmount)} ({discount}%)
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <button
+              type="button"
+              disabled={!inStock}
+              onClick={handleAdd}
+              className={`h-9 px-3 rounded-lg disabled:bg-[#D5D9D9] disabled:text-[#6B7280] disabled:cursor-not-allowed text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all whitespace-nowrap btn-press ${
+                justAdded
+                  ? 'bg-[#007600] text-white'
+                  : 'bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] border border-[#FCD200]'
+              }`}
+            >
+              {justAdded ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>✓</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.product.addToCart}</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/product/${product.slug}`)}
+              className="h-9 px-3 rounded-lg border border-[#D5D9D9] hover:border-[#131921] hover:bg-[#F3F4F6] text-[#0F1111] text-xs font-semibold flex items-center justify-center transition-colors whitespace-nowrap btn-press"
+            >
+              {t.product.details}
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+};

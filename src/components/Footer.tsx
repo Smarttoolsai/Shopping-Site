@@ -1,0 +1,231 @@
+import React from 'react';
+import { Clock, Headphones, Mail, MapPin, MessageCircle, PhoneCall } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { SocialIcon } from './SocialIcons';
+import { buildWhatsAppUrl, SITE_CONFIG, getDisplayCopyrightYear } from '../config/siteConfig';
+import { useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
+
+export const Footer: React.FC = () => {
+  const { navigate } = useStore();
+  const { t } = useLanguage();
+  const year = getDisplayCopyrightYear();
+
+  const go = (to: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    navigate(to);
+  };
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <footer className="mt-14">
+      {/* Amazon-style "Back to top" Bar */}
+      <button
+        type="button"
+        onClick={scrollToTop}
+        className="w-full py-3.5 bg-[#37475A] hover:bg-[#485769] text-white text-xs sm:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer"
+      >
+        {t.footer.backToTop}
+      </button>
+
+      {/* Main Dark Navy Footer */}
+      <div className="bg-[#232F3E] text-white">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 pt-12 pb-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
+            {/* COLUMN 1: BRAND & OFFICE */}
+            <div className="space-y-4">
+              <a href="/" onClick={go('/')} aria-label="BazarMart BD Home" className="inline-block">
+                <BrandLogo variant="light" />
+              </a>
+              <p className="text-sm font-bold text-[#F3A847]">{SITE_CONFIG.tagline}</p>
+              <p className="text-sm leading-relaxed text-[#E2E8F0] max-w-xs">
+                {t.footer.description}
+              </p>
+              <div className="pt-1 space-y-2 text-xs text-[#CBD5E1]">
+                <p className="flex items-start gap-2">
+                  <MapPin className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
+                  <span>{SITE_CONFIG.contact.address}</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[#FF9900] shrink-0" />
+                  <span>{t.footer.businessHours}: {SITE_CONFIG.contact.hours}</span>
+                </p>
+              </div>
+            </div>
+
+            {/* COLUMN 2: CUSTOMER SERVICE */}
+            <div>
+              <h2 className="text-sm font-bold text-white mb-4">{t.footer.customerService}</h2>
+              <ul className="space-y-2.5 text-sm text-[#CBD5E1]">
+                {[
+                  { label: t.footer.contactUs, to: '/contact' },
+                  { label: t.nav.blogUpdates, to: '/blog' },
+                  { label: t.footer.trackYourOrder, to: '/track-order' },
+                  { label: t.footer.faq, to: '/faq' },
+                  { label: t.footer.shippingPolicy, to: '/shipping-policy' },
+                  { label: t.footer.returnPolicy, to: '/return-policy' },
+                  { label: t.footer.privacyPolicy, to: '/privacy-policy' },
+                  { label: t.footer.terms, to: '/terms' },
+                  { label: t.footer.cookiePolicy, to: '/cookie-policy' },
+                  { label: t.footer.aboutUs, to: '/about' },
+                ].map((link) => (
+                  <li key={link.label}>
+                    <a
+                      href={link.to}
+                      onClick={go(link.to)}
+                      className="hover:text-[#F3A847] hover:underline transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* COLUMN 3: SHOPPING */}
+            <div>
+              <h2 className="text-sm font-bold text-white mb-4">{t.footer.shopDepartments}</h2>
+              <ul className="space-y-2.5 text-sm text-[#CBD5E1]">
+                {[
+                  { label: t.footer.allProducts, to: '/search' },
+                  { label: t.nav.todaysDeals, to: '/search?tag=deal' },
+                  { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
+                  { label: t.nav.newArrivals, to: '/search?tag=new' },
+                  { label: t.home.deptMens, to: '/category/mens-fashion' },
+                  { label: t.home.deptElectronics, to: '/category/electronics' },
+                  { label: 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
+                  { label: t.home.deptHome, to: '/category/home-living' },
+                  { label: t.nav.ebooks, to: '/category/ebooks' },
+                ].map((link) => (
+                  <li key={link.label}>
+                    <a
+                      href={link.to}
+                      onClick={go(link.to)}
+                      className="hover:text-[#F3A847] hover:underline transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* COLUMN 4: CONNECT & DIRECT SUPPORT */}
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-sm font-bold text-white mb-4">{t.footer.connectWithUs}</h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {SITE_CONFIG.socialLinks.map((item) => (
+                    <a
+                      key={item.id}
+                      href={item.href}
+                      target={item.external ? '_blank' : undefined}
+                      rel={item.external ? 'noopener noreferrer' : undefined}
+                      aria-label={item.label}
+                      title={item.label}
+                      className={`w-10 h-10 rounded-lg text-white flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 btn-press ${
+                        item.id === 'facebook'
+                          ? 'bg-[#1877F2] hover:bg-[#166FE5]'
+                          : item.id === 'whatsapp'
+                          ? 'bg-[#25D366] hover:bg-[#1EBE5B]'
+                          : item.id === 'instagram'
+                          ? 'bg-[#E1306C] hover:bg-[#C13584]'
+                          : item.id === 'youtube'
+                          ? 'bg-[#FF0000] hover:bg-[#CC0000]'
+                          : item.id === 'tiktok'
+                          ? 'bg-[#0F141B] hover:bg-black ring-1 ring-white/20'
+                          : 'bg-white/15 hover:bg-[#FF9900] hover:text-[#131921]'
+                      }`}
+                    >
+                      <SocialIcon id={item.id} className="w-[18px] h-[18px]" />
+                    </a>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#CBD5E1] mt-2.5">
+                  Facebook &amp; WhatsApp connect directly. Instagram, YouTube &amp; TikTok currently link to platform homepages until official BazarMart BD handles are configured.
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-white/15 space-y-2.5 text-xs text-[#E2E8F0]">
+                <a
+                  href={SITE_CONFIG.contact.phoneHref}
+                  className="flex items-start gap-2.5 hover:text-[#F3A847] transition-colors"
+                >
+                  <PhoneCall className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
+                  <span>
+                    <span className="text-[#CBD5E1] block">{t.footer.directCall}</span>
+                    <span className="font-bold text-white">{SITE_CONFIG.contact.phoneDisplay}</span>
+                  </span>
+                </a>
+                <a
+                  href={buildWhatsAppUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-2.5 hover:text-[#4ADE80] transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0 mt-0.5" />
+                  <span>
+                    <span className="text-[#CBD5E1] block">{t.footer.whatsappCare}</span>
+                    <span className="font-bold text-white">{SITE_CONFIG.contact.whatsappDisplay}</span>
+                  </span>
+                </a>
+                <a
+                  href={SITE_CONFIG.contact.emailHref}
+                  className="flex items-start gap-2.5 hover:text-[#F3A847] transition-colors"
+                >
+                  <Mail className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
+                  <span>
+                    <span className="text-[#CBD5E1] block">{t.footer.emailSupport}</span>
+                    <span className="font-semibold text-white">{SITE_CONFIG.contact.emailText}</span>
+                  </span>
+                </a>
+                <a
+                  href="/contact"
+                  onClick={go('/contact')}
+                  className="flex items-start gap-2.5 hover:text-[#F3A847] transition-colors"
+                >
+                  <Headphones className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
+                  <span>
+                    <span className="text-[#CBD5E1] block">Messenger: {SITE_CONFIG.contact.messengerLabel}</span>
+                    <span className="text-[#F3A847] font-semibold">Open Help Center →</span>
+                  </span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Legal Bar (#131921) */}
+      <div className="bg-[#131921] text-[#CBD5E1] border-t border-white/10">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-6 pr-16 md:pr-36 space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+            <p className="font-semibold text-white">
+              &copy; {year} {SITE_CONFIG.brandName}. {t.footer.rightsReserved}
+            </p>
+            <div className="flex flex-wrap items-center gap-5">
+              <a href="/privacy-policy" onClick={go('/privacy-policy')} className="hover:text-[#F3A847] transition-colors">
+                {t.footer.privacyPolicy}
+              </a>
+              <a href="/terms" onClick={go('/terms')} className="hover:text-[#F3A847] transition-colors">
+                {t.footer.terms}
+              </a>
+              <a href="/cookie-policy" onClick={go('/cookie-policy')} className="hover:text-[#F3A847] transition-colors">
+                {t.footer.cookiePolicy}
+              </a>
+              <a href="/about" onClick={go('/about')} className="hover:text-[#F3A847] transition-colors">
+                {t.footer.aboutUs}
+              </a>
+            </div>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#94A3B8] max-w-4xl">
+            {SITE_CONFIG.trademarkNotice}
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+};

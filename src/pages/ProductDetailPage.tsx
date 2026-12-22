@@ -1,0 +1,1074 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Heart,
+  Maximize2,
+  Minus,
+  Phone,
+  Plus,
+  RefreshCcw,
+  ShoppingCart,
+  Tag,
+  Truck,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { usePageSeo, useStore } from '../context/StoreContext';
+import { ProductVisual } from '../components/ProductVisual';
+import { ProductCard } from '../components/ProductCard';
+import { SocialIcon } from '../components/SocialIcons';
+import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { apiRequest } from '../utils/api';
+import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
+import { evaluateCoupon, type AppliedCoupon } from '../utils/coupons';
+
+function getTouchDistance(touches: React.TouchList): number {
+  const dx = touches[0].clientX - touches[1].clientX;
+  const dy = touches[0].clientY - touches[1].clientY;
+  return Math.hypot(dx, dy);
+}
+
+export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
+  const {
+    products,
+    coupons,
+    settings,
+    navigate,
+    addToCart,
+    toggleWishlist,
+    isWishlisted,
+    recentlyViewedIds,
+    recordProductView,
+    appliedCouponCode,
+    setAppliedCouponCode,
+    clearCoupon,
+    showToast,
+  } = useStore();
+
+  const product = products.find((p) => p.slug === slug || p.id === slug);
+
+  usePageSeo(
+    product ? product.name : 'Product Details',
+    product
+      ? product.description.slice(0, 155)
+      : 'View product specifications, pricing, and delivery options at BazarMart BD.'
+  );
+
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | undefined>(undefined);
+  const [quantity, setQuantity] = useState(1);
+
+  // Interactive Zoom + Touch Pinch-to-Zoom + Pan State
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [hoverLens, setHoverLens] = useState<{ active: boolean; x: number; y: number }>({
+    active: false,
+    x: 50,
+    y: 50,
+  });
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'description' | 'specs' | 'delivery' | 'returns'>('description');
+
+  // Coupon state on PDP
+  const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
+  const [couponInfo, setCouponInfo] = useState<AppliedCoupon | null>(null);
+
+  // Gesture refs for pinch, pan, swipe & double-tap
+  const touchStartX = useRef<number | null>(null);
+  const pinchStartDist = useRef<number | null>(null);
+  const pinchStartZoom = useRef<number>(1);
+  const panStart = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
+  const lastTapTime = useRef<number>(0);
+
+  useEffect(() => {
+    setActiveImageIdx(0);
+    setZoomLevel(1);
+    setPan({ x: 0, y: 0 });
+    setQuantity(1);
+    if (product) {
+      setSelectedVariantId(product.variants[0]?.id);
+      recordProductView(product.id);
+    }
+  }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Re-evaluate persisted coupon whenever product or quantity changes
+  useEffect(() => {
+    if (!product) return;
+    if (!appliedCouponCode) {
+      setCouponInfo(null);
+      return;
+    }
+    setCouponInput(appliedCouponCode);
+    const evalResult = evaluateCoupon(appliedCouponCode, product.sellingPrice * quantity, coupons);
+    if (evalResult.valid && evalResult.coupon) {
+      setCouponInfo(evalResult.coupon);
+      setCouponError('');
+    } else {
+      setCouponInfo(null);
+      setCouponError(evalResult.error || '');
+    }
+  }, [appliedCouponCode, product, quantity]);
+
+  useEffect(() => {
+    if (!fullscreenOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFullscreenOpen(false);
+        setZoomLevel(1);
+        setPan({ x: 0, y: 0 });
+      }
+      if (!product) return;
+      if (e.key === 'ArrowRight') {
+        setActiveImageIdx((i) => (i + 1) % product.images.length);
+        setZoomLevel(1);
+        setPan({ x: 0, y: 0 });
+      }
+      if (e.key === 'ArrowLeft') {
+        setActiveImageIdx((i) => (i - 1 + product.images.length) % product.images.length);
+        setZoomLevel(1);
+        setPan({ x: 0, y: 0 });
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [fullscreenOpen, product]);
+
+  const relatedProducts = useMemo(() => {
+    if (!product) return [];
+    const sameCat = products.filter(
+      (p) => p.id !== product.id && p.categorySlug === product.categorySlug
+    );
+    const others = products.filter(
+      (p) => p.id !== product.id && p.categorySlug !== product.categorySlug
+    );
+    return [...sameCat, ...others].slice(0, 4);
+  }, [products, product]);
+
+  const recentlyViewedProducts = useMemo(() => {
+    if (!product) return [];
+    return recentlyViewedIds
+      .filter((id) => id !== product.id)
+      .map((id) => products.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p))
+      .slice(0, 4);
+  }, [recentlyViewedIds, products, product]);
+
+  if (!product) {
+    return (
+      <main className="max-w-[1440px] mx-auto px-4 lg:px-6 py-16 text-center space-y-4">
+        <h1 className="font-display text-2xl font-bold text-[#0F1111]">Product not found</h1>
+        <p className="text-sm text-[#565959]">
+          This product may have been removed or the URL may be incorrect.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate('/search')}
+          className="h-10 px-5 rounded-lg bg-[#FFD814] text-[#0F1111] text-sm font-bold btn-press"
+        >
+          Browse Catalog
+        </button>
+      </main>
+    );
+  }
+
+  const images = product.images.length > 0 ? product.images : [{ url: '', alt: product.name }];
+  const activeImage = images[activeImageIdx] || images[0];
+  const discount = calculateDiscountPercent(product.sellingPrice, product.originalPrice);
+  const saveAmount =
+    product.originalPrice && product.originalPrice > product.sellingPrice
+      ? Math.round(product.originalPrice - product.sellingPrice)
+      : 0;
+  const selectedVariant = product.variants.find((v) => v.id === selectedVariantId);
+  const wished = isWishlisted(product.id);
+  const inStock = product.stock > 0;
+  const isRealPhoto = Boolean(activeImage.url) && activeImage.variantStyle !== 'studio-svg';
+  const lineSubtotal = product.sellingPrice * quantity;
+  const discountedPreview = couponInfo ? Math.max(0, lineSubtotal - couponInfo.discountAmount) : lineSubtotal;
+  const productWhatsAppHref = buildProductWhatsAppUrl(product);
+
+  const resetZoom = () => {
+    setZoomLevel(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const clampZoom = (value: number) => Math.max(1, Math.min(3.5, value));
+
+  const clampPan = (x: number, y: number, zoom: number) => {
+    const maxOffset = Math.max(0, (zoom - 1) * 140);
+    return {
+      x: Math.max(-maxOffset, Math.min(maxOffset, x)),
+      y: Math.max(-maxOffset, Math.min(maxOffset, y)),
+    };
+  };
+
+  // Multi-touch Pinch-to-Zoom + Pan + Swipe + Double-Tap handler
+  const handleGestureStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      pinchStartDist.current = getTouchDistance(e.touches);
+      pinchStartZoom.current = zoomLevel;
+      touchStartX.current = null;
+      panStart.current = null;
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      if (now - lastTapTime.current < 280) {
+        if (zoomLevel > 1) {
+          resetZoom();
+        } else {
+          setZoomLevel(2);
+          setPan({ x: 0, y: 0 });
+        }
+        lastTapTime.current = 0;
+        return;
+      }
+      lastTapTime.current = now;
+
+      if (zoomLevel > 1) {
+        panStart.current = {
+          x: e.touches[0].clientX,
+          y: e.touches[0].clientY,
+          originX: pan.x,
+          originY: pan.y,
+        };
+      } else {
+        touchStartX.current = e.touches[0].clientX;
+      }
+    }
+  };
+
+  const handleGestureMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartDist.current) {
+      e.preventDefault();
+      const dist = getTouchDistance(e.touches);
+      const scaleFactor = dist / pinchStartDist.current;
+      const nextZoom = clampZoom(+(pinchStartZoom.current * scaleFactor).toFixed(2));
+      setZoomLevel(nextZoom);
+      if (nextZoom <= 1.02) {
+        setPan({ x: 0, y: 0 });
+      }
+    } else if (e.touches.length === 1 && panStart.current && zoomLevel > 1) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - panStart.current.x;
+      const dy = e.touches[0].clientY - panStart.current.y;
+      setPan(clampPan(panStart.current.originX + dx, panStart.current.originY + dy, zoomLevel));
+    }
+  };
+
+  const handleGestureEnd = (e: React.TouchEvent) => {
+    if (e.touches.length < 2) {
+      pinchStartDist.current = null;
+    }
+    if (zoomLevel <= 1.05) {
+      resetZoom();
+    }
+    if (touchStartX.current !== null && images.length > 1 && zoomLevel <= 1.05) {
+      const dx = e.changedTouches[0].clientX - touchStartX.current;
+      if (Math.abs(dx) > 45) {
+        setActiveImageIdx((i) =>
+          dx < 0 ? (i + 1) % images.length : (i - 1 + images.length) % images.length
+        );
+      }
+    }
+    touchStartX.current = null;
+    panStart.current = null;
+  };
+
+  const handleApplyCoupon = async (overrideCode?: string) => {
+    const codeToCheck = (overrideCode ?? couponInput).trim().toUpperCase();
+    if (!codeToCheck) {
+      setCouponError('Enter a coupon code first.');
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError('');
+    try {
+      const res = await apiRequest<{ valid: boolean; coupon?: AppliedCoupon; error?: string }>(
+        '/api/coupons/validate',
+        {
+          method: 'POST',
+          body: JSON.stringify({ code: codeToCheck, subtotal: lineSubtotal }),
+        }
+      );
+      if (res.valid && res.coupon) {
+        setCouponInfo(res.coupon);
+        setCouponInput(res.coupon.code);
+        setAppliedCouponCode(res.coupon.code);
+        showToast(`Coupon ${res.coupon.code} applied — you save ${formatBDT(res.coupon.discountAmount)}!`, 'success');
+      } else {
+        setCouponInfo(null);
+        setCouponError(res.error || 'Coupon code is not valid.');
+      }
+    } catch (err) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message: string }).message)
+          : 'Could not validate coupon.';
+      setCouponInfo(null);
+      setCouponError(msg);
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleAddToCart = (redirectToCheckout = false) => {
+    if (!inStock) return;
+    addToCart(
+      {
+        productId: product.id,
+        variantId: selectedVariant?.id,
+        variantLabel: selectedVariant?.label,
+        quantity,
+        name: product.name,
+        sellingPrice: product.sellingPrice,
+        originalPrice: product.originalPrice,
+        imageUrl: images[0]?.url || '',
+        imageAlt: product.name,
+        slug: product.slug,
+        maxStock: product.stock,
+        svgKind: images[0]?.svgKind,
+        variantStyle: images[0]?.variantStyle,
+      },
+      !redirectToCheckout
+    );
+    if (redirectToCheckout) navigate('/checkout');
+  };
+
+  const sectionTabs = [
+    { id: 'description', label: 'Description' },
+    { id: 'specs', label: 'Specifications' },
+    { id: 'delivery', label: 'Delivery Information' },
+    { id: 'returns', label: 'Return Policy' },
+  ] as const;
+
+  return (
+    <main className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 lg:py-8 pb-24 lg:pb-12">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="text-xs text-[#565959] mb-4 flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={() => navigate('/')} className="hover:text-[#007185] hover:underline">
+          Home
+        </button>
+        <span>/</span>
+        <button
+          type="button"
+          onClick={() => navigate(`/category/${product.categorySlug}`)}
+          className="hover:text-[#007185] hover:underline"
+        >
+          {product.categoryName}
+        </button>
+        <span>/</span>
+        <span className="text-[#0F1111] font-semibold truncate max-w-[300px]">{product.name}</span>
+      </nav>
+
+      {/* Main Split: Gallery (Left) + Contiguous Purchase Module (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Image Gallery Column with Touch Pinch-to-Zoom & Pan */}
+        <section className="lg:col-span-7 space-y-3 lg:sticky lg:top-32">
+          <div className="bg-white rounded-2xl border border-[#D5D9D9] p-3 relative overflow-hidden shadow-sm">
+            <div
+              className={`relative aspect-[4/3] rounded-xl overflow-hidden bg-[#F3F4F6] select-none ${
+                zoomLevel > 1 ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-crosshair'
+              }`}
+              onTouchStart={handleGestureStart}
+              onTouchMove={handleGestureMove}
+              onTouchEnd={handleGestureEnd}
+              onDoubleClick={() => {
+                if (zoomLevel > 1) {
+                  resetZoom();
+                } else {
+                  setZoomLevel(2);
+                }
+              }}
+              onMouseMove={(e) => {
+                if (!isRealPhoto) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = ((e.clientX - rect.left) / rect.width) * 100;
+                const y = ((e.clientY - rect.top) / rect.height) * 100;
+                setHoverLens({ active: true, x, y });
+              }}
+              onMouseLeave={() => setHoverLens((prev) => ({ ...prev, active: false }))}
+            >
+              <div
+                className="w-full h-full transition-transform duration-150 ease-out will-change-transform"
+                style={{
+                  transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoomLevel})`,
+                  transformOrigin: pan.x !== 0 || pan.y !== 0 ? 'center center' : `${hoverLens.x}% ${hoverLens.y}%`,
+                }}
+              >
+                <ProductVisual
+                  image={activeImage}
+                  alt={activeImage.alt || product.name}
+                  className="w-full h-full pointer-events-none"
+                  loading="eager"
+                />
+              </div>
+
+              {/* Badges on Main Image */}
+              {discount > 0 && zoomLevel === 1 && (
+                <span className="absolute top-3 left-3 bg-[#CC0C39] text-white text-xs font-extrabold px-2.5 py-1 rounded shadow-md tabular-nums pointer-events-none">
+                  -{discount}% OFF
+                </span>
+              )}
+
+              {/* Desktop Magnifying Glass Zoom Preview */}
+              {isRealPhoto && hoverLens.active && zoomLevel === 1 && (
+                <div
+                  aria-hidden="true"
+                  className="hidden lg:block pointer-events-none absolute w-44 h-44 rounded-full border-2 border-white shadow-2xl overflow-hidden"
+                  style={{
+                    left: `clamp(0px, calc(${hoverLens.x}% - 88px), calc(100% - 176px))`,
+                    top: `clamp(0px, calc(${hoverLens.y}% - 88px), calc(100% - 176px))`,
+                    backgroundImage: `url(${activeImage.url})`,
+                    backgroundSize: '260%',
+                    backgroundPosition: `${hoverLens.x}% ${hoverLens.y}%`,
+                    backgroundRepeat: 'no-repeat',
+                  }}
+                />
+              )}
+
+              {/* Prev / Next arrows for multiple images */}
+              {images.length > 1 && zoomLevel === 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous image"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveImageIdx((i) => (i - 1 + images.length) % images.length);
+                    }}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white border border-[#D5D9D9] flex items-center justify-center text-[#0F1111] shadow-md btn-press"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next image"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveImageIdx((i) => (i + 1) % images.length);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white border border-[#D5D9D9] flex items-center justify-center text-[#0F1111] shadow-md btn-press"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Gallery Toolbar: Pinch/Double-Tap hint + Zoom Controls + Fullscreen */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="text-xs text-[#565959]">
+                {zoomLevel > 1
+                  ? 'Drag to pan · Double-tap to reset'
+                  : 'Pinch or double-tap to zoom in/out'}
+              </p>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  disabled={zoomLevel <= 1}
+                  onClick={() => {
+                    const next = clampZoom(+(zoomLevel - 0.5).toFixed(1));
+                    setZoomLevel(next);
+                    if (next <= 1) setPan({ x: 0, y: 0 });
+                  }}
+                  className="w-8 h-8 rounded-lg border border-[#D5D9D9] flex items-center justify-center text-[#0F1111] hover:border-[#FF9900] disabled:opacity-40 btn-press"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-xs font-mono font-semibold tabular-nums text-[#374151] min-w-[40px] text-center">
+                  {Math.round(zoomLevel * 100)}%
+                </span>
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  disabled={zoomLevel >= 3.5}
+                  onClick={() => setZoomLevel((z) => clampZoom(+(z + 0.5).toFixed(1)))}
+                  className="w-8 h-8 rounded-lg border border-[#D5D9D9] flex items-center justify-center text-[#0F1111] hover:border-[#FF9900] disabled:opacity-40 btn-press"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+                {zoomLevel > 1 && (
+                  <button
+                    type="button"
+                    onClick={resetZoom}
+                    className="h-8 px-2 rounded-lg border border-[#D5D9D9] text-xs font-semibold text-[#007185] hover:bg-[#F3F4F6] btn-press"
+                  >
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Open fullscreen image view"
+                  onClick={() => setFullscreenOpen(true)}
+                  className="h-8 px-2.5 rounded-lg border border-[#D5D9D9] flex items-center gap-1.5 text-xs font-semibold text-[#0F1111] hover:border-[#FF9900] hover:text-[#B45309] btn-press"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Fullscreen</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Thumbnails */}
+          {images.length > 1 && (
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+              {images.map((img, idx) => (
+                <button
+                  key={`${img.caption}-${idx}`}
+                  type="button"
+                  aria-label={`View thumbnail ${idx + 1}: ${img.caption || product.name}`}
+                  onClick={() => {
+                    setActiveImageIdx(idx);
+                    resetZoom();
+                  }}
+                  className={`w-24 aspect-[4/3] rounded-xl overflow-hidden border-2 shrink-0 transition-all btn-press ${
+                    idx === activeImageIdx
+                      ? 'border-[#FF9900] shadow-md ring-2 ring-[#FF9900]/25'
+                      : 'border-[#D5D9D9] hover:border-[#F3A847]'
+                  }`}
+                >
+                  <ProductVisual image={img} alt={img.alt || product.name} className="w-full h-full" />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Purchase Module Column */}
+        <section className="lg:col-span-5 bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-7 space-y-5 shadow-sm">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              {product.tags.includes('bestseller') && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF9900] text-[#131921] text-[10px] font-extrabold uppercase tracking-wide">
+                  <Flame className="w-3 h-3" />
+                  Hot Seller
+                </span>
+              )}
+              {product.tags.includes('deal') && (
+                <span className="px-2 py-0.5 rounded bg-[#CC0C39] text-white text-[10px] font-extrabold uppercase tracking-wide">
+                  Limited Deal
+                </span>
+              )}
+              <span className="text-xs text-[#565959]">
+                {product.brand} · SKU {product.sku}
+              </span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-[#0F1111] leading-tight text-balance">
+              {product.name}
+            </h1>
+          </div>
+
+          {/* Price Block (Amazon-style deal callout) */}
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-1.5">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              {discount > 0 && (
+                <span className="text-xl font-semibold text-[#CC0C39] tabular-nums">
+                  -{discount}%
+                </span>
+              )}
+              <span className="font-display text-3xl font-extrabold text-[#B12704] tabular-nums">
+                {formatBDT(product.sellingPrice)}
+              </span>
+              {product.originalPrice && product.originalPrice > product.sellingPrice && (
+                <span className="text-sm text-[#565959] line-through tabular-nums">
+                  {formatBDT(product.originalPrice)}
+                </span>
+              )}
+            </div>
+            {saveAmount > 0 && (
+              <p className="text-xs font-bold text-[#007600] tabular-nums">
+                You save {formatBDT(saveAmount)} on every unit
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">
+                Cash on Delivery Available
+              </span>
+              {inStock ? (
+                <span className="text-xs font-bold text-[#007600]">
+                  {product.isSampleData ? `Demo stock: ${product.stock}` : `In Stock (${product.stock} available)`}
+                </span>
+              ) : (
+                <span className="text-xs font-bold text-[#CC0C39]">Out of Stock</span>
+              )}
+            </div>
+            {product.isSampleData && (
+              <p className="text-[11px] text-[#6B7280]">
+                Demo catalog item — live supplier inventory sync activates once ShopeMart API credentials are configured.
+              </p>
+            )}
+          </div>
+
+          {/* Variants */}
+          {product.variants.length > 0 && (
+            <div className="pt-1 space-y-2">
+              <p className="text-xs font-bold text-[#0F1111]">
+                {product.variants[0].type === 'size' ? 'Select Size' : 'Select Option'}:{' '}
+                <span className="font-medium text-[#565959]">{selectedVariant?.label}</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {product.variants.map((v) => {
+                  const active = selectedVariantId === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setSelectedVariantId(v.id)}
+                      className={`h-10 px-4 rounded-lg border-2 text-xs font-bold inline-flex items-center gap-2 transition-all btn-press ${
+                        active
+                          ? 'border-[#FA8900] bg-[#FFFBEB] text-[#0F1111]'
+                          : 'border-[#D5D9D9] text-[#374151] hover:border-[#9CA3AF]'
+                      }`}
+                    >
+                      {v.hex && (
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/20"
+                          style={{ backgroundColor: v.hex }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{v.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Quantity Selector */}
+          <div className="flex items-center gap-4">
+            <label className="text-xs font-bold text-[#0F1111]">Quantity</label>
+            <div className="inline-flex items-center border border-[#D5D9D9] rounded-lg overflow-hidden h-9 bg-[#F0F2F2]">
+              <button
+                type="button"
+                aria-label="Decrease quantity"
+                disabled={quantity <= 1}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                className="w-9 h-full flex items-center justify-center text-[#0F1111] hover:bg-[#E3E6E6] disabled:opacity-40 btn-press"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span
+                className="w-11 text-center text-sm font-bold bg-white h-full flex items-center justify-center tabular-nums"
+                data-testid="pdp-quantity"
+              >
+                {quantity}
+              </span>
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                disabled={!inStock || quantity >= product.stock}
+                onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
+                className="w-9 h-full flex items-center justify-center text-[#0F1111] hover:bg-[#E3E6E6] disabled:opacity-40 btn-press"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <span className="text-xs text-[#565959] tabular-nums">
+              Subtotal: <strong className="text-[#0F1111]">{formatBDT(lineSubtotal)}</strong>
+            </span>
+          </div>
+
+          {/* Coupon Code Box with Apply Button */}
+          <div className="rounded-xl border border-dashed border-[#FA8900] bg-[#FFFBEB] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-[#92400E] flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-[#FA8900]" />
+                <span>Apply Coupon Code</span>
+              </p>
+              {couponInfo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearCoupon();
+                    setCouponInput('');
+                    setCouponInfo(null);
+                    setCouponError('');
+                  }}
+                  className="text-[11px] font-bold text-[#CC0C39] hover:underline"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <div className="flex items-stretch gap-2">
+              <input
+                type="text"
+                data-testid="pdp-coupon-input"
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value.toUpperCase());
+                  setCouponError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleApplyCoupon();
+                  }
+                }}
+                placeholder="Enter promo code"
+                className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold text-[#0F1111] placeholder:font-sans placeholder:font-normal placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
+              />
+              <button
+                type="button"
+                data-testid="pdp-coupon-apply"
+                disabled={couponLoading}
+                onClick={() => void handleApplyCoupon()}
+                className="h-9 px-4 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-xs font-bold whitespace-nowrap disabled:opacity-60 btn-press"
+              >
+                {couponLoading ? 'Checking...' : 'Apply'}
+              </button>
+            </div>
+            {couponError && <p className="text-[11px] font-semibold text-[#CC0C39]">{couponError}</p>}
+            {couponInfo && (
+              <div className="flex items-center justify-between gap-2 text-xs text-[#007600] font-bold bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1.5">
+                <span className="flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{couponInfo.code} applied (-{formatBDT(couponInfo.discountAmount)})</span>
+                </span>
+                <span className="tabular-nums">Total: {formatBDT(discountedPreview)}</span>
+              </div>
+            )}
+            {settings.showCouponsOnHomepage === true && coupons.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] text-[#78350F] font-semibold">Available:</span>
+                {coupons.slice(0, 6).map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => void handleApplyCoupon(c.code)}
+                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-[#FDBA74] text-[#B45309] hover:bg-[#FEF3C7] transition-colors btn-press"
+                  >
+                    {c.code} ({c.badgeText})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Primary Actions (Amazon Gold + Amber Orange) */}
+          <div className="space-y-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={!inStock}
+                onClick={() => handleAddToCart(false)}
+                className="h-11 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] disabled:bg-[#D5D9D9] text-[#0F1111] text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>Add to Cart</span>
+              </button>
+              <button
+                type="button"
+                disabled={!inStock}
+                onClick={() => handleAddToCart(true)}
+                className="h-11 px-5 rounded-full bg-[#FA8900] hover:bg-[#E07900] border border-[#E07900] disabled:bg-[#D5D9D9] text-white text-sm font-bold shadow-sm transition-all btn-press"
+              >
+                Buy Now (COD)
+              </button>
+            </div>
+
+            {/* Product-Specific WhatsApp Customer Support & Call */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <a
+                href={productWhatsAppHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="pdp-whatsapp-support"
+                className="h-10 px-4 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+              >
+                <SocialIcon id="whatsapp" className="w-4 h-4 shrink-0" />
+                <span>Ask About This Product</span>
+              </a>
+              <a
+                href={SITE_CONFIG.contact.phoneHref}
+                className="h-10 px-4 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>Call {SITE_CONFIG.contact.phoneDisplay}</span>
+              </a>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => toggleWishlist(product.id, product.name)}
+              className="w-full h-9 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-xs font-semibold text-[#374151] hover:text-[#0F1111] flex items-center justify-center gap-2 transition-colors btn-press"
+            >
+              <Heart className="w-3.5 h-3.5" fill={wished ? '#CC0C39' : 'none'} color={wished ? '#CC0C39' : 'currentColor'} />
+              <span>{wished ? 'Saved to Wishlist' : 'Add to Wishlist'}</span>
+            </button>
+          </div>
+
+          {/* Delivery & Return Info */}
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-2.5 text-xs text-[#374151]">
+            <div className="flex items-start gap-2.5">
+              <Truck className="w-4 h-4 text-[#007185] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-[#0F1111]">Fast Delivery across Bangladesh</p>
+                <p className="mt-0.5">
+                  Inside Dhaka: {product.deliveryEstimateDhaka} ({formatBDT(settings.deliveryChargeInsideDhaka)}) · Outside Dhaka: {product.deliveryEstimateOutside} ({formatBDT(settings.deliveryChargeOutsideDhaka)})
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <RefreshCcw className="w-4 h-4 text-[#007185] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-[#0F1111]">{product.returnWindowDays}-Day Return Policy</p>
+                <p className="mt-0.5">
+                  Easy review and replacement support for defective, damaged, or wrong items.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Tabbed Detail Sections */}
+      <section className="mt-10 bg-white rounded-2xl border border-[#D5D9D9] overflow-hidden shadow-sm">
+        <div
+          role="tablist"
+          aria-label="Product information sections"
+          className="flex items-center gap-1 overflow-x-auto border-b border-[#E5E7EB] px-4 lg:px-6 no-scrollbar bg-[#F9FAFB]"
+        >
+          {sectionTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-4 py-3.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === tab.id
+                  ? 'border-[#FA8900] text-[#0F1111] bg-white'
+                  : 'border-transparent text-[#565959] hover:text-[#0F1111]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-6 lg:p-8 text-sm text-[#374151] leading-relaxed animate-fade-up" key={activeTab}>
+          {activeTab === 'description' && (
+            <div className="max-w-3xl space-y-4">
+              <p>{product.description}</p>
+              <div>
+                <h2 className="font-display text-base font-bold text-[#0F1111] mb-2">
+                  Key Highlights
+                </h2>
+                <ul className="list-disc pl-5 space-y-1.5">
+                  {product.features.map((feat) => (
+                    <li key={feat}>{feat}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'specs' && (
+            <div className="max-w-2xl overflow-hidden rounded-xl border border-[#D5D9D9]">
+              <table className="w-full text-sm">
+                <tbody className="divide-y divide-[#E5E7EB]">
+                  {product.specs.map((spec) => (
+                    <tr key={spec.label}>
+                      <th className="py-3 px-4 bg-[#F3F4F6] text-left font-bold text-[#374151] w-2/5">
+                        {spec.label}
+                      </th>
+                      <td className="py-3 px-4 text-[#0F1111]">{spec.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === 'delivery' && (
+            <div className="max-w-3xl space-y-3">
+              <p>
+                Cash on Delivery orders are confirmed promptly by the BazarMart BD support team before dispatch. Shipping rates calculate automatically based on your delivery zone.
+              </p>
+              <ul className="list-disc pl-5 space-y-1.5">
+                <li>Inside Dhaka City: {formatBDT(settings.deliveryChargeInsideDhaka)} ({product.deliveryEstimateDhaka})</li>
+                <li>Outside Dhaka: {formatBDT(settings.deliveryChargeOutsideDhaka)} ({product.deliveryEstimateOutside})</li>
+                <li>Free delivery applies automatically on orders of {formatBDT(settings.freeDeliveryThreshold)} or more.</li>
+              </ul>
+            </div>
+          )}
+
+          {activeTab === 'returns' && (
+            <div className="max-w-3xl space-y-3">
+              <p>
+                BazarMart BD provides a {product.returnWindowDays}-day return review window for products that arrive damaged, defective, or different from the confirmed order details.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/return-policy')}
+                className="font-bold text-[#007185] hover:underline"
+              >
+                Read full Return &amp; Refund Policy →
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Related Products */}
+      <section className="mt-12">
+        <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] mb-4">
+          Customers Also Viewed
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {relatedProducts.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      </section>
+
+      {/* Recently Viewed Products */}
+      {recentlyViewedProducts.length > 0 && (
+        <section className="mt-12">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] mb-4">
+            Recently Viewed
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {recentlyViewedProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Mobile Sticky Bottom Buy Bar */}
+      <div className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#D5D9D9] px-3 py-2.5 flex items-center justify-between gap-2.5 lg:hidden shadow-[0_-4px_14px_rgba(0,0,0,0.08)]">
+        <div className="min-w-0">
+          <p className="text-[11px] text-[#565959] truncate">{product.name}</p>
+          <p className="text-base font-extrabold text-[#B12704] tabular-nums">
+            {formatBDT(product.sellingPrice)}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href={productWhatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Ask about this product on WhatsApp"
+            className="w-10 h-10 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-sm btn-press"
+          >
+            <SocialIcon id="whatsapp" className="w-5 h-5" />
+          </a>
+          <button
+            type="button"
+            disabled={!inStock}
+            onClick={() => handleAddToCart(false)}
+            className="h-10 px-5 rounded-full bg-[#FFD814] text-[#0F1111] border border-[#FCD200] text-sm font-bold shrink-0 disabled:bg-[#D5D9D9] btn-press"
+          >
+            Add to Cart
+          </button>
+        </div>
+      </div>
+
+      {/* Fullscreen Pinch-Zoom Lightbox Modal */}
+      {fullscreenOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-[#0F141B]/95 flex flex-col p-4 animate-backdrop-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Fullscreen product gallery"
+        >
+          <div className="flex items-center justify-between text-white pb-3 gap-3">
+            <span className="text-sm font-semibold truncate">
+              {product.name} ({activeImageIdx + 1}/{images.length})
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label="Zoom out fullscreen"
+                disabled={zoomLevel <= 1}
+                onClick={() => {
+                  const next = clampZoom(+(zoomLevel - 0.5).toFixed(1));
+                  setZoomLevel(next);
+                  if (next <= 1) setPan({ x: 0, y: 0 });
+                }}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center disabled:opacity-40"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-mono tabular-nums min-w-[40px] text-center">
+                {Math.round(zoomLevel * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="Zoom in fullscreen"
+                disabled={zoomLevel >= 3.5}
+                onClick={() => setZoomLevel((z) => clampZoom(+(z + 0.5).toFixed(1)))}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center disabled:opacity-40"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFullscreenOpen(false);
+                  resetZoom();
+                }}
+                aria-label="Close fullscreen gallery"
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center ml-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+          <div
+            className="flex-1 flex items-center justify-center relative min-h-0 touch-none overflow-hidden"
+            onTouchStart={handleGestureStart}
+            onTouchMove={handleGestureMove}
+            onTouchEnd={handleGestureEnd}
+          >
+            {images.length > 1 && zoomLevel <= 1 && (
+              <button
+                type="button"
+                aria-label="Previous image"
+                onClick={() => {
+                  setActiveImageIdx((i) => (i - 1 + images.length) % images.length);
+                  resetZoom();
+                }}
+                className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center absolute left-2 z-10"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+            <div
+              className="max-w-4xl w-full max-h-[82vh] aspect-[4/3] rounded-xl overflow-hidden bg-white transition-transform duration-150 ease-out"
+              style={{
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoomLevel})`,
+              }}
+            >
+              <ProductVisual image={activeImage} alt={activeImage.alt || product.name} className="w-full h-full pointer-events-none" />
+            </div>
+            {images.length > 1 && zoomLevel <= 1 && (
+              <button
+                type="button"
+                aria-label="Next image"
+                onClick={() => {
+                  setActiveImageIdx((i) => (i + 1) % images.length);
+                  resetZoom();
+                }}
+                className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center absolute right-2 z-10"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+          <p className="text-center text-xs text-white/70 pt-2">
+            Pinch with two fingers or use +/- to zoom in and out · Drag to pan when zoomed
+          </p>
+        </div>
+      )}
+    </main>
+  );
+};
