@@ -14,7 +14,7 @@ export const OrderConfirmationPage: React.FC = () => {
       <main className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-display text-2xl font-extrabold text-[#0F1111]">No recent order in session</h1>
         <p className="text-sm text-[#565959]">
-          If you already placed an order, use your Order Number and mobile number on the Order Tracking page.
+          If you already placed an order, sign in to your verified account on the Order Tracking page to view its status.
         </p>
         <div className="flex justify-center gap-3">
           <button
@@ -44,15 +44,17 @@ export const OrderConfirmationPage: React.FC = () => {
             <CheckCircle2 className="w-7 h-7" />
           </div>
           <div>
-            <p className="text-xs font-bold text-[#007600] uppercase tracking-wide">Order Confirmed</p>
+            <p className="text-xs font-bold text-amber-700 uppercase tracking-wide">
+              Order Request Received · Pending Manual Review
+            </p>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F1111] mt-0.5">
               Thank you, {lastCreatedOrder.customerName}
             </h1>
             <p className="text-sm text-[#374151] mt-1">
-              Your Cash on Delivery order has been saved with order number{' '}
+              Your Cash on Delivery order request has been saved with reference{' '}
               <strong className="font-mono text-[#131921]" data-testid="confirmed-order-number">
                 {lastCreatedOrder.orderNumber}
-              </strong>.
+              </strong>. Our team will verify price, stock, and delivery charges manually before confirming.
             </p>
           </div>
         </div>
@@ -64,11 +66,17 @@ export const OrderConfirmationPage: React.FC = () => {
           </div>
           <div>
             <span className="text-xs text-[#565959] block">Status</span>
-            <span className="font-bold text-[#007185]">{lastCreatedOrder.status}</span>
+            <span className="font-bold text-amber-700">
+              {lastCreatedOrder.status === 'pending_manual_review'
+                ? 'Pending Manual Review'
+                : lastCreatedOrder.status}
+            </span>
           </div>
           <div>
-            <span className="text-xs text-[#565959] block">Payment Method</span>
-            <span className="font-bold text-[#0F1111]">Cash on Delivery</span>
+            <span className="text-xs text-[#565959] block">Pricing Status</span>
+            <span className="font-bold text-[#0F1111]">
+              {lastCreatedOrder.pricingVerified ? 'Verified' : 'Estimate — Pending Check'}
+            </span>
           </div>
         </div>
 
@@ -106,7 +114,11 @@ export const OrderConfirmationPage: React.FC = () => {
               </span>
             </div>
             <div className="flex justify-between font-extrabold text-base text-[#B12704] pt-2 border-t border-[#E5E7EB]">
-              <span>Total Due on Delivery</span>
+              <span>
+                {lastCreatedOrder.pricingVerified
+                  ? 'Verified Total Due on Delivery (COD)'
+                  : 'Estimated Total Due on Delivery (COD)'}
+              </span>
               <span className="tabular-nums">{formatBDT(lastCreatedOrder.total)}</span>
             </div>
           </div>

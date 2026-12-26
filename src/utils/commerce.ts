@@ -28,11 +28,12 @@ export function calculateDeliveryCharge(
   zone: 'inside-dhaka' | 'outside-dhaka',
   settings: Pick<
     StoreSettings,
-    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold'
+    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold' | 'freeDeliveryEnabled'
   >
 ): number {
   if (subtotal <= 0) return 0;
   if (
+    settings.freeDeliveryEnabled !== false &&
     settings.freeDeliveryThreshold > 0 &&
     subtotal >= settings.freeDeliveryThreshold
   ) {
@@ -48,7 +49,7 @@ export function calculateCartTotals(
   zone: 'inside-dhaka' | 'outside-dhaka',
   settings: Pick<
     StoreSettings,
-    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold'
+    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold' | 'freeDeliveryEnabled'
   >
 ): { subtotal: number; deliveryCharge: number; total: number; itemCount: number } {
   const subtotal = items.reduce(

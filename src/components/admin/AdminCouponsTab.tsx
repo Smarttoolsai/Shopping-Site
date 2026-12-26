@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { Copy, Eye, EyeOff, Plus, Tag, Trash2 } from 'lucide-react';
-import { apiRequest } from '../../utils/api';
+import {
+  adminDeleteCoupon,
+  adminSaveCoupon,
+  adminSetCouponsHomepageVisibility,
+  adminToggleCouponActive,
+} from '../../utils/firestoreDb';
 import { formatBDT } from '../../utils/commerce';
 import type { CouponItem } from '../../types/commerce';
 
 interface AdminCouponsTabProps {
-  adminToken: string;
   coupons: CouponItem[];
   showOnHomepage: boolean;
   onRefresh: () => Promise<void>;
@@ -13,7 +17,6 @@ interface AdminCouponsTabProps {
 }
 
 export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
-  adminToken,
   coupons,
   showOnHomepage,
   onRefresh,
@@ -34,11 +37,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
     setBusy(true);
     try {
       const next = !showOnHomepage;
-      await apiRequest(
-        '/api/admin/coupons/homepage-visibility',
-        { method: 'PATCH', body: JSON.stringify({ showOnHomepage: next }) },
-        adminToken
-      );
+      await adminSetCouponsHomepageVisibility(next, coupons);
       showToast(
         next
           ? 'Exclusive Discount Coupons section is now VISIBLE on the homepage.'
@@ -46,8 +45,9 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         'success'
       );
       await onRefresh();
-    } catch {
-      showToast('Failed to update homepage visibility.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update homepage visibility.';
+      showToast(msg, 'error');
     } finally {
       setBusy(false);
     }
@@ -57,23 +57,17 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
     e.preventDefault();
     setBusy(true);
     try {
-      await apiRequest(
-        '/api/admin/coupons',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            code: form.code.trim().toUpperCase(),
-            type: form.type,
-            value: Number(form.value),
-            minSubtotal: Number(form.minSubtotal || 0),
-            maxDiscount: form.type === 'percent' && form.maxDiscount ? Number(form.maxDiscount) : undefined,
-            badgeText: form.badgeText.trim() || undefined,
-            description: form.description.trim() || undefined,
-            isActive: true,
-          }),
-        },
-        adminToken
-      );
+      await adminSaveCoupon({
+        code: form.code.trim().toUpperCase(),
+        type: form.type,
+        value: Number(form.value),
+        minSubtotal: Number(form.minSubtotal || 0),
+        maxDiscount: form.type === 'percent' && form.maxDiscount ? Number(form.maxDiscount) : undefined,
+        badgeText: form.badgeText.trim() || undefined,
+        description: form.description.trim() || undefined,
+        isActive: true,
+        publicOnHomepage: showOnHomepage,
+      });
       setForm({
         code: '',
         type: 'percent',
@@ -83,13 +77,10 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         badgeText: '',
         description: '',
       });
-      showToast('Coupon created successfully.', 'success');
+      showToast('Coupon saved to Firestore and synced with checkout lookup.', 'success');
       await onRefresh();
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : 'Could not create coupon.';
+      const msg = err instanceof Error ? err.message : 'Could not create coupon.';
       showToast(msg, 'error');
     } finally {
       setBusy(false);
@@ -97,26 +88,28 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
   };
 
   const handleToggleActive = async (coupon: CouponItem) => {
+    setBusy(true);
     try {
-      await apiRequest(
-        `/api/admin/coupons/${coupon.id}`,
-        { method: 'PUT', body: JSON.stringify({ isActive: !coupon.isActive }) },
-        adminToken
-      );
+      await adminToggleCouponActive(coupon);
       showToast(`${coupon.code} ${coupon.isActive ? 'paused' : 'activated'}.`, 'info');
       await onRefresh();
     } catch {
       showToast('Failed to update coupon.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleDelete = async (coupon: CouponItem) => {
+    setBusy(true);
     try {
-      await apiRequest(`/api/admin/coupons/${coupon.id}`, { method: 'DELETE' }, adminToken);
+      await adminDeleteCoupon(coupon);
       showToast(`Deleted coupon ${coupon.code}.`, 'info');
       await onRefresh();
     } catch {
       showToast('Failed to delete coupon.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -129,7 +122,6 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Master Homepage Visibility Switch */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-xl bg-[#FEF2F2] text-[#CC0C39] flex items-center justify-center shrink-0">
@@ -140,7 +132,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
               Exclusive Discount Coupons
             </h2>
             <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
-              Coupons are managed privately right here. Toggle below whenever you want to display or hide the coupon strip on the main website homepage.
+              Hidden coupons cannot be listed publicly in Firestore. Exact-code lookup supports checkout validation securely.
             </p>
             <p className="text-xs font-bold mt-2">
               Homepage Status:{' '}
@@ -166,7 +158,6 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         </button>
       </div>
 
-      {/* Create Coupon Form */}
       <form
         onSubmit={handleCreate}
         className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4"
@@ -257,17 +248,16 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
           disabled={busy}
           className="h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold disabled:opacity-60"
         >
-          Save Coupon
+          {busy ? 'Saving...' : 'Save Coupon'}
         </button>
       </form>
 
-      {/* Coupons List */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
         <h3 className="font-display text-base font-bold text-[#0F172A]">
           All Coupons ({coupons.length})
         </h3>
         {coupons.length === 0 ? (
-          <p className="text-sm text-[#64748B]">No coupons created yet.</p>
+          <p className="text-sm text-[#64748B]">No coupons in Firestore yet.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {coupons.map((coupon) => (
@@ -313,16 +303,18 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => void handleToggleActive(coupon)}
-                    className="h-8 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155]"
+                    className="h-8 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155] disabled:opacity-50"
                   >
                     {coupon.isActive ? 'Pause' : 'Activate'}
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => void handleDelete(coupon)}
                     aria-label={`Delete coupon ${coupon.code}`}
-                    className="h-8 px-2.5 rounded-lg text-[#DC2626] hover:bg-red-50 ml-auto"
+                    className="h-8 px-2.5 rounded-lg text-[#DC2626] hover:bg-red-50 ml-auto disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

@@ -44,8 +44,13 @@ const AppRouter: React.FC = () => {
   } else if (clean === '/categories') {
     page = <CatalogPage mode="categories-dir" />;
   } else if (clean.startsWith('/category/')) {
-    const slug = clean.slice('/category/'.length);
-    page = <CatalogPage mode="category" categorySlug={decodeURIComponent(slug)} />;
+    const slug = decodeURIComponent(clean.slice('/category/'.length));
+    page =
+      slug === 'ebooks' ? (
+        <CatalogPage mode="categories-dir" />
+      ) : (
+        <CatalogPage mode="category" categorySlug={slug} />
+      );
   } else if (clean === '/search') {
     page = <CatalogPage mode="search" />;
   } else if (clean === '/wishlist') {
@@ -75,7 +80,7 @@ const AppRouter: React.FC = () => {
     const slug = clean.slice('/blog/'.length);
     page = <BlogPage slug={decodeURIComponent(slug)} />;
   } else if (clean === '/ebooks') {
-    page = <CatalogPage mode="category" categorySlug="ebooks" />;
+    page = <CatalogPage mode="categories-dir" />;
   } else if (clean === '/contact') {
     page = <ContactPage />;
   } else if (INFO_ROUTES.has(clean.slice(1) as InfoPageKind)) {

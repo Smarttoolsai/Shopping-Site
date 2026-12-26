@@ -24,9 +24,12 @@ export const INITIAL_SETTINGS: StoreSettings = {
   deliveryChargeInsideDhaka: 70,
   deliveryChargeOutsideDhaka: 130,
   freeDeliveryThreshold: 5000,
+  freeDeliveryEnabled: true,
+  deliveryRatesConfirmed: false,
+  deliveryRatesNote: 'Placeholder rates pending final confirmation with ShopeMart / courier partners.',
   defaultReturnDays: 7,
   announcementText:
-    'Cash on Delivery across Bangladesh · Free delivery on orders ৳5,000+ · New eBooks & Blog Updates live now',
+    'Cash on Delivery across Bangladesh · Delivery rates shown at checkout (pending confirmation)',
   showAnnouncementBar: true,
   showCouponsOnHomepage: false,
   showBlogOnHomepage: true,

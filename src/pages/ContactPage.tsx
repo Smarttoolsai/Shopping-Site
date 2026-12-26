@@ -3,7 +3,7 @@ import { Clock, Mail, MapPin, PhoneCall, Send } from 'lucide-react';
 import { usePageSeo } from '../context/StoreContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
-import { apiRequest } from '../utils/api';
+import { submitContactMessage } from '../utils/firestoreDb';
 
 export const ContactPage: React.FC = () => {
   usePageSeo(
@@ -22,11 +22,8 @@ export const ContactPage: React.FC = () => {
     setResultMsg(null);
     setBusy(true);
     try {
-      const res = await apiRequest<{ message: string }>('/api/contact', {
-        method: 'POST',
-        body: JSON.stringify(form),
-      });
-      setResultMsg(res.message);
+      await submitContactMessage(form);
+      setResultMsg('Thank you! Your message has been received safely by our support team.');
       setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
     } catch (err) {
       const msg =

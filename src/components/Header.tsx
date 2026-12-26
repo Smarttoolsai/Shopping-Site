@@ -45,12 +45,11 @@ const MEGA_MENU_GROUPS = [
     ],
   },
   {
-    title: 'Care, Lifestyle & eBooks',
+    title: 'Care & Lifestyle',
     links: [
       { label: 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
       { label: 'Watches & Accessories', to: '/category/watches-accessories' },
       { label: 'Lifestyle Products', to: '/category/lifestyle-products' },
-      { label: 'eBooks & Digital Guides', to: '/category/ebooks' },
     ],
   },
 ];
@@ -60,6 +59,7 @@ export const Header: React.FC = () => {
     navigate,
     products,
     categories,
+    blogPosts,
     settings,
     cartCount,
     wishlistIds,
@@ -171,9 +171,24 @@ export const Header: React.FC = () => {
       {!bannerDismissed && settings.showAnnouncementBar !== false && (
         <div className="bg-[#0F141B] text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-white/10">
           <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
-            <p className="truncate text-[#E2E8F0] font-medium">
-              {lang === 'bn' ? t.home.announcementDefault : settings.announcementText}
-            </p>
+            <div className="announcement-marquee-wrap announcement-marquee-mask flex-1 min-w-0 overflow-hidden">
+              <div className="animate-marquee text-[#E2E8F0] font-medium">
+                {[0, 1, 2, 3].map((idx) => (
+                  <span
+                    key={idx}
+                    aria-hidden={idx > 0 ? true : undefined}
+                    className="inline-flex items-center whitespace-nowrap pr-10"
+                  >
+                    <span>
+                      {lang === 'bn' ? t.home.announcementDefault : settings.announcementText}
+                    </span>
+                    <span aria-hidden="true" className="ml-10 text-[#F3A847]">
+                      ✦
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
             <div className="flex items-center gap-4 shrink-0">
               <a
                 href={SITE_CONFIG.contact.phoneHref}
@@ -272,7 +287,14 @@ export const Header: React.FC = () => {
                     </button>
                   ))}
                   <p className="px-2.5 pt-2 pb-1 text-[11px] text-[#565959] border-t border-[#E5E7EB] mt-1.5">
-                    Free delivery on orders {formatBDT(settings.freeDeliveryThreshold)}+
+                    {settings.freeDeliveryEnabled !== false && settings.freeDeliveryThreshold > 0
+                      ? `Free delivery on orders ${formatBDT(settings.freeDeliveryThreshold)}+`
+                      : 'Delivery rates apply per order.'}
+                    {settings.deliveryRatesConfirmed === false && (
+                      <span className="block text-[10px] font-semibold text-amber-700 mt-0.5">
+                        Rates pending final confirmation
+                      </span>
+                    )}
                   </p>
                 </div>
               )}
@@ -690,8 +712,9 @@ export const Header: React.FC = () => {
                 { label: t.nav.todaysDeals, to: '/search?tag=deal' },
                 { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
                 { label: t.nav.newArrivals, to: '/search?tag=new' },
-                { label: t.nav.ebooks, to: '/category/ebooks' },
-                { label: t.nav.blogUpdates, to: '/blog' },
+                ...(blogPosts.length > 0 && settings.showBlogOnHomepage !== false
+                  ? [{ label: t.nav.blogUpdates, to: '/blog' }]
+                  : []),
                 { label: t.nav.trackOrder, to: '/track-order' },
               ].map((item) => (
                 <button
@@ -934,8 +957,9 @@ export const Header: React.FC = () => {
                   { label: t.nav.todaysDeals, to: '/search?tag=deal' },
                   { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
                   { label: t.nav.newArrivals, to: '/search?tag=new' },
-                  { label: t.nav.ebooks, to: '/category/ebooks' },
-                  { label: t.nav.blogUpdates, to: '/blog' },
+                  ...(blogPosts.length > 0 && settings.showBlogOnHomepage !== false
+                    ? [{ label: t.nav.blogUpdates, to: '/blog' }]
+                    : []),
                   { label: t.nav.trackOrder, to: '/track-order' },
                 ].map((item) => (
                   <button

@@ -1,12 +1,33 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 import {
   deleteFirebaseAddress,
   saveFirebaseAddress,
   syncFirebaseUserProfile,
+  updateFirebaseUserLanguage,
   updateFirebaseUserMobile,
 } from '../utils/firebaseProfile';
+import { useLanguage } from './LanguageContext';
+import {
+  fetchHomepageCoupons,
+  fetchPublicBlogPosts,
+  fetchPublicCategories,
+  fetchPublicProducts,
+  fetchPublicStoreSettings,
+  getAdminAuthorizationStatus,
+  type AdminAuthReason,
+} from '../utils/firestoreDb';
 import type {
   BlogPost,
   CartItem,
@@ -18,7 +39,6 @@ import type {
   PublicProduct,
   StoreSettings,
 } from '../types/commerce';
-import { apiRequest } from '../utils/api';
 import { updateCartItemQty, upsertCartItem } from '../utils/commerce';
 
 const STORAGE_CART = 'bazarmart_cart_v1';
@@ -37,9 +57,12 @@ const DEFAULT_SETTINGS: StoreSettings = {
   deliveryChargeInsideDhaka: 70,
   deliveryChargeOutsideDhaka: 130,
   freeDeliveryThreshold: 5000,
+  freeDeliveryEnabled: true,
+  deliveryRatesConfirmed: false,
+  deliveryRatesNote: 'Placeholder rates pending final confirmation with ShopeMart / courier partners.',
   defaultReturnDays: 7,
   announcementText:
-    'Cash on Delivery across Bangladesh · Free delivery on orders ৳5,000+ · New eBooks & Blog Updates live now',
+    'Cash on Delivery across Bangladesh · Delivery rates shown at checkout (pending confirmation)',
   showAnnouncementBar: true,
   showCouponsOnHomepage: false,
   showBlogOnHomepage: true,
@@ -110,13 +133,28 @@ interface StoreContextValue {
   authReady: boolean;
   firebaseUser: User | null;
   isFirebaseAuth: boolean;
+  isEmailVerified: boolean;
+  isAdmin: boolean;
+  adminAuthReason: AdminAuthReason;
+  adminCheckLoading: boolean;
+  recheckAdminStatus: () => Promise<boolean>;
   customerToken: string | null;
   customerProfile: CustomerProfile | null;
   setCustomerSession: (token: string | null, profile: CustomerProfile | null) => void;
   signInWithGoogle: () => Promise<CustomerProfile>;
+  signInWithEmailPassword: (email: string, password: string) => Promise<User>;
+  registerWithEmailPassword: (params: {
+    fullName: string;
+    mobile: string;
+    email: string;
+    password: string;
+  }) => Promise<User>;
+  refreshFirebaseAuthUser: () => Promise<User | null>;
   saveCustomerFirebaseAddress: (input: Omit<CustomerAddressBookEntry, 'id'>) => Promise<void>;
   deleteCustomerFirebaseAddress: (addressId: string) => Promise<void>;
   saveCustomerFirebaseMobile: (mobile: string) => Promise<void>;
+  sendFirebasePasswordReset: (email: string) => Promise<void>;
+  resendFirebaseEmailVerification: () => Promise<void>;
   logoutCustomer: () => void;
 
   adminToken: string | null;
@@ -136,6 +174,7 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { applyAccountLang, registerLanguageChangeListener } = useLanguage();
   const [locationState, setLocationState] = useState<{ pathname: string; search: string }>(() => ({
     pathname: window.location.pathname || '/',
     search: window.location.search || '',
@@ -164,17 +203,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     readStorage(STORAGE_COUPON, '')
   );
 
-  // Firebase Auth state + memory-only backend token (never persisted in localStorage)
+  // Unified Firebase Auth state (Option 1 Starter Tier — zero Express tokens)
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminAuthReason, setAdminAuthReason] = useState<AdminAuthReason>('signed_out');
+  const [adminCheckLoading, setAdminCheckLoading] = useState(false);
   const [customerToken, setCustomerToken] = useState<string | null>(null);
-  const customerTokenRef = useRef<string | null>(null);
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    customerTokenRef.current = customerToken;
-  }, [customerToken]);
 
   const [lastCreatedOrder, setLastCreatedOrder] = useState<Order | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<PublicProduct | null>(null);
@@ -220,20 +257,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCatalogLoading(true);
     setCatalogError(null);
     try {
-      const [prods, cats, cfg, cpns, posts] = await Promise.all([
-        apiRequest<PublicProduct[]>('/api/products'),
-        apiRequest<Category[]>('/api/categories'),
-        apiRequest<StoreSettings>('/api/settings'),
-        apiRequest<CouponItem[]>('/api/coupons').catch(() => [] as CouponItem[]),
-        apiRequest<BlogPost[]>('/api/blog').catch(() => [] as BlogPost[]),
+      const [prods, cats, cfg, posts] = await Promise.all([
+        fetchPublicProducts(),
+        fetchPublicCategories(),
+        fetchPublicStoreSettings(),
+        fetchPublicBlogPosts(),
       ]);
+      const resolvedSettings = cfg ? { ...DEFAULT_SETTINGS, ...cfg } : DEFAULT_SETTINGS;
       setProducts(prods);
       setCategories(cats);
-      setSettings(cfg);
-      setCoupons(cpns);
+      setSettings(resolvedSettings);
       setBlogPosts(posts);
+      if (resolvedSettings.showCouponsOnHomepage) {
+        const cpns = await fetchHomepageCoupons();
+        setCoupons(cpns);
+      } else {
+        setCoupons([]);
+      }
     } catch (err) {
-      const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: string }).message) : 'Failed to load catalog.';
+      const msg =
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message: string }).message)
+          : 'Failed to load catalog from Firestore.';
       setCatalogError(msg);
     } finally {
       setCatalogLoading(false);
@@ -363,31 +408,73 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRecentSearches([]);
   }, []);
 
+  const recheckAdminStatus = useCallback(async (): Promise<boolean> => {
+    const user = auth.currentUser;
+    if (!user) {
+      setIsAdmin(false);
+      setAdminAuthReason('signed_out');
+      return false;
+    }
+    if (!user.emailVerified) {
+      setIsAdmin(false);
+      setAdminAuthReason('unverified');
+      return false;
+    }
+    setAdminCheckLoading(true);
+    try {
+      const status = await getAdminAuthorizationStatus();
+      setIsAdmin(status.authorized);
+      setAdminAuthReason(status.reason);
+      return status.authorized;
+    } finally {
+      setAdminCheckLoading(false);
+    }
+  }, []);
+
+  const buildFallbackProfile = (user: User): CustomerProfile => ({
+    id: user.uid,
+    fullName: user.displayName || user.email?.split('@')[0] || 'Customer',
+    email: user.email || '',
+    mobile: '',
+    createdAt: new Date().toISOString(),
+    savedAddresses: [],
+  });
+
   useEffect(() => {
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
       setFirebaseUser(user);
+      setCustomerToken(null);
       if (user) {
-        try {
-          const profile = await syncFirebaseUserProfile(user);
-          if (!active || auth.currentUser?.uid !== user.uid) return;
-          setCustomerProfile(profile);
-          setCustomerToken(null);
-        } catch (err) {
-          if (!active || auth.currentUser?.uid !== user.uid) return;
-          console.error('Could not sync Firebase profile:', err);
-          setCustomerProfile({
-            id: user.uid,
-            fullName: user.displayName || user.email?.split('@')[0] || 'Customer',
-            email: user.email || '',
-            mobile: '',
-            createdAt: new Date().toISOString(),
-            savedAddresses: [],
-          });
+        if (user.emailVerified) {
+          try {
+            const profile = await syncFirebaseUserProfile(user);
+            if (!active || auth.currentUser?.uid !== user.uid) return;
+            setCustomerProfile(profile);
+            if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+              applyAccountLang(profile.preferredLanguage);
+            }
+          } catch {
+            if (!active || auth.currentUser?.uid !== user.uid) return;
+            setCustomerProfile(buildFallbackProfile(user));
+          }
+          const adminStatus = await getAdminAuthorizationStatus();
+          if (active && auth.currentUser?.uid === user.uid) {
+            setIsAdmin(adminStatus.authorized);
+            setAdminAuthReason(adminStatus.reason);
+          }
+        } else {
+          // Do not write to Firestore before email verification (required by firestore.rules).
+          setCustomerProfile(buildFallbackProfile(user));
+          setIsAdmin(false);
+          setAdminAuthReason('unverified');
         }
       } else {
-        setCustomerProfile((prev) => (prev && !customerTokenRef.current ? null : prev));
+        setCustomerProfile(null);
+        setIsAdmin(false);
+        setAdminAuthReason('signed_out');
+        setAdminToken(null);
       }
       setAuthReady(true);
     });
@@ -395,7 +482,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [applyAccountLang]);
+
+  useEffect(() => {
+    registerLanguageChangeListener((nextLang) => {
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      setCustomerProfile((prev) => (prev ? { ...prev, preferredLanguage: nextLang } : prev));
+      void updateFirebaseUserLanguage(user.uid, nextLang).catch((err) => {
+        console.error('Failed to save preferred language to Firestore:', err);
+      });
+    });
+    return () => registerLanguageChangeListener(null);
+  }, [registerLanguageChangeListener]);
 
   const setCustomerSession = useCallback((token: string | null, profile: CustomerProfile | null) => {
     setCustomerToken(token);
@@ -404,16 +503,99 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const signInWithGoogle = useCallback(async (): Promise<CustomerProfile> => {
     const credential = await signInWithPopup(auth, googleProvider);
-    const profile = await syncFirebaseUserProfile(credential.user);
     setFirebaseUser(credential.user);
     setCustomerToken(null);
+    const profile = await syncFirebaseUserProfile(credential.user);
     setCustomerProfile(profile);
+    if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+      applyAccountLang(profile.preferredLanguage);
+    }
+    const adminStatus = await getAdminAuthorizationStatus();
+    setIsAdmin(adminStatus.authorized);
+    setAdminAuthReason(adminStatus.reason);
     return profile;
-  }, []);
+  }, [applyAccountLang]);
+
+  const signInWithEmailPassword = useCallback(async (email: string, password: string): Promise<User> => {
+    const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    setFirebaseUser(credential.user);
+    setCustomerToken(null);
+    if (credential.user.emailVerified) {
+      try {
+        const profile = await syncFirebaseUserProfile(credential.user);
+        setCustomerProfile(profile);
+        if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+          applyAccountLang(profile.preferredLanguage);
+        }
+      } catch {
+        setCustomerProfile(buildFallbackProfile(credential.user));
+      }
+      const adminStatus = await getAdminAuthorizationStatus();
+      setIsAdmin(adminStatus.authorized);
+      setAdminAuthReason(adminStatus.reason);
+    } else {
+      setCustomerProfile(buildFallbackProfile(credential.user));
+      setIsAdmin(false);
+      setAdminAuthReason('unverified');
+    }
+    return credential.user;
+  }, [applyAccountLang]);
+
+  const registerWithEmailPassword = useCallback(
+    async (params: { fullName: string; mobile: string; email: string; password: string }): Promise<User> => {
+      const credential = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
+      const displayName = params.fullName.trim().slice(0, 120);
+      if (displayName) {
+        await updateProfile(credential.user, { displayName }).catch(() => undefined);
+      }
+      // Send verification email right after account creation.
+      await sendEmailVerification(credential.user).catch(() => undefined);
+      setFirebaseUser(credential.user);
+      setCustomerToken(null);
+      setCustomerProfile({
+        id: credential.user.uid,
+        fullName: displayName || credential.user.email?.split('@')[0] || 'Customer',
+        email: credential.user.email || params.email.trim(),
+        mobile: params.mobile.trim().slice(0, 24),
+        createdAt: new Date().toISOString(),
+        savedAddresses: [],
+      });
+      setIsAdmin(false);
+      return credential.user;
+    },
+    []
+  );
+
+  const refreshFirebaseAuthUser = useCallback(async (): Promise<User | null> => {
+    const user = auth.currentUser;
+    if (!user) return null;
+    await user.reload();
+    await user.getIdToken(true);
+    const refreshed = auth.currentUser;
+    setFirebaseUser(refreshed);
+    if (refreshed?.emailVerified) {
+      try {
+        const profile = await syncFirebaseUserProfile(refreshed);
+        setCustomerProfile(profile);
+        if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+          applyAccountLang(profile.preferredLanguage);
+        }
+      } catch {
+        setCustomerProfile(buildFallbackProfile(refreshed));
+      }
+      const adminStatus = await getAdminAuthorizationStatus();
+      setIsAdmin(adminStatus.authorized);
+      setAdminAuthReason(adminStatus.reason);
+    }
+    return refreshed;
+  }, [applyAccountLang]);
 
   const saveCustomerFirebaseAddress = useCallback(
     async (input: Omit<CustomerAddressBookEntry, 'id'>) => {
       if (!firebaseUser) return;
+      if (!firebaseUser.emailVerified) {
+        throw new Error('Please verify your email address before saving delivery addresses.');
+      }
       const savedAddresses = await saveFirebaseAddress(firebaseUser.uid, input);
       setCustomerProfile((prev) => (prev ? { ...prev, savedAddresses } : prev));
     },
@@ -422,7 +604,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteCustomerFirebaseAddress = useCallback(
     async (addressId: string) => {
-      if (!firebaseUser) return;
+      if (!firebaseUser || !firebaseUser.emailVerified) return;
       const savedAddresses = await deleteFirebaseAddress(firebaseUser.uid, addressId);
       setCustomerProfile((prev) => (prev ? { ...prev, savedAddresses } : prev));
     },
@@ -432,11 +614,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const saveCustomerFirebaseMobile = useCallback(
     async (mobile: string) => {
       if (!firebaseUser) return;
+      if (!firebaseUser.emailVerified) {
+        throw new Error('Please verify your email address before saving your mobile number.');
+      }
       await updateFirebaseUserMobile(firebaseUser.uid, mobile);
       setCustomerProfile((prev) => (prev ? { ...prev, mobile: mobile.trim() } : prev));
     },
     [firebaseUser]
   );
+
+  const sendFirebasePasswordReset = useCallback(async (email: string) => {
+    await sendPasswordResetEmail(auth, email.trim());
+  }, []);
+
+  const resendFirebaseEmailVerification = useCallback(async () => {
+    if (!auth.currentUser) throw new Error('No signed-in Firebase user.');
+    await sendEmailVerification(auth.currentUser);
+  }, []);
 
   const logoutCustomer = useCallback(() => {
     if (firebaseUser) {
@@ -445,6 +639,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setFirebaseUser(null);
     setCustomerToken(null);
     setCustomerProfile(null);
+    setIsAdmin(false);
+    setAdminAuthReason('signed_out');
+    setAdminToken(null);
     showToast('Signed out successfully.', 'info');
   }, [firebaseUser, showToast]);
 
@@ -485,13 +682,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     authReady,
     firebaseUser,
     isFirebaseAuth: Boolean(firebaseUser),
+    isEmailVerified: Boolean(firebaseUser?.emailVerified),
+    isAdmin,
+    adminAuthReason,
+    adminCheckLoading,
+    recheckAdminStatus,
     customerToken,
     customerProfile,
     setCustomerSession,
     signInWithGoogle,
+    signInWithEmailPassword,
+    registerWithEmailPassword,
+    refreshFirebaseAuthUser,
     saveCustomerFirebaseAddress,
     deleteCustomerFirebaseAddress,
     saveCustomerFirebaseMobile,
+    sendFirebasePasswordReset,
+    resendFirebaseEmailVerification,
     logoutCustomer,
     adminToken,
     setAdminToken,

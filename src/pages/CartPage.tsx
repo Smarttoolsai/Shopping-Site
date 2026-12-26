@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { ArrowRight, Check, Minus, Plus, ShoppingCart, Tag, Trash2 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { ProductVisual } from '../components/ProductVisual';
-import { apiRequest } from '../utils/api';
+import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateCartTotals, formatBDT } from '../utils/commerce';
-import { evaluateCoupon, type AppliedCoupon } from '../utils/coupons';
+import { evaluateCoupon } from '../utils/coupons';
 
 export const CartPage: React.FC = () => {
   const {
@@ -40,13 +40,7 @@ export const CartPage: React.FC = () => {
     setCheckingCoupon(true);
     setCouponError('');
     try {
-      const res = await apiRequest<{ valid: boolean; coupon?: AppliedCoupon; error?: string }>(
-        '/api/coupons/validate',
-        {
-          method: 'POST',
-          body: JSON.stringify({ code, subtotal: totals.subtotal }),
-        }
-      );
+      const res = await lookupCouponByCode(code, totals.subtotal);
       if (res.valid && res.coupon) {
         setAppliedCouponCode(res.coupon.code);
         setCouponInput(res.coupon.code);
@@ -211,7 +205,7 @@ export const CartPage: React.FC = () => {
                   setCouponInput(e.target.value.toUpperCase());
                   setCouponError('');
                 }}
-                placeholder="BAZAR10"
+                placeholder="Enter coupon code"
                 className="flex-1 min-w-0 h-9 px-2.5 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold text-[#0F1111] focus:outline-none"
               />
               <button
@@ -243,8 +237,15 @@ export const CartPage: React.FC = () => {
                 <span className="tabular-nums">-{formatBDT(activeCoupon.discountAmount)}</span>
               </div>
             )}
-            <div className="flex justify-between text-[#374151]">
-              <span>Est. Delivery ({deliveryLabel})</span>
+            <div className="flex justify-between items-start gap-2 text-[#374151]">
+              <div>
+                <span>Est. Delivery ({deliveryLabel})</span>
+                {settings.deliveryRatesConfirmed === false && (
+                  <span className="block text-[10px] font-semibold text-amber-700">
+                    Pending final confirmation
+                  </span>
+                )}
+              </div>
               <span className="tabular-nums font-semibold text-[#0F1111]">
                 {totals.deliveryCharge === 0 ? 'Free' : formatBDT(totals.deliveryCharge)}
               </span>

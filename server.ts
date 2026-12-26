@@ -16,6 +16,7 @@ import {
   type SessionPayload,
 } from './server/security';
 import { generateOrderNumber, loadDb, saveDb, toPublicProduct } from './server/store';
+import { verifyFirebaseIdToken } from './server/firebaseToken';
 import { supplierService } from './server/services/supplier/SupplierService';
 import { supplierProductService } from './server/services/supplier/SupplierProductService';
 import { supplierOrderService } from './server/services/supplier/SupplierOrderService';
@@ -69,12 +70,34 @@ const authLimiter = createRateLimiter('auth', 25, 60_000);
 const orderLimiter = createRateLimiter('orders', 15, 60_000);
 const trackLimiter = createRateLimiter('track', 30, 60_000);
 const contactLimiter = createRateLimiter('contact', 10, 60_000);
+const migrationDownloadLimiter = createRateLimiter('migration-download', 10, 60_000);
+const EXPECTED_MIGRATION_BUNDLE_SHA256 =
+  '45a79dd48e6f70d447407eb68f63e6ea5bcde1179473514004a80d4f5d4dfc0d';
+const MIGRATION_BUNDLE_PATH = path.resolve(
+  process.cwd(),
+  'data',
+  'migration',
+  'firestore-migration-bundle.json'
+);
 
-function optionalAuth(req: Request, _res: Response, next: NextFunction): void {
+async function optionalAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const token = extractBearerToken(req);
   if (token) {
     const payload = verifySessionToken(token);
-    if (payload) req.session = payload;
+    if (payload) {
+      req.session = payload;
+    } else {
+      const fbUser = await verifyFirebaseIdToken(token);
+      if (fbUser) {
+        req.session = {
+          sub: `fb:${fbUser.uid}`,
+          role: 'customer',
+          email: fbUser.email,
+          name: fbUser.name,
+          exp: fbUser.exp,
+        };
+      }
+    }
   }
   next();
 }
@@ -142,18 +165,21 @@ app.get('/api/settings', (_req, res) => {
 
 app.get('/api/categories', (_req, res) => {
   const db = loadDb();
-  res.json(db.categories);
+  // Physical-products focus: hide archived eBooks category publicly without deleting stored records.
+  res.json(db.categories.filter((c) => c.slug !== 'ebooks'));
 });
 
 app.get('/api/products', (_req, res) => {
   const db = loadDb();
-  res.json(db.products.map(toPublicProduct));
+  res.json(db.products.filter((p) => p.categorySlug !== 'ebooks').map(toPublicProduct));
 });
 
 app.get('/api/products/:slugOrId', (req, res) => {
   const db = loadDb();
   const key = req.params.slugOrId;
-  const found = db.products.find((p) => p.slug === key || p.id === key);
+  const found = db.products.find(
+    (p) => p.categorySlug !== 'ebooks' && (p.slug === key || p.id === key)
+  );
   if (!found) {
     res.status(404).json({ error: 'Product not found.' });
     return;
@@ -312,7 +338,7 @@ app.post('/api/orders', orderLimiter, optionalAuth, (req, res) => {
       return;
     }
 
-    const product = db.products.find((p) => p.id === productId);
+    const product = db.products.find((p) => p.id === productId && p.categorySlug !== 'ebooks');
     if (!product) {
       res.status(400).json({ error: 'One of the products in your cart is no longer available.' });
       return;
@@ -636,6 +662,23 @@ app.get('/api/account/me', requireCustomerAuth, (req, res) => {
     },
     orders,
   });
+});
+
+app.get('/api/account/firebase-orders', async (req, res) => {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Firebase authentication required.' });
+    return;
+  }
+  const fbUser = await verifyFirebaseIdToken(token);
+  if (!fbUser) {
+    res.status(401).json({ error: 'Invalid or expired Firebase session token.' });
+    return;
+  }
+  const db = loadDb();
+  const ownerId = `fb:${fbUser.uid}`;
+  const orders = db.orders.filter((o) => o.customerId === ownerId);
+  res.json({ orders });
 });
 
 app.post('/api/account/addresses', requireCustomerAuth, (req, res) => {
@@ -1460,6 +1503,15 @@ app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
   if (Number.isFinite(inside) && inside >= 0) db.settings.deliveryChargeInsideDhaka = Math.round(inside);
   if (Number.isFinite(outside) && outside >= 0) db.settings.deliveryChargeOutsideDhaka = Math.round(outside);
   if (Number.isFinite(free) && free >= 0) db.settings.freeDeliveryThreshold = Math.round(free);
+  if (typeof b.freeDeliveryEnabled === 'boolean') {
+    db.settings.freeDeliveryEnabled = b.freeDeliveryEnabled;
+  }
+  if (typeof b.deliveryRatesConfirmed === 'boolean') {
+    db.settings.deliveryRatesConfirmed = b.deliveryRatesConfirmed;
+  }
+  if (typeof b.deliveryRatesNote === 'string') {
+    db.settings.deliveryRatesNote = b.deliveryRatesNote.trim().slice(0, 240);
+  }
   if (Number.isFinite(retDays) && retDays >= 0) db.settings.defaultReturnDays = Math.round(retDays);
   if (typeof b.announcementText === 'string' && b.announcementText.trim()) {
     db.settings.announcementText = b.announcementText.trim().slice(0, 200);
@@ -1477,12 +1529,148 @@ app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
   res.json(db.settings);
 });
 
+// ==========================================
+// TEMPORARY AUTHENTICATED MIGRATION BUNDLE DOWNLOAD
+// Strictly requires: verified Firebase ID token + email_verified === true +
+// live Firestore /admins/{uid}.enabled === true (checked using caller token).
+// Never exposes the bundle publicly or modifies its contents.
+// ==========================================
+
+app.get('/api/admin/migration-bundle', migrationDownloadLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Verified Firebase admin sign-in required.' });
+    return;
+  }
+
+  const fbUser = await verifyFirebaseIdToken(token);
+  if (!fbUser) {
+    res.status(401).json({ error: 'Invalid or expired Firebase ID token.' });
+    return;
+  }
+  if (!fbUser.emailVerified) {
+    res.status(403).json({ error: 'Verified email address required.' });
+    return;
+  }
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(fbUser.uid)) {
+    res.status(403).json({ error: 'Invalid user identifier.' });
+    return;
+  }
+
+  let projectId = '';
+  let databaseId = '';
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+      projectId?: string;
+      firestoreDatabaseId?: string;
+    };
+    projectId = (cfg.projectId || '').trim();
+    databaseId = (cfg.firestoreDatabaseId || '').trim();
+  } catch {
+    res.status(500).json({ error: 'Firebase configuration unavailable.' });
+    return;
+  }
+  if (!projectId || !databaseId) {
+    res.status(500).json({ error: 'Firebase configuration incomplete.' });
+    return;
+  }
+
+  // Authorize against live Firestore /admins/{uid} using the caller's own Bearer ID token
+  try {
+    const adminUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      projectId
+    )}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(
+      fbUser.uid
+    )}`;
+    const adminRes = await fetch(adminUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (adminRes.status !== 200) {
+      res.status(403).json({ error: 'Admin allowlist document not found or inaccessible.' });
+      return;
+    }
+    const adminDoc = (await adminRes.json()) as {
+      fields?: { enabled?: { booleanValue?: boolean } };
+    };
+    if (adminDoc.fields?.enabled?.booleanValue !== true) {
+      res.status(403).json({ error: 'Admin account is not enabled.' });
+      return;
+    }
+  } catch {
+    res.status(502).json({ error: 'Could not verify admin allowlist status.' });
+    return;
+  }
+
+  try {
+    const dataDir = path.resolve(process.cwd(), 'data', 'migration');
+    if (
+      !MIGRATION_BUNDLE_PATH.startsWith(dataDir + path.sep) ||
+      !fs.existsSync(MIGRATION_BUNDLE_PATH)
+    ) {
+      res.status(404).json({ error: 'Migration bundle not found.' });
+      return;
+    }
+    const bytes = fs.readFileSync(MIGRATION_BUNDLE_PATH);
+    const actualSha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (actualSha256 !== EXPECTED_MIGRATION_BUNDLE_SHA256) {
+      res.status(500).json({
+        error: 'Bundle integrity check failed (SHA-256 mismatch). Download aborted.',
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="firestore-migration-bundle.json"'
+    );
+    res.setHeader('X-Bundle-SHA256', actualSha256);
+    res.setHeader('Content-Length', String(bytes.length));
+    res.status(200).send(bytes);
+  } catch {
+    res.status(500).json({ error: 'Failed to read migration bundle.' });
+  }
+});
+
 // JSON error fallback for unknown API routes
 app.all('/api/*', (_req, res) => {
   res.status(404).json({ error: 'API route not found.' });
 });
 
 async function startServer() {
+  // Never expose local data/, backups, migration bundles, env files, or server source directly over HTTP
+  app.use((req, res, next) => {
+    let rawPath = req.path || '';
+    try {
+      rawPath = decodeURIComponent(rawPath);
+    } catch {
+      res.status(400).json({ error: 'Invalid path.' });
+      return;
+    }
+    const normalized = rawPath.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase();
+    const blocked =
+      normalized === '/data' ||
+      normalized.startsWith('/data/') ||
+      normalized.includes('/data/') ||
+      normalized === '/server' ||
+      normalized.startsWith('/server/') ||
+      normalized.includes('/server/') ||
+      normalized.startsWith('/.env') ||
+      normalized.includes('/.env') ||
+      normalized.startsWith('/@fs/');
+    if (blocked) {
+      res.status(403).json({ error: 'Forbidden.' });
+      return;
+    }
+    next();
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const vite = await createViteServer({

@@ -32,12 +32,16 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
 
   const safeDisplayName = sanitizeString(user.displayName || user.email?.split('@')[0], 120) || 'Customer';
   const safeEmail = sanitizeString(user.email, 180);
+  if (!safeEmail) {
+    throw new Error('Verified email address is required before syncing your profile.');
+  }
   const safePhoto =
     user.photoURL && user.photoURL.startsWith('https://')
       ? sanitizeString(user.photoURL, 500)
       : '';
 
   let existingMobile = '';
+  let existingPreferredLanguage: 'en' | 'bn' | undefined;
   let existingCreatedAt = new Date().toISOString();
 
   let snap;
@@ -53,6 +57,9 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
     const existingEmail = typeof data.email === 'string' ? data.email : '';
     const existingPhoto = typeof data.photoURL === 'string' ? data.photoURL : '';
     existingMobile = typeof data.mobile === 'string' ? data.mobile : '';
+    if (data.preferredLanguage === 'en' || data.preferredLanguage === 'bn') {
+      existingPreferredLanguage = data.preferredLanguage;
+    }
     if (data.createdAt && typeof data.createdAt.toDate === 'function') {
       existingCreatedAt = data.createdAt.toDate().toISOString();
     }
@@ -97,6 +104,7 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
     fullName: safeDisplayName,
     email: safeEmail,
     mobile: existingMobile,
+    preferredLanguage: existingPreferredLanguage,
     createdAt: existingCreatedAt,
     savedAddresses,
   };
@@ -119,6 +127,21 @@ export async function updateFirebaseUserMobile(uid: string, mobile: string): Pro
   try {
     await updateDoc(doc(db, 'users', uid), {
       mobile: safeMobile,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, userPath);
+  }
+}
+
+export async function updateFirebaseUserLanguage(
+  uid: string,
+  preferredLanguage: 'en' | 'bn'
+): Promise<void> {
+  const userPath = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      preferredLanguage,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

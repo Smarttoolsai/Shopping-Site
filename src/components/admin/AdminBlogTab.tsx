@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ExternalLink, Newspaper, Pencil, Plus, Trash2, Upload } from 'lucide-react';
-import { apiRequest } from '../../utils/api';
+import { ExternalLink, Newspaper, Pencil, Plus, Trash2 } from 'lucide-react';
+import { adminDeleteBlogPost, adminSaveBlogPost } from '../../utils/firestoreDb';
+import { isValidImageUrl } from '../../utils/validation';
 import { BLOG_CATEGORIES, type BlogCategory, type BlogPost } from '../../types/commerce';
 
 interface AdminBlogTabProps {
-  adminToken: string;
   posts: BlogPost[];
   onRefresh: () => Promise<void>;
   showToast: (text: string, tone?: 'info' | 'success' | 'error') => void;
@@ -24,7 +24,6 @@ const EMPTY_FORM = {
 };
 
 export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
-  adminToken,
   posts,
   onRefresh,
   showToast,
@@ -32,67 +31,36 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
 }) => {
   const [form, setForm] = useState(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      showToast('Please choose an image smaller than 2 MB.', 'error');
-      return;
-    }
-    setUploading(true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const res = await apiRequest<{ url: string }>(
-          '/api/admin/upload-image',
-          { method: 'POST', body: JSON.stringify({ dataUrl: String(reader.result || '') }) },
-          adminToken
-        );
-        setForm((f) => ({ ...f, coverImageUrl: res.url }));
-        showToast('Cover image uploaded.', 'success');
-      } catch (err) {
-        const msg =
-          err && typeof err === 'object' && 'message' in err
-            ? String((err as { message: string }).message)
-            : 'Image upload failed.';
-        showToast(msg, 'error');
-      } finally {
-        setUploading(false);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
+  const coverUrlValid = isValidImageUrl(form.coverImageUrl);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!coverUrlValid) {
+      showToast(
+        'Cover image must be an https:// URL or a bundled /assets/ or /src/assets/ path. Base64/data URLs are not allowed.',
+        'error'
+      );
+      return;
+    }
     setBusy(true);
     try {
-      const payload = {
+      await adminSaveBlogPost({
+        id: form.id || undefined,
         title: form.title,
         category: form.category,
         author: form.author,
         excerpt: form.excerpt,
         content: form.content,
-        coverImageUrl: form.coverImageUrl,
+        coverImageUrl: form.coverImageUrl.trim(),
         published: form.published,
         featured: form.featured,
-      };
-      if (form.id) {
-        await apiRequest(`/api/admin/blog/${form.id}`, { method: 'PUT', body: JSON.stringify(payload) }, adminToken);
-        showToast('Article updated.', 'success');
-      } else {
-        await apiRequest('/api/admin/blog', { method: 'POST', body: JSON.stringify(payload) }, adminToken);
-        showToast('Article published.', 'success');
-      }
+      });
+      showToast(form.id ? 'Article updated.' : 'Article published.', 'success');
       setForm(EMPTY_FORM);
       await onRefresh();
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : 'Failed to save article.';
+      const msg = err instanceof Error ? err.message : 'Failed to save article.';
       showToast(msg, 'error');
     } finally {
       setBusy(false);
@@ -115,13 +83,16 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
   };
 
   const handleDelete = async (post: BlogPost) => {
+    setBusy(true);
     try {
-      await apiRequest(`/api/admin/blog/${post.id}`, { method: 'DELETE' }, adminToken);
+      await adminDeleteBlogPost(post.id);
       showToast('Article deleted.', 'info');
       if (form.id === post.id) setForm(EMPTY_FORM);
       await onRefresh();
     } catch {
       showToast('Could not delete article.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -183,22 +154,25 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
 
           <div className="sm:col-span-2 space-y-2">
             <label className="block text-xs font-semibold text-[#334155]">
-              Cover Image (Paste URL or Upload PNG/JPG/WebP)
+              Cover Image URL (HTTPS or bundled /assets/ or /src/assets/ path)
             </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                placeholder="https://... or /api/uploads/..."
-                value={form.coverImageUrl}
-                onChange={(e) => setForm((f) => ({ ...f, coverImageUrl: e.target.value }))}
-                className="flex-1 min-w-[200px] h-10 px-3 rounded-lg border border-[#CBD5E1]"
-              />
-              <label className="h-10 px-4 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#EFF6FF] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{uploading ? 'Uploading...' : 'Upload Photo'}</span>
-                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleImageUpload} />
-              </label>
-            </div>
-            {form.coverImageUrl && (
+            <input
+              placeholder="https://images.example.com/cover.jpg or /src/assets/..."
+              value={form.coverImageUrl}
+              onChange={(e) => setForm((f) => ({ ...f, coverImageUrl: e.target.value }))}
+              className={`w-full h-10 px-3 rounded-lg border ${
+                coverUrlValid ? 'border-[#CBD5E1]' : 'border-red-400 bg-red-50'
+              }`}
+            />
+            {!coverUrlValid && (
+              <p className="text-[11px] font-semibold text-red-600">
+                Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed (no base64/data URLs or http://).
+              </p>
+            )}
+            <p className="text-[11px] text-[#64748B]">
+              Starter Tier uses external HTTPS images or bundled static assets instead of Firebase Storage or base64 uploads.
+            </p>
+            {form.coverImageUrl && coverUrlValid && (
               <div className="w-48 aspect-[16/9] rounded-xl overflow-hidden border border-[#E2E8F0] bg-[#F1F5F9]">
                 <img src={form.coverImageUrl} alt="Cover preview" className="w-full h-full object-cover" />
               </div>
@@ -253,10 +227,10 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
 
         <button
           type="submit"
-          disabled={busy || uploading}
+          disabled={busy || !coverUrlValid}
           className="h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold disabled:opacity-60"
         >
-          {form.id ? 'Save Changes' : 'Publish Article'}
+          {busy ? 'Saving...' : form.id ? 'Save Changes' : 'Publish Article'}
         </button>
       </form>
 
@@ -266,7 +240,7 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
           <span>All Posts ({posts.length})</span>
         </h3>
         {posts.length === 0 ? (
-          <p className="text-sm text-[#64748B]">No blog posts yet.</p>
+          <p className="text-sm text-[#64748B]">No blog posts in Firestore yet.</p>
         ) : (
           <div className="divide-y divide-[#F1F5F9]">
             {posts.map((post) => (
@@ -322,9 +296,10 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => void handleDelete(post)}
                     aria-label={`Delete ${post.title}`}
-                    className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center"
+                    className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

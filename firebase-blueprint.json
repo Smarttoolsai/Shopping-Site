@@ -2,157 +2,238 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated customer profile stored in Firestore and isolated strictly to the owning user or an admin.",
+      "description": "Authenticated customer profile isolated strictly to the owning verified user or allowlisted admin.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owning user.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Customer display name.",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "description": "Verified customer email address.",
-          "minLength": 3,
-          "maxLength": 180
-        },
-        "photoURL": {
-          "type": "string",
-          "description": "Optional HTTPS avatar URL from Google Sign-In.",
-          "maxLength": 500
-        },
-        "mobile": {
-          "type": "string",
-          "description": "Optional Bangladesh mobile phone number.",
-          "maxLength": 24
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set on profile creation."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp updated on every profile mutation."
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "preferredLanguage": { "type": "string", "enum": ["bn", "en"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
     },
     "UserAddress": {
       "title": "UserAddress",
-      "description": "Saved Bangladesh delivery address owned by a single customer.",
+      "description": "Saved Bangladesh delivery address owned by a single verified customer.",
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Document identifier for the saved address.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "ownerId": {
-          "type": "string",
-          "description": "Firebase Auth UID matching parent userId.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "label": {
-          "type": "string",
-          "description": "Short label such as Home or Office.",
-          "minLength": 1,
-          "maxLength": 40
-        },
-        "recipientName": {
-          "type": "string",
-          "description": "Name of parcel recipient.",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "mobile": {
-          "type": "string",
-          "description": "Recipient Bangladesh mobile number.",
-          "minLength": 6,
-          "maxLength": 24
-        },
-        "division": {
-          "type": "string",
-          "description": "Bangladesh division name.",
-          "minLength": 2,
-          "maxLength": 60
-        },
-        "district": {
-          "type": "string",
-          "description": "Bangladesh district name.",
-          "minLength": 2,
-          "maxLength": 60
-        },
-        "upazila": {
-          "type": "string",
-          "description": "Upazila or thana name.",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "fullAddress": {
-          "type": "string",
-          "description": "Street, house, road, and area details.",
-          "minLength": 3,
-          "maxLength": 300
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set on address creation."
-        }
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "division": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "upazila": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fullAddress": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "id",
-        "ownerId",
-        "label",
-        "recipientName",
-        "mobile",
-        "division",
-        "district",
-        "upazila",
-        "fullAddress",
-        "createdAt"
-      ]
+      "required": ["id", "ownerId", "label", "recipientName", "mobile", "division", "district", "upazila", "fullAddress", "createdAt"]
     },
     "AdminMarker": {
       "title": "AdminMarker",
-      "description": "Read-locked admin allowlist document managed solely in Firebase Console.",
+      "description": "Read- and write-locked admin allowlist marker managed exclusively in Firebase Console.",
       "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "Whether the admin account is active."
-        }
+        "enabled": { "type": "boolean" }
       },
       "required": ["enabled"]
+    },
+    "PublicProduct": {
+      "title": "PublicProduct",
+      "description": "Public storefront product catalog document containing zero private supplier costs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "categorySlug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "subcategory": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "sellingPrice": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "isArchived": { "type": "boolean" },
+        "isSampleData": { "type": "boolean" }
+      },
+      "required": ["id", "slug", "name", "categorySlug", "sellingPrice", "stock", "isArchived"]
+    },
+    "ProductCost": {
+      "title": "ProductCost",
+      "description": "Admin-only private wholesale cost and supplier SKU record split away from public catalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierCost": { "type": "number" },
+        "applicableExpenses": { "type": "number" },
+        "supplierSku": { "type": "string", "maxLength": 80 },
+        "supplierSource": { "type": "string", "enum": ["sample-local", "shopemart-pending"] }
+      },
+      "required": ["id", "supplierCost", "applicableExpenses"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Storefront category metadata; archived categories like ebooks remain hidden from public reads.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "parentGroup": { "type": "string", "maxLength": 60 },
+        "featured": { "type": "boolean" },
+        "isArchived": { "type": "boolean" }
+      },
+      "required": ["id", "slug", "name", "isArchived"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Discount coupon managed in Admin; listable publicly only when active and publicOnHomepage is true.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["percent", "fixed"] },
+        "value": { "type": "number" },
+        "minSubtotal": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "publicOnHomepage": { "type": "boolean" }
+      },
+      "required": ["id", "code", "type", "value", "minSubtotal", "isActive", "publicOnHomepage"]
+    },
+    "CouponLookup": {
+      "title": "CouponLookup",
+      "description": "Exact-code lookup document (no list queries) allowing shared private codes to be validated at checkout.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["percent", "fixed"] },
+        "value": { "type": "number" },
+        "minSubtotal": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "code", "type", "value", "minSubtotal", "isActive"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Store blog article or update; drafts readable only by allowlisted admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["Update", "Buying Guide", "Offer", "Tech", "Tips"] },
+        "coverImageUrl": { "type": "string", "maxLength": 500 },
+        "published": { "type": "boolean" },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["id", "slug", "title", "category", "published"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer COD order request. Customers can only create with status=pending_manual_review and pricingVerified=false.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "deliveryZone": { "type": "string", "enum": ["inside-dhaka", "outside-dhaka"] },
+        "status": { "type": "string", "enum": ["pending_manual_review", "Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled", "Returned"] },
+        "paymentMethod": { "type": "string", "enum": ["COD"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid_cod_pending", "verified_cod", "paid", "refunded"] },
+        "pricingVerified": { "type": "boolean" },
+        "stockDeductedManually": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "ownerId", "customerName", "mobile", "address", "items", "status", "paymentMethod", "paymentStatus", "pricingVerified", "createdAt", "updatedAt"]
+    },
+    "ContactSubmission": {
+      "title": "ContactSubmission",
+      "description": "Public contact form inquiry; create-only for visitors, read/delete strictly admin-only.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "subject", "message", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public storefront configuration (/settings/store) and admin-only notes (/settings/private).",
+      "type": "object",
+      "properties": {
+        "storeName": { "type": "string", "maxLength": 80 },
+        "deliveryChargeInsideDhaka": { "type": "number" },
+        "deliveryChargeOutsideDhaka": { "type": "number" },
+        "deliveryRatesConfirmed": { "type": "boolean" },
+        "showCouponsOnHomepage": { "type": "boolean" }
+      }
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "UserProfile" },
-      "description": "Private customer profile containing PII (email, phone); readable and writable only by the owning authenticated user."
+      "description": "Private customer profiles; owner-only get/write and admin-only list/get."
     },
     "/users/{userId}/addresses/{addressId}": {
       "schema": { "$ref": "UserAddress" },
-      "description": "Private saved Bangladesh delivery addresses for the owning customer."
+      "description": "Private customer saved addresses; owner-only CRUD."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "AdminMarker" },
-      "description": "Admin RBAC marker collection; client reads and writes are forbidden."
+      "description": "Admin RBAC allowlist; all client reads and writes forbidden."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "PublicProduct" },
+      "description": "Public storefront catalog; non-archived items publicly readable, admin-only writes."
+    },
+    "/productCosts/{productId}": {
+      "schema": { "$ref": "ProductCost" },
+      "description": "Admin-only private wholesale cost and supplier margin data."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "Category" },
+      "description": "Storefront categories; non-archived items publicly readable, admin-only writes."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "Coupon" },
+      "description": "Admin coupon manager; publicly readable only when active and publicOnHomepage=true."
+    },
+    "/couponLookups/{code}": {
+      "schema": { "$ref": "CouponLookup" },
+      "description": "Exact-code lookup documents; no public list queries allowed."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "BlogPost" },
+      "description": "Blog articles and updates; published posts publicly readable, drafts admin-only."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Customer COD order requests; create locked to pending_manual_review and pricingVerified=false, admin-only verification/updates."
+    },
+    "/contactSubmissions/{submissionId}": {
+      "schema": { "$ref": "ContactSubmission" },
+      "description": "Customer inquiries; public create-only with validation, admin-only read/delete."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "StoreSettings" },
+      "description": "Public config at /settings/store; private operational notes at /settings/private (admin-only)."
     }
   }
 }

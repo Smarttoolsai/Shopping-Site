@@ -130,6 +130,32 @@
   }
 }
 
+@keyframes marqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.announcement-marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 36s linear infinite;
+  will-change: transform;
+}
+
+.announcement-marquee-wrap:hover .animate-marquee,
+.announcement-marquee-wrap:focus-within .animate-marquee {
+  animation-play-state: paused;
+}
+
 .animate-menu-in {
   animation: menuFadeDown 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

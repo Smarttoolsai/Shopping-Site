@@ -41,11 +41,18 @@ test('calculateExpectedProfit subtracts supplier cost and expenses', () => {
   assert.equal(calculateExpectedProfit(1000, 900, 0), 100);
 });
 
-test('calculateDeliveryCharge respects zone and free delivery threshold', () => {
+test('calculateDeliveryCharge respects zone, free delivery threshold, and freeDeliveryEnabled toggle', () => {
   assert.equal(calculateDeliveryCharge(0, 'inside-dhaka', defaultSettings), 0);
   assert.equal(calculateDeliveryCharge(1200, 'inside-dhaka', defaultSettings), 70);
   assert.equal(calculateDeliveryCharge(1200, 'outside-dhaka', defaultSettings), 130);
   assert.equal(calculateDeliveryCharge(5000, 'outside-dhaka', defaultSettings), 0);
+  assert.equal(
+    calculateDeliveryCharge(5000, 'outside-dhaka', {
+      ...defaultSettings,
+      freeDeliveryEnabled: false,
+    }),
+    130
+  );
 });
 
 test('upsertCartItem prevents duplicates and clamps quantity to stock', () => {

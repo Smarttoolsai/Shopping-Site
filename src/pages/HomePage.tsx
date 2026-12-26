@@ -30,8 +30,8 @@ const HERO_SLIDES = [
       'Discover breathable linen shirts, tailored trousers, and cotton-silk scarves designed for warm-weather comfort and effortless layering.',
     ctaLabel: 'Shop Fashion',
     ctaTo: '/category/fashion',
-    secondaryLabel: 'All Categories',
-    secondaryTo: '/categories',
+    secondaryLabel: "Today's Deals",
+    secondaryTo: '/search?tag=deal',
     image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
     imageAlt: 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
   },
@@ -63,45 +63,6 @@ const HERO_SLIDES = [
   },
 ];
 
-const CATEGORY_TILES = [
-  {
-    slug: 'mens-fashion',
-    title: "Men's Fashion",
-    subtitle: 'Tailored linen & cotton',
-    image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
-  },
-  {
-    slug: 'womens-fashion',
-    title: "Women's Fashion",
-    subtitle: 'Scarves & everyday tunics',
-    image: '/src/assets/images/prod_fashion_womens_1797880335944.jpg',
-  },
-  {
-    slug: 'electronics',
-    title: 'Electronics & Audio',
-    subtitle: 'Wireless headphones & kits',
-    image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
-  },
-  {
-    slug: 'watches-accessories',
-    title: 'Watches & Accessories',
-    subtitle: 'Chronographs & leather goods',
-    image: '/src/assets/images/prod_watch_leather_1797880339644.jpg',
-  },
-  {
-    slug: 'kitchen-dining',
-    title: 'Home & Kitchen',
-    subtitle: 'Ceramics, trays & tumblers',
-    image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
-  },
-  {
-    slug: 'ebooks',
-    title: 'eBooks',
-    subtitle: 'Digital guides & handbooks',
-    image: '/src/assets/images/ebook_ecommerce_guide_1797910270549.jpg',
-  },
-];
-
 export const HomePage: React.FC = () => {
   const {
     products,
@@ -125,8 +86,8 @@ export const HomePage: React.FC = () => {
       subtitle: t.home.heroSlide1Desc,
       ctaLabel: t.home.heroSlide1Cta,
       ctaTo: '/category/fashion',
-      secondaryLabel: t.nav.allCategories,
-      secondaryTo: '/categories',
+      secondaryLabel: t.nav.todaysDeals,
+      secondaryTo: '/search?tag=deal',
       image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
       imageAlt: 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
     },
@@ -188,10 +149,11 @@ export const HomePage: React.FC = () => {
       image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
     },
     {
-      slug: 'ebooks',
+      slug: 'lifestyle-products',
       title: t.home.deptEbooks,
       subtitle: t.home.deptEbooksSub,
-      image: '/src/assets/images/ebook_ecommerce_guide_1797910270549.jpg',
+      image: '/src/assets/images/hero_marketplace_banner_1797880336526.jpg',
+      imgClass: 'object-right',
     },
   ];
 
@@ -322,7 +284,9 @@ export const HomePage: React.FC = () => {
                 desc:
                   lang === 'bn'
                     ? t.home.trustDeliveryDesc
-                    : `Dhaka ${formatBDT(settings.deliveryChargeInsideDhaka)} · Outside ${formatBDT(settings.deliveryChargeOutsideDhaka)}`,
+                    : `Dhaka ${formatBDT(settings.deliveryChargeInsideDhaka)} · Outside ${formatBDT(settings.deliveryChargeOutsideDhaka)}${
+                        settings.deliveryRatesConfirmed === false ? ' (pending confirmation)' : ''
+                      }`,
               },
               {
                 icon: RefreshCcw,
@@ -442,7 +406,9 @@ export const HomePage: React.FC = () => {
                     alt={cat.title}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
+                      'imgClass' in cat && cat.imgClass ? cat.imgClass : ''
+                    }`}
                   />
                 </div>
                 <div className="p-3">
@@ -525,6 +491,35 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
             ))}
+          </div>
+        ) : featuredProducts.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 text-center space-y-3 shadow-sm">
+            <h3 className="font-display text-lg font-extrabold text-[#0F1111]">
+              {lang === 'bn' ? 'পণ্য তালিকা লোড হচ্ছে না বা এখনো আমদানি করা হয়নি' : 'Catalog awaiting Firestore setup'}
+            </h3>
+            <p className="text-xs sm:text-sm text-[#565959] max-w-xl mx-auto leading-relaxed">
+              {lang === 'bn'
+                ? 'নতুন Firestore সিকিউরিটি রুলস ডিপ্লয় এবং অ্যাডমিন প্যানেল থেকে ডেটা মাইগ্রেশন সম্পন্ন হলে পণ্যগুলো এখানে দেখা যাবে। অর্ডার বা সহায়তার জন্য সরাসরি WhatsApp-এ যোগাযোগ করুন।'
+                : 'Products will appear here once the approved Firestore rules are deployed and your one-time import is completed in /admin → Data Migration. No demo data is auto-seeded.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => void refreshCatalog()}
+                className="h-9 px-4 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold btn-press"
+              >
+                {lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}
+              </button>
+              <a
+                href={buildWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-9 px-4 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <SocialIcon id="whatsapp" className="w-3.5 h-3.5" />
+                <span>{t.nav.whatsappHelp}</span>
+              </a>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

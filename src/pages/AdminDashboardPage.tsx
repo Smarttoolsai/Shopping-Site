@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Boxes,
+  CheckCircle2,
+  Copy,
+  Database,
   Download,
-  Eye,
-  EyeOff,
   FolderTree,
   LayoutDashboard,
   Lock,
@@ -15,33 +17,55 @@ import {
   Pencil,
   Plug,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
   ShoppingCart,
   Tag,
   Trash2,
-  Upload,
   Users,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdminCouponsTab } from '../components/admin/AdminCouponsTab';
 import { AdminBlogTab } from '../components/admin/AdminBlogTab';
-import { apiRequest } from '../utils/api';
+import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
+import {
+  adminDeleteCategory,
+  adminDeleteContact,
+  adminDeleteOrder,
+  adminDeleteProduct,
+  adminFetchAllBlogPosts,
+  adminFetchAllCategories,
+  adminFetchAllCoupons,
+  adminFetchAllOrders,
+  adminFetchAllProducts,
+  adminFetchContacts,
+  adminFetchCustomers,
+  adminFetchPrivateSettingsNote,
+  adminSaveCategory,
+  adminSaveProduct,
+  adminSaveStoreSettings,
+  adminUpdateOrderReview,
+  adminUpdateProductStock,
+  fetchPublicStoreSettings,
+} from '../utils/firestoreDb';
 import { calculateExpectedProfit, formatBDT } from '../utils/commerce';
+import { escapeCsvCell, formatOrderStatusLabel, isValidImageUrl } from '../utils/validation';
 import {
   ORDER_STATUSES,
-  type AdminOverviewStats,
   type AdminProduct,
   type BlogPost,
   type Category,
   type ContactSubmission,
   type CouponItem,
+  type CustomerProfile,
   type Order,
+  type OrderPaymentStatus,
   type OrderStatus,
+  type PublicProduct,
   type StoreSettings,
-  type SupplierIntegrationStatus,
 } from '../types/commerce';
 
 type AdminTab =
@@ -55,19 +79,19 @@ type AdminTab =
   | 'messages'
   | 'inventory'
   | 'supplier'
+  | 'migration'
   | 'settings';
 
 const PRODUCT_TAGS = ['featured', 'bestseller', 'new', 'deal', 'recommended'] as const;
 
-interface CustomerSummary {
-  id: string;
-  fullName: string;
-  mobile: string;
-  email: string;
-  savedAddressCount: number;
-  orderCount: number;
-  createdAt: string;
-}
+const PAYMENT_STATUSES: Array<{ value: OrderPaymentStatus; label: string }> = [
+  { value: 'unpaid_cod_pending', label: 'Unpaid (COD Pending Review)' },
+  { value: 'verified_cod', label: 'Verified (COD Confirmed)' },
+  { value: 'paid', label: 'Paid (Collected)' },
+  { value: 'refunded', label: 'Refunded' },
+];
+
+type CustomerRow = CustomerProfile & { orderCount: number };
 
 const EMPTY_PROD_FORM = {
   id: '',
@@ -79,50 +103,87 @@ const EMPTY_PROD_FORM = {
   sellingPrice: '',
   originalPrice: '',
   supplierCost: '',
-  applicableExpenses: '80',
+  applicableExpenses: '0',
   stock: '10',
   description: '',
   imageUrl: '',
   tags: ['new'] as string[],
+  isArchived: false,
 };
 
-export const AdminDashboardPage: React.FC = () => {
-  const { adminToken, setAdminToken, refreshCatalog, navigate, showToast } = useStore();
-  usePageSeo('Admin Dashboard', 'Secure BazarMart BD store administration portal.');
+interface OrderDraft {
+  status: OrderStatus;
+  pricingVerified: boolean;
+  verifiedSubtotal: string;
+  verifiedDeliveryCharge: string;
+  verifiedDiscountAmount: string;
+  paymentStatus: OrderPaymentStatus;
+  stockDeductedManually: boolean;
+  adminReviewNote: string;
+  supplierOrderRef: string;
+}
 
-  const [authStatus, setAuthStatus] = useState<{
-    setupRequired: boolean;
-    envOverrideActive: boolean;
-  } | null>(null);
-  const [adminEmail, setAdminEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
+const buildOrderDraft = (o: Order): OrderDraft => ({
+  status: o.status,
+  pricingVerified: Boolean(o.pricingVerified),
+  verifiedSubtotal: String(o.verifiedSubtotal ?? o.estimatedSubtotal ?? o.subtotal ?? 0),
+  verifiedDeliveryCharge: String(o.verifiedDeliveryCharge ?? o.estimatedDeliveryCharge ?? o.deliveryCharge ?? 0),
+  verifiedDiscountAmount: String(o.verifiedDiscountAmount ?? o.estimatedDiscountAmount ?? o.discountAmount ?? 0),
+  paymentStatus: o.paymentStatus || 'unpaid_cod_pending',
+  stockDeductedManually: Boolean(o.stockDeductedManually),
+  adminReviewNote: o.adminReviewNote || '',
+  supplierOrderRef: o.supplierOrderRef || '',
+});
+
+export const AdminDashboardPage: React.FC = () => {
+  const {
+    authReady,
+    firebaseUser,
+    isEmailVerified,
+    isAdmin,
+    adminAuthReason,
+    adminCheckLoading,
+    recheckAdminStatus,
+    signInWithGoogle,
+    signInWithEmailPassword,
+    resendFirebaseEmailVerification,
+    refreshFirebaseAuthUser,
+    logoutCustomer,
+    refreshCatalog,
+    settings: publicSettings,
+    navigate,
+    showToast,
+  } = useStore();
+  usePageSeo('Admin Dashboard', 'Allowlisted BazarMart BD store administration portal.');
+
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('overview');
-  const [stats, setStats] = useState<AdminOverviewStats | null>(null);
-  const [activeAdminEmail, setActiveAdminEmail] = useState('');
+  const [dataLoading, setDataLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
-  const [showCouponsOnHome, setShowCouponsOnHome] = useState(false);
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
-  const [supplier, setSupplier] = useState<SupplierIntegrationStatus | null>(null);
-  const [settingsForm, setSettingsForm] = useState<StoreSettings | null>(null);
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [contacts, setContacts] = useState<ContactSubmission[]>([]);
+  const [settingsForm, setSettingsForm] = useState<StoreSettings>(publicSettings);
 
   const [prodForm, setProdForm] = useState(EMPTY_PROD_FORM);
   const [prodSearch, setProdSearch] = useState('');
   const [prodCatFilter, setProdCatFilter] = useState('all');
-  const [uploadingProdImg, setUploadingProdImg] = useState(false);
+  const [showArchivedProducts, setShowArchivedProducts] = useState(true);
+  const [prodBusy, setProdBusy] = useState(false);
 
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, OrderDraft>>({});
+  const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatGroup, setNewCatGroup] = useState('General');
@@ -130,174 +191,154 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [custSearch, setCustSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
-  const [supplierNotice, setSupplierNotice] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
 
-  const [credForm, setCredForm] = useState({ currentPassword: '', newEmail: '', newPassword: '' });
-
-  useEffect(() => {
-    apiRequest<{ setupRequired: boolean; envOverrideActive: boolean }>('/api/admin/auth-status')
-      .then(setAuthStatus)
-      .catch(() => setAuthStatus({ setupRequired: false, envOverrideActive: false }));
-  }, []);
-
-  const loadAdminData = useCallback(
-    async (token: string) => {
-      try {
-        const [ov, prods, cats, ords, cpns, posts, custs, sup, cfg] = await Promise.all([
-          apiRequest<{
-            stats: AdminOverviewStats;
-            supplierStatus: SupplierIntegrationStatus;
-            contactSubmissions: ContactSubmission[];
-            adminEmail?: string;
-          }>('/api/admin/overview', {}, token),
-          apiRequest<AdminProduct[]>('/api/admin/products', {}, token),
-          apiRequest<Category[]>('/api/categories'),
-          apiRequest<Order[]>('/api/admin/orders', {}, token),
-          apiRequest<{ coupons: CouponItem[]; showOnHomepage: boolean }>('/api/admin/coupons', {}, token),
-          apiRequest<BlogPost[]>('/api/admin/blog', {}, token),
-          apiRequest<CustomerSummary[]>('/api/admin/customers', {}, token),
-          apiRequest<SupplierIntegrationStatus>('/api/admin/supplier/status', {}, token),
-          apiRequest<StoreSettings>('/api/settings'),
-        ]);
-        setStats(ov.stats);
-        setContacts(ov.contactSubmissions);
-        setActiveAdminEmail(ov.adminEmail || '');
-        setProducts(prods);
-        setCategories(cats);
-        setOrders(ords);
-        setCoupons(cpns.coupons);
-        setShowCouponsOnHome(cpns.showOnHomepage);
-        setBlogPosts(posts);
-        setCustomers(custs);
-        setSupplier(sup);
-        setSettingsForm(cfg);
-      } catch (err) {
-        const status = err && typeof err === 'object' && 'status' in err ? (err as { status: number }).status : 0;
-        if (status === 401 || status === 403) {
-          setAdminToken(null);
-        }
-      }
-    },
-    [setAdminToken]
-  );
-
-  useEffect(() => {
-    if (adminToken) {
-      void loadAdminData(adminToken);
+  const loadAdminData = useCallback(async () => {
+    setDataLoading(true);
+    setLoadError(null);
+    try {
+      const [prods, cats, ords, cpns, posts, custs, msgs, cfg, privateNote] = await Promise.all([
+        adminFetchAllProducts(),
+        adminFetchAllCategories(),
+        adminFetchAllOrders(),
+        adminFetchAllCoupons(),
+        adminFetchAllBlogPosts(),
+        adminFetchCustomers(),
+        adminFetchContacts(),
+        fetchPublicStoreSettings(),
+        adminFetchPrivateSettingsNote(),
+      ]);
+      setProducts(prods);
+      setCategories(cats);
+      setOrders(ords);
+      setCoupons(cpns);
+      setBlogPosts(posts);
+      setCustomers(custs);
+      setContacts(msgs);
+      const baseCfg = cfg || publicSettings;
+      setSettingsForm({
+        ...baseCfg,
+        deliveryRatesNote: privateNote || baseCfg.deliveryRatesNote || '',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load admin records from Firestore.';
+      setLoadError(msg);
+    } finally {
+      setDataLoading(false);
     }
-  }, [adminToken, loadAdminData]);
+  }, [publicSettings]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      void loadAdminData();
+    }
+  }, [isAdmin, loadAdminData]);
 
   const syncAll = useCallback(async () => {
-    if (!adminToken) return;
-    await Promise.all([loadAdminData(adminToken), refreshCatalog()]);
-  }, [adminToken, loadAdminData, refreshCatalog]);
+    await Promise.all([loadAdminData(), refreshCatalog()]);
+  }, [loadAdminData, refreshCatalog]);
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const stats = useMemo(() => {
+    const activeOrders = orders.filter((o) => o.status !== 'Cancelled' && o.status !== 'Returned');
+    const pendingReview = orders.filter((o) => o.status === 'pending_manual_review' || o.status === 'Pending');
+    const verifiedRevenue = activeOrders
+      .filter((o) => o.pricingVerified)
+      .reduce((sum, o) => sum + (o.verifiedTotal ?? o.total ?? 0), 0);
+    const estimatedPipeline = activeOrders
+      .filter((o) => !o.pricingVerified)
+      .reduce((sum, o) => sum + (o.estimatedTotal ?? o.total ?? 0), 0);
+    const archivedCount = products.filter((p) => p.isArchived).length;
+    const lowStock = products.filter((p) => !p.isArchived && p.stock <= 5).length;
+    return {
+      totalOrders: orders.length,
+      pendingOrders: pendingReview.length,
+      verifiedRevenue,
+      estimatedPipeline,
+      totalProducts: products.length,
+      archivedCount,
+      lowStockProducts: lowStock,
+      activeCoupons: coupons.filter((c) => c.isActive).length,
+      publishedBlogPosts: blogPosts.filter((b) => b.published).length,
+      totalBlogPosts: blogPosts.length,
+    };
+  }, [orders, products, coupons, blogPosts]);
+
+  const handleCopyUid = () => {
+    if (!firebaseUser?.uid) return;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(firebaseUser.uid).catch(() => undefined);
+    }
+    showToast('Firebase Auth UID copied to clipboard.', 'success');
+  };
+
+  const handleGoogleLogin = async () => {
     setAuthError(null);
-    if (!authStatus) return;
-
-    if (!adminEmail.trim()) {
-      setAuthError('Enter your admin email address.');
-      return;
-    }
-
-    if (authStatus.setupRequired) {
-      if (password.length < 6) {
-        setAuthError('Choose a password with at least 6 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setAuthError('Passwords do not match.');
-        return;
-      }
-    }
-
     setAuthBusy(true);
     try {
-      const endpoint = authStatus.setupRequired ? '/api/admin/claim' : '/api/admin/login';
-      const res = await apiRequest<{ token: string; email?: string }>(endpoint, {
-        method: 'POST',
-        body: JSON.stringify({ email: adminEmail.trim(), password }),
-      });
-      setAdminToken(res.token);
-      setPassword('');
-      setConfirmPassword('');
-      setAuthStatus((prev) => (prev ? { ...prev, setupRequired: false } : prev));
-      showToast(
-        authStatus.setupRequired ? 'Admin account configured & unlocked.' : 'Signed in to Admin Dashboard.',
-        'success'
-      );
+      await signInWithGoogle();
+      await recheckAdminStatus();
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : 'Authentication failed.';
-      setAuthError(msg);
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setAuthBusy(false);
     }
   };
 
-  const handleProductImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !adminToken) return;
-    if (file.size > 2 * 1024 * 1024) {
-      showToast('Please choose an image smaller than 2 MB.', 'error');
-      return;
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      await signInWithEmailPassword(emailInput.trim(), passwordInput);
+      setPasswordInput('');
+      await recheckAdminStatus();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Email sign-in failed.');
+    } finally {
+      setAuthBusy(false);
     }
-    setUploadingProdImg(true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const res = await apiRequest<{ url: string }>(
-          '/api/admin/upload-image',
-          { method: 'POST', body: JSON.stringify({ dataUrl: String(reader.result || '') }) },
-          adminToken
-        );
-        setProdForm((p) => ({ ...p, imageUrl: res.url }));
-        showToast('Product image uploaded.', 'success');
-      } catch (err) {
-        const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: string }).message) : 'Upload failed.';
-        showToast(msg, 'error');
-      } finally {
-        setUploadingProdImg(false);
-      }
-    };
-    reader.readAsDataURL(file);
   };
+
+  const prodImageUrlValid = isValidImageUrl(prodForm.imageUrl);
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminToken) return;
+    if (!prodImageUrlValid) {
+      showToast(
+        'Product image must be an https:// URL or a bundled /assets/ or /src/assets/ path. Base64/data URLs are blocked.',
+        'error'
+      );
+      return;
+    }
+    setProdBusy(true);
     try {
-      const payload = {
+      const cat = categories.find((c) => c.slug === prodForm.categorySlug);
+      await adminSaveProduct({
+        id: prodForm.id || undefined,
         name: prodForm.name,
-        sku: prodForm.sku,
-        brand: prodForm.brand,
-        subcategory: prodForm.subcategory,
+        sku: prodForm.sku || undefined,
+        brand: prodForm.brand || undefined,
+        subcategory: prodForm.subcategory || undefined,
         categorySlug: prodForm.categorySlug,
+        categoryName: cat?.name || prodForm.categorySlug,
         sellingPrice: Number(prodForm.sellingPrice),
         originalPrice: prodForm.originalPrice ? Number(prodForm.originalPrice) : undefined,
         supplierCost: Number(prodForm.supplierCost || 0),
         applicableExpenses: Number(prodForm.applicableExpenses || 0),
         stock: Number(prodForm.stock || 0),
         description: prodForm.description,
-        imageUrl: prodForm.imageUrl,
-        tags: prodForm.tags,
-      };
-      if (prodForm.id) {
-        await apiRequest(`/api/admin/products/${prodForm.id}`, { method: 'PUT', body: JSON.stringify(payload) }, adminToken);
-        showToast('Product updated.', 'success');
-      } else {
-        await apiRequest('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) }, adminToken);
-        showToast('Product created.', 'success');
-      }
+        imageUrl: prodForm.imageUrl.trim(),
+        tags: prodForm.tags as PublicProduct['tags'],
+        isArchived: prodForm.isArchived,
+      });
+      showToast(prodForm.id ? 'Product updated.' : 'Product created.', 'success');
       setProdForm(EMPTY_PROD_FORM);
       await syncAll();
     } catch (err) {
-      const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: string }).message) : 'Failed to save product.';
+      const msg = err instanceof Error ? err.message : 'Failed to save product.';
       showToast(msg, 'error');
+    } finally {
+      setProdBusy(false);
     }
   };
 
@@ -317,14 +358,15 @@ export const AdminDashboardPage: React.FC = () => {
       description: p.description,
       imageUrl: p.images[0]?.url || '',
       tags: [...p.tags],
+      isArchived: Boolean(p.isArchived),
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleQuickStock = async (p: AdminProduct, nextStock: number) => {
-    if (!adminToken || nextStock < 0) return;
+    if (nextStock < 0) return;
     try {
-      await apiRequest(`/api/admin/products/${p.id}`, { method: 'PUT', body: JSON.stringify({ stock: nextStock }) }, adminToken);
+      await adminUpdateProductStock(p.id, nextStock);
       await syncAll();
     } catch {
       showToast('Failed to update stock.', 'error');
@@ -332,10 +374,9 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    if (!adminToken) return;
     try {
-      await apiRequest(`/api/admin/products/${id}`, { method: 'DELETE' }, adminToken);
-      showToast('Product deleted.', 'info');
+      await adminDeleteProduct(id);
+      showToast('Product and private cost record deleted.', 'info');
       await syncAll();
     } catch {
       showToast('Failed to delete product.', 'error');
@@ -344,36 +385,25 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminToken || !newCatName.trim()) return;
+    if (!newCatName.trim()) return;
     try {
-      if (editingCatId) {
-        await apiRequest(
-          `/api/admin/categories/${editingCatId}`,
-          { method: 'PUT', body: JSON.stringify({ name: newCatName.trim(), parentGroup: newCatGroup }) },
-          adminToken
-        );
-        showToast('Category updated.', 'success');
-      } else {
-        await apiRequest(
-          '/api/admin/categories',
-          { method: 'POST', body: JSON.stringify({ name: newCatName.trim(), parentGroup: newCatGroup }) },
-          adminToken
-        );
-        showToast('Category added.', 'success');
-      }
+      await adminSaveCategory({
+        id: editingCatId || undefined,
+        name: newCatName.trim(),
+        parentGroup: newCatGroup,
+      });
+      showToast(editingCatId ? 'Category updated.' : 'Category added.', 'success');
       setNewCatName('');
       setEditingCatId(null);
       await syncAll();
     } catch (err) {
-      const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: string }).message) : 'Failed to save category.';
-      showToast(msg, 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to save category.', 'error');
     }
   };
 
   const handleDeleteCategory = async (cat: Category) => {
-    if (!adminToken) return;
     try {
-      await apiRequest(`/api/admin/categories/${cat.id}`, { method: 'DELETE' }, adminToken);
+      await adminDeleteCategory(cat.id);
       showToast(`Deleted category ${cat.name}.`, 'info');
       await syncAll();
     } catch {
@@ -381,80 +411,106 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const handleOrderStatus = async (orderId: string, status: OrderStatus) => {
-    if (!adminToken) return;
+  const getDraft = (order: Order): OrderDraft => orderDrafts[order.id] || buildOrderDraft(order);
+
+  const patchDraft = (order: Order, patch: Partial<OrderDraft>) => {
+    const base = getDraft(order);
+    setOrderDrafts((prev) => ({
+      ...prev,
+      [order.id]: { ...base, ...patch },
+    }));
+  };
+
+  const handleSaveOrderReview = async (order: Order) => {
+    const draft = getDraft(order);
+    const vSub = Math.max(0, Math.round(Number(draft.verifiedSubtotal) || 0));
+    const vDel = Math.max(0, Math.round(Number(draft.verifiedDeliveryCharge) || 0));
+    const vDisc = Math.max(0, Math.round(Number(draft.verifiedDiscountAmount) || 0));
+    const vTot = Math.max(0, vSub + vDel - vDisc);
+    setOrderBusyId(order.id);
     try {
-      await apiRequest(`/api/admin/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, adminToken);
-      showToast(`Order marked as ${status}.`, 'success');
-      await loadAdminData(adminToken);
-    } catch {
-      showToast('Failed to update order status.', 'error');
+      await adminUpdateOrderReview(order, {
+        status: draft.status,
+        pricingVerified: draft.pricingVerified,
+        verifiedSubtotal: vSub,
+        verifiedDeliveryCharge: vDel,
+        verifiedDiscountAmount: vDisc,
+        verifiedTotal: vTot,
+        paymentStatus: draft.paymentStatus,
+        stockDeductedManually: draft.stockDeductedManually,
+        adminReviewNote: draft.adminReviewNote,
+        supplierOrderRef: draft.supplierOrderRef,
+      });
+      showToast(`Saved verification & status for ${order.orderNumber}.`, 'success');
+      await loadAdminData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update order.', 'error');
+    } finally {
+      setOrderBusyId(null);
     }
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (!adminToken) return;
     try {
-      await apiRequest(`/api/admin/orders/${orderId}`, { method: 'DELETE' }, adminToken);
+      await adminDeleteOrder(orderId);
       showToast('Order removed.', 'info');
-      await loadAdminData(adminToken);
+      await loadAdminData();
     } catch {
       showToast('Failed to delete order.', 'error');
     }
   };
 
-  const handleExportCsv = async () => {
-    if (!adminToken) return;
-    try {
-      const resp = await fetch('/api/admin/orders/export-csv', {
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      if (!resp.ok) throw new Error('Export failed');
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'bazarmart-orders.csv';
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Orders CSV exported.', 'success');
-    } catch {
-      showToast('Could not export CSV.', 'error');
-    }
-  };
-
-  const handleForwardSupplier = async (orderId: string) => {
-    if (!adminToken) return;
-    try {
-      const res = await apiRequest<{ result: { message: string } }>(
-        `/api/admin/orders/${orderId}/forward-supplier`,
-        { method: 'POST' },
-        adminToken
-      );
-      setSupplierNotice(res.result.message);
-      showToast(res.result.message, 'info');
-      await loadAdminData(adminToken);
-    } catch {
-      showToast('Supplier adapter call failed.', 'error');
-    }
-  };
-
-  const handleSyncCatalog = async () => {
-    if (!adminToken) return;
-    try {
-      const res = await apiRequest<{ message: string }>('/api/admin/supplier/sync-catalog', { method: 'POST' }, adminToken);
-      setSupplierNotice(res.message);
-    } catch {
-      setSupplierNotice('Failed to contact supplier adapter.');
-    }
+  const handleExportCsv = () => {
+    const headers = [
+      'Order Number',
+      'Date',
+      'Status',
+      'Pricing Verified',
+      'Payment Status',
+      'Stock Deducted Manually',
+      'Customer Name',
+      'Mobile',
+      'District',
+      'Address',
+      'Estimated Total (BDT)',
+      'Verified Total (BDT)',
+      'Coupon',
+      'Supplier Ref',
+      'Admin Note',
+    ];
+    const rows = orders.map((o) => [
+      o.orderNumber,
+      o.createdAt.slice(0, 10),
+      o.status,
+      o.pricingVerified ? 'Yes' : 'No',
+      o.paymentStatus || 'unpaid_cod_pending',
+      o.stockDeductedManually ? 'Yes' : 'No',
+      o.customerName,
+      o.mobile,
+      o.address.district,
+      `${o.address.fullAddress}, ${o.address.upazila}, ${o.address.division}`,
+      o.estimatedTotal ?? o.total,
+      o.pricingVerified ? o.verifiedTotal ?? o.total : '',
+      o.couponCode || '',
+      o.supplierOrderRef || '',
+      o.adminReviewNote || '',
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bazarmart-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Orders CSV exported client-side.', 'success');
   };
 
   const handleDeleteContact = async (id: string) => {
-    if (!adminToken) return;
     try {
-      await apiRequest(`/api/admin/contacts/${id}`, { method: 'DELETE' }, adminToken);
+      await adminDeleteContact(id);
       showToast('Message removed.', 'info');
-      await loadAdminData(adminToken);
+      await loadAdminData();
     } catch {
       showToast('Could not delete message.', 'error');
     }
@@ -462,33 +518,22 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminToken || !settingsForm) return;
+    setSavingSettings(true);
     try {
-      await apiRequest('/api/admin/settings', { method: 'PUT', body: JSON.stringify(settingsForm) }, adminToken);
-      showToast('Store settings saved.', 'success');
+      await adminSaveStoreSettings(settingsForm);
+      showToast('Public and private store settings saved to Firestore.', 'success');
       await syncAll();
-    } catch {
-      showToast('Failed to save settings.', 'error');
-    }
-  };
-
-  const handleChangeCredentials = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adminToken) return;
-    try {
-      await apiRequest('/api/admin/change-credentials', { method: 'POST', body: JSON.stringify(credForm) }, adminToken);
-      setCredForm({ currentPassword: '', newEmail: '', newPassword: '' });
-      showToast('Admin login credentials updated.', 'success');
-      await loadAdminData(adminToken);
     } catch (err) {
-      const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: string }).message) : 'Update failed.';
-      showToast(msg, 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to save settings.', 'error');
+    } finally {
+      setSavingSettings(false);
     }
   };
 
   const filteredProducts = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
     return products.filter((p) => {
+      if (!showArchivedProducts && p.isArchived) return false;
       if (prodCatFilter !== 'all' && p.categorySlug !== prodCatFilter) return false;
       if (!q) return true;
       return (
@@ -497,7 +542,7 @@ export const AdminDashboardPage: React.FC = () => {
         p.categoryName.toLowerCase().includes(q)
       );
     });
-  }, [products, prodSearch, prodCatFilter]);
+  }, [products, prodSearch, prodCatFilter, showArchivedProducts]);
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
@@ -523,7 +568,21 @@ export const AdminDashboardPage: React.FC = () => {
     );
   }, [customers, custSearch]);
 
-  if (!adminToken) {
+  // ---------------------------------------------------------------------------
+  // AUTH & ALLOWLIST GATE
+  // ---------------------------------------------------------------------------
+  if (!authReady || adminCheckLoading) {
+    return (
+      <main className="min-h-[70vh] flex items-center justify-center px-4">
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] px-8 py-6 text-center space-y-2 shadow-sm">
+          <RefreshCw className="w-6 h-6 text-[#1D4ED8] animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-[#0F172A]">Checking Firebase Admin Allowlist...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!firebaseUser) {
     return (
       <main className="min-h-[75vh] flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-md bg-white rounded-3xl border border-[#D5D9D9] shadow-xl overflow-hidden">
@@ -532,10 +591,10 @@ export const AdminDashboardPage: React.FC = () => {
               <BrandLogo variant="light" compact />
               <div>
                 <p className="text-[11px] font-bold text-[#F3A847] uppercase tracking-wide">
-                  Owner Portal
+                  Allowlisted Owner Portal
                 </p>
                 <h1 className="font-display text-lg font-extrabold leading-tight">
-                  {authStatus?.setupRequired ? 'First-Time Admin Setup' : 'Admin Sign In'}
+                  Firebase Admin Sign In
                 </h1>
               </div>
             </div>
@@ -546,9 +605,7 @@ export const AdminDashboardPage: React.FC = () => {
 
           <div className="p-6 sm:p-7 space-y-4">
             <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-              {authStatus?.setupRequired
-                ? 'Set your store admin email and password once to lock and activate /admin. These credentials are hashed safely on the server.'
-                : 'Sign in with your administrator email and password to control orders, products, eBooks, blog updates, coupons, and settings.'}
+              Sign in with your verified Firebase Authentication account. Admin access is enforced exclusively by Firestore rules checking <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">/admins/&#123;uid&#125;</code>.
             </p>
 
             {authError && (
@@ -557,76 +614,53 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleGoogleLogin()}
+              className="w-full h-11 rounded-xl bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold transition-colors disabled:opacity-50 btn-press"
+            >
+              {authBusy ? 'Signing in...' : 'Continue with Google'}
+            </button>
+
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-[#E2E8F0]" /></div>
+              <div className="relative flex justify-center"><span className="bg-white px-2 text-[11px] font-semibold text-[#64748B]">or Email &amp; Password</span></div>
+            </div>
+
+            <form onSubmit={handleEmailLogin} className="space-y-3">
               <div>
-                <label htmlFor="admin-email" className="block text-xs font-bold text-[#0F1111] mb-1">
-                  Admin Email
-                </label>
+                <label htmlFor="admin-email" className="block text-xs font-bold text-[#0F1111] mb-1">Email</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     id="admin-email"
                     type="email"
                     required
-                    placeholder="you@yourdomain.com"
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#CBD5E1] text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                    placeholder="you@domain.com"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#CBD5E1] text-sm"
                   />
                 </div>
               </div>
-
               <div>
-                <label htmlFor="admin-pass" className="block text-xs font-bold text-[#0F1111] mb-1">
-                  {authStatus?.setupRequired ? 'Create Admin Password' : 'Password'}
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="admin-pass"
-                    type={showPass ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 pl-9 pr-10 rounded-xl border border-[#CBD5E1] text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPass ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPass((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
-                  >
-                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <label htmlFor="admin-pass" className="block text-xs font-bold text-[#0F1111] mb-1">Password</label>
+                <input
+                  id="admin-pass"
+                  type="password"
+                  required
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] text-sm"
+                />
               </div>
-
-              {authStatus?.setupRequired && (
-                <div>
-                  <label htmlFor="admin-pass-confirm" className="block text-xs font-bold text-[#0F1111] mb-1">
-                    Confirm Password
-                  </label>
-                  <input
-                    id="admin-pass-confirm"
-                    type={showPass ? 'text' : 'password'}
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
-                  />
-                </div>
-              )}
-
               <button
                 type="submit"
-                disabled={authBusy || !authStatus}
-                className="w-full h-11 rounded-xl bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold transition-colors disabled:opacity-50 btn-press"
+                disabled={authBusy}
+                className="w-full h-11 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-bold disabled:opacity-50"
               >
-                {authBusy
-                  ? 'Verifying...'
-                  : authStatus?.setupRequired
-                  ? 'Save Credentials & Open Admin'
-                  : 'Sign In to Admin Panel'}
+                Sign In with Email
               </button>
             </form>
 
@@ -644,6 +678,140 @@ export const AdminDashboardPage: React.FC = () => {
     );
   }
 
+  if (!isEmailVerified) {
+    return (
+      <main className="min-h-[72vh] flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-lg bg-white rounded-3xl border border-amber-200 shadow-lg p-6 sm:p-8 space-y-4">
+          <div className="flex items-center gap-3 text-amber-700">
+            <AlertTriangle className="w-7 h-7 shrink-0" />
+            <div>
+              <h1 className="font-display text-lg font-extrabold text-[#0F172A]">Verify Your Email First</h1>
+              <p className="text-xs text-[#64748B]">{firebaseUser.email}</p>
+            </div>
+          </div>
+          <p className="text-sm text-[#475569] leading-relaxed">
+            Firestore rules require <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">email_verified == true</code> before checking admin access. Click the verification link sent to your inbox, then refresh below.
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={async () => {
+                await refreshFirebaseAuthUser();
+                await recheckAdminStatus();
+              }}
+              className="h-10 px-4 rounded-xl bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>I&apos;ve Verified — Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void resendFirebaseEmailVerification().then(() => showToast('Verification email sent.', 'success'))}
+              className="h-10 px-4 rounded-xl border border-[#CBD5E1] text-xs font-bold text-[#0F172A]"
+            >
+              Resend Verification Email
+            </button>
+            <button
+              type="button"
+              onClick={() => logoutCustomer()}
+              className="h-10 px-4 rounded-xl border border-red-200 text-xs font-bold text-[#DC2626]"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <main className="min-h-[75vh] flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-2xl bg-white rounded-3xl border border-[#E2E8F0] shadow-xl p-6 sm:p-8 space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="font-display text-xl font-extrabold text-[#0F172A]">
+                Account Not Allowlisted for Admin
+              </h1>
+              <p className="text-sm text-[#475569] mt-1">
+                Signed in as <strong>{firebaseUser.email}</strong>.{' '}
+                {adminAuthReason === 'disabled' ? (
+                  <>
+                    Your <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">/admins/&#123;uid&#125;</code> document exists, but <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">enabled</code> is not set to boolean <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">true</code>.
+                  </>
+                ) : adminAuthReason === 'permission_denied' ? (
+                  <>
+                    Firestore denied reading your own <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">/admins/&#123;uid&#125;</code> status document. This usually means the updated <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">firestore.rules</code> have not been deployed to production yet.
+                  </>
+                ) : (
+                  <>
+                    No enabled admin allowlist document was found at <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">/admins/&#123;uid&#125;</code>.
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-2xl p-4 space-y-2">
+            <p className="text-xs font-bold text-[#334155]">Your Verified Firebase Auth UID</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <code data-testid="admin-uid-value" className="flex-1 min-w-[200px] font-mono text-xs sm:text-sm bg-white border border-[#E2E8F0] rounded-lg px-3 py-2 text-[#0F172A] break-all">
+                {firebaseUser.uid}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyUid}
+                className="h-9 px-3.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy UID</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-4 text-xs text-[#0B1F3A] space-y-1.5 leading-relaxed">
+            <p className="font-bold">One-Time Setup in Firebase Console:</p>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>Open Firestore Database <code className="font-mono">ai-studio-bazarmartbd-ae3b439f-7ecf-45d1-8ac8-217acdd75ac4</code> in Firebase Console.</li>
+              <li>Create collection <code className="font-mono font-bold">admins</code> with Document ID set to your exact UID above.</li>
+              <li>Add field <code className="font-mono">enabled</code> (boolean) = <code className="font-mono">true</code> (and optionally <code className="font-mono">email</code> = <code className="font-mono">{firebaseUser.email}</code>).</li>
+              <li>Ensure the approved hardened Firestore rules are deployed.</li>
+              <li>Click <strong>Recheck Admin Access</strong> below.</li>
+            </ol>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void recheckAdminStatus()}
+              className="h-10 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Recheck Admin Access</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="h-10 px-4 rounded-xl border border-[#CBD5E1] text-xs font-bold text-[#0F172A]"
+            >
+              Back to Storefront
+            </button>
+            <button
+              type="button"
+              onClick={() => logoutCustomer()}
+              className="h-10 px-4 rounded-xl border border-red-200 text-xs font-bold text-[#DC2626] ml-auto"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   const navItems: Array<{
     id: AdminTab;
     label: string;
@@ -651,15 +819,16 @@ export const AdminDashboardPage: React.FC = () => {
     badge?: number;
   }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'orders', label: 'Orders', icon: ShoppingCart, badge: stats?.pendingOrders },
-    { id: 'products', label: 'Products & eBooks', icon: Package },
+    { id: 'orders', label: 'Orders', icon: ShoppingCart, badge: stats.pendingOrders },
+    { id: 'products', label: 'Products', icon: Package },
     { id: 'categories', label: 'Categories', icon: FolderTree },
-    { id: 'coupons', label: 'Coupons', icon: Tag, badge: stats?.activeCoupons },
-    { id: 'blog', label: 'Blog / Updates', icon: Newspaper, badge: stats?.totalBlogPosts },
+    { id: 'coupons', label: 'Coupons', icon: Tag, badge: stats.activeCoupons },
+    { id: 'blog', label: 'Blog / Updates', icon: Newspaper, badge: stats.totalBlogPosts },
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'messages', label: 'Messages', icon: Mail, badge: contacts.length },
-    { id: 'inventory', label: 'Inventory', icon: Boxes, badge: stats?.lowStockProducts },
-    { id: 'supplier', label: 'ShopeMart API', icon: Plug },
+    { id: 'inventory', label: 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
+    { id: 'supplier', label: 'ShopeMart (Manual)', icon: Plug },
+    { id: 'migration', label: 'Data Migration', icon: Database },
     { id: 'settings', label: 'Store Settings', icon: Settings },
   ];
 
@@ -672,7 +841,7 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
           <div>
             <p className="text-xs text-[#64748B]">
-              Protected Owner Portal · {activeAdminEmail || 'Admin'}
+              Allowlisted Owner Portal · {firebaseUser.email}
             </p>
             <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A]">
               BazarMart BD Command Center
@@ -682,6 +851,15 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            disabled={dataLoading}
+            onClick={() => void loadAdminData()}
+            className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('/')}
             className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
           >
@@ -689,7 +867,7 @@ export const AdminDashboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setAdminToken(null)}
+            onClick={() => logoutCustomer()}
             className="h-9 px-3.5 rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-[#DC2626] hover:bg-red-100 inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -697,6 +875,12 @@ export const AdminDashboardPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="mb-6 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-xs font-semibold">
+          {loadError}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <aside className="lg:col-span-3 bg-white rounded-2xl border border-[#E2E8F0] p-2.5 flex lg:flex-col overflow-x-auto gap-1 no-scrollbar shadow-sm">
@@ -729,27 +913,18 @@ export const AdminDashboardPage: React.FC = () => {
         </aside>
 
         <section className="lg:col-span-9 space-y-6">
-          {supplierNotice && (
-            <div className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#0B1F3A] rounded-xl px-4 py-3 text-xs flex justify-between gap-4">
-              <span>{supplierNotice}</span>
-              <button type="button" onClick={() => setSupplierNotice(null)} className="font-semibold">
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {tab === 'overview' && stats && (
+          {tab === 'overview' && (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   { label: 'Total Orders', value: String(stats.totalOrders) },
-                  { label: 'Pending Orders', value: String(stats.pendingOrders) },
-                  { label: 'Total Revenue', value: formatBDT(stats.totalRevenue) },
-                  { label: 'Expected Profit', value: formatBDT(stats.estimatedProfit) },
+                  { label: 'Pending Manual Review', value: String(stats.pendingOrders) },
+                  { label: 'Verified Revenue', value: formatBDT(stats.verifiedRevenue) },
+                  { label: 'Unverified Estimates', value: formatBDT(stats.estimatedPipeline) },
                   { label: 'Products (Total)', value: String(stats.totalProducts) },
-                  { label: 'eBooks Listed', value: String(stats.totalEbooks ?? 0) },
-                  { label: 'Blog Posts', value: `${stats.publishedBlogPosts ?? 0} / ${stats.totalBlogPosts ?? 0}` },
-                  { label: 'Active Coupons', value: `${stats.activeCoupons ?? 0} (${showCouponsOnHome ? 'Shown' : 'Hidden'})` },
+                  { label: 'Archived Records', value: String(stats.archivedCount) },
+                  { label: 'Blog Posts', value: `${stats.publishedBlogPosts} / ${stats.totalBlogPosts}` },
+                  { label: 'Active Coupons', value: `${stats.activeCoupons} (${settingsForm.showCouponsOnHomepage ? 'Shown' : 'Hidden'})` },
                 ].map((kpi) => (
                   <div key={kpi.label} className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-sm">
                     <p className="text-xs text-[#64748B]">{kpi.label}</p>
@@ -763,30 +938,30 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-3">
                 <h2 className="font-display text-base font-bold text-[#0F172A]">Quick Actions</h2>
                 <div className="flex flex-wrap gap-2.5">
-                  <button type="button" onClick={() => setTab('coupons')} className="h-9 px-4 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs font-bold text-[#92400E]">
-                    Manage Coupons ({showCouponsOnHome ? 'Visible on Home' : 'Hidden'})
+                  <button type="button" onClick={() => setTab('orders')} className="h-9 px-4 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs font-bold text-[#92400E]">
+                    Review Pending Orders ({stats.pendingOrders})
                   </button>
-                  <button type="button" onClick={() => setTab('blog')} className="h-9 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
-                    + Publish Blog / Update
+                  <button type="button" onClick={() => setTab('migration')} className="h-9 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
+                    Open Data Migration
                   </button>
                   <button type="button" onClick={() => setTab('products')} className="h-9 px-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-bold text-[#166534]">
-                    + Add Product / eBook
+                    + Add Product
                   </button>
-                  <button type="button" onClick={() => setTab('orders')} className="h-9 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#0F172A]">
-                    View All Orders
+                  <button type="button" onClick={() => setTab('blog')} className="h-9 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#0F172A]">
+                    + Publish Blog / Update
                   </button>
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6">
-                <h2 className="font-display text-base font-bold text-[#0F172A] mb-2">
-                  Supplier Integration Status
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-2">
+                <h2 className="font-display text-base font-bold text-[#0F172A]">
+                  Zero-Cost Architecture Status
                 </h2>
                 <p className="text-sm text-[#475569]">
-                  <strong>{supplier?.supplierName || 'ShopeMart Bangladesh'}:</strong>{' '}
-                  {supplier?.configured
-                    ? 'Credentials detected (manual endpoint check required)'
-                    : 'Not configured — Manual supplier order processing active.'}
+                  <strong>Mode:</strong> Firebase Spark / Starter Tier (Client SDK + Cloud Firestore only — no <code className="font-mono text-xs">firebase-admin</code>, no billing, no Firebase Storage).
+                </p>
+                <p className="text-sm text-[#475569]">
+                  <strong>ShopeMart Bangladesh:</strong> Not configured — manual fulfillment workflow active.
                 </p>
               </div>
             </>
@@ -794,9 +969,8 @@ export const AdminDashboardPage: React.FC = () => {
 
           {tab === 'coupons' && (
             <AdminCouponsTab
-              adminToken={adminToken}
               coupons={coupons}
-              showOnHomepage={showCouponsOnHome}
+              showOnHomepage={Boolean(settingsForm.showCouponsOnHomepage)}
               onRefresh={syncAll}
               showToast={showToast}
             />
@@ -804,12 +978,15 @@ export const AdminDashboardPage: React.FC = () => {
 
           {tab === 'blog' && (
             <AdminBlogTab
-              adminToken={adminToken}
               posts={blogPosts}
               onRefresh={syncAll}
               showToast={showToast}
               onPreview={(slug) => navigate(`/blog/${slug}`)}
             />
+          )}
+
+          {tab === 'migration' && (
+            <AdminMigrationTab onRefresh={syncAll} showToast={showToast} />
           )}
 
           {tab === 'products' && (
@@ -818,7 +995,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
                     {prodForm.id ? <Pencil className="w-4 h-4 text-[#1D4ED8]" /> : <Plus className="w-4 h-4 text-[#1D4ED8]" />}
-                    <span>{prodForm.id ? 'Edit Product / eBook' : 'Add New Product or eBook'}</span>
+                    <span>{prodForm.id ? 'Edit Product' : 'Add New Product'}</span>
                   </h2>
                   {prodForm.id && (
                     <button type="button" onClick={() => setProdForm(EMPTY_PROD_FORM)} className="text-xs font-semibold text-[#64748B]">
@@ -828,29 +1005,40 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
-                  <input required placeholder="Product / eBook Name" value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
+                  <input required placeholder="Product Name" value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
                   <input placeholder="SKU (optional)" value={prodForm.sku} onChange={(e) => setProdForm((p) => ({ ...p, sku: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
                   <select value={prodForm.categorySlug} onChange={(e) => setProdForm((p) => ({ ...p, categorySlug: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white">
-                    {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
+                    {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}{c.isArchived ? ' (Archived)' : ''}</option>)}
                   </select>
                   <input required type="number" min={1} placeholder="Selling Price (৳)" value={prodForm.sellingPrice} onChange={(e) => setProdForm((p) => ({ ...p, sellingPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                   <input type="number" min={0} placeholder="Original Price (৳, optional)" value={prodForm.originalPrice} onChange={(e) => setProdForm((p) => ({ ...p, originalPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                   <input type="number" min={0} placeholder="Stock Quantity" value={prodForm.stock} onChange={(e) => setProdForm((p) => ({ ...p, stock: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder="Supplier Cost (৳, private)" value={prodForm.supplierCost} onChange={(e) => setProdForm((p) => ({ ...p, supplierCost: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder="Expenses (৳, private)" value={prodForm.applicableExpenses} onChange={(e) => setProdForm((p) => ({ ...p, applicableExpenses: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input type="number" min={0} placeholder="Supplier Cost (৳, admin-only)" value={prodForm.supplierCost} onChange={(e) => setProdForm((p) => ({ ...p, supplierCost: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input type="number" min={0} placeholder="Expenses (৳, admin-only)" value={prodForm.applicableExpenses} onChange={(e) => setProdForm((p) => ({ ...p, applicableExpenses: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                   <input placeholder="Brand / Author" value={prodForm.brand} onChange={(e) => setProdForm((p) => ({ ...p, brand: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
 
-                  <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap gap-2">
-                    <input placeholder="Image URL or upload →" value={prodForm.imageUrl} onChange={(e) => setProdForm((p) => ({ ...p, imageUrl: e.target.value }))} className="flex-1 min-w-[200px] h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                    <label className="h-10 px-4 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#EFF6FF] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingProdImg ? 'Uploading...' : 'Upload Image'}</span>
-                      <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleProductImageUpload} />
-                    </label>
+                  <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+                    <input
+                      placeholder="Primary Image URL (https://... or /src/assets/... or /assets/...)"
+                      value={prodForm.imageUrl}
+                      onChange={(e) => setProdForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                      className={`w-full h-10 px-3 rounded-lg border ${
+                        prodImageUrlValid ? 'border-[#CBD5E1]' : 'border-red-400 bg-red-50'
+                      }`}
+                    />
+                    {!prodImageUrlValid && (
+                      <p className="text-[11px] font-semibold text-red-600">
+                        Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed (no base64/data URLs or http://).
+                      </p>
+                    )}
+                    <p className="text-[11px] text-[#64748B]">
+                      Supplier cost &amp; expenses are saved separately in admin-only <code className="font-mono">productCosts</code>.
+                    </p>
                   </div>
+
                   <input placeholder="Short description" value={prodForm.description} onChange={(e) => setProdForm((p) => ({ ...p, description: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] sm:col-span-2 lg:col-span-3" />
 
-                  <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-3">
+                  <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-4">
                     <span className="text-xs font-semibold text-[#475569]">Tags:</span>
                     {PRODUCT_TAGS.map((tag) => {
                       const active = prodForm.tags.includes(tag);
@@ -871,10 +1059,19 @@ export const AdminDashboardPage: React.FC = () => {
                         </label>
                       );
                     })}
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 cursor-pointer ml-auto">
+                      <input
+                        type="checkbox"
+                        checked={prodForm.isArchived}
+                        onChange={(e) => setProdForm((p) => ({ ...p, isArchived: e.target.checked }))}
+                        className="accent-amber-600"
+                      />
+                      <span>Archived (hidden from storefront)</span>
+                    </label>
                   </div>
                 </div>
-                <button type="submit" disabled={uploadingProdImg} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold">
-                  {prodForm.id ? 'Update Product' : 'Save Product'}
+                <button type="submit" disabled={prodBusy || !prodImageUrlValid} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
+                  {prodBusy ? 'Saving...' : prodForm.id ? 'Update Product' : 'Save Product'}
                 </button>
               </form>
 
@@ -887,6 +1084,10 @@ export const AdminDashboardPage: React.FC = () => {
                   <option value="all">All Categories ({products.length})</option>
                   {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
                 </select>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155] cursor-pointer">
+                  <input type="checkbox" checked={showArchivedProducts} onChange={(e) => setShowArchivedProducts(e.target.checked)} className="accent-[#1D4ED8]" />
+                  <span>Show Archived</span>
+                </label>
               </div>
 
               <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-x-auto">
@@ -905,9 +1106,14 @@ export const AdminDashboardPage: React.FC = () => {
                     {filteredProducts.map((p) => {
                       const profit = calculateExpectedProfit(p.sellingPrice, p.supplierCost, p.applicableExpenses);
                       return (
-                        <tr key={p.id}>
+                        <tr key={p.id} className={p.isArchived ? 'bg-slate-50/70' : ''}>
                           <td className="py-3 px-4">
-                            <p className="font-medium text-[#0F172A]">{p.name}</p>
+                            <p className="font-medium text-[#0F172A] flex items-center gap-2">
+                              <span>{p.name}</span>
+                              {p.isArchived && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Archived</span>
+                              )}
+                            </p>
                             <p className="text-xs text-[#64748B] font-mono">{p.sku} · {p.categoryName}</p>
                           </td>
                           <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatBDT(p.sellingPrice)}</td>
@@ -968,7 +1174,10 @@ export const AdminDashboardPage: React.FC = () => {
                 {categories.map((cat) => (
                   <div key={cat.id} className="py-3 flex items-center justify-between gap-3 text-sm">
                     <div>
-                      <p className="font-semibold text-[#0F172A]">{cat.name}</p>
+                      <p className="font-semibold text-[#0F172A] flex items-center gap-2">
+                        <span>{cat.name}</span>
+                        {cat.isArchived && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Archived</span>}
+                      </p>
                       <p className="text-xs text-[#64748B]">{cat.parentGroup} · /{cat.slug}</p>
                     </div>
                     <div className="flex items-center gap-2.5">
@@ -1001,10 +1210,15 @@ export const AdminDashboardPage: React.FC = () => {
           {tab === 'orders' && (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">Orders ({filteredOrders.length})</h2>
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#0F172A]">Orders ({filteredOrders.length})</h2>
+                  <p className="text-xs text-[#64748B]">
+                    Manually verify prices, delivery charge, stock availability, and customer details before confirming orders.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => void handleExportCsv()}
+                  onClick={handleExportCsv}
                   className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1018,48 +1232,199 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
                 <select value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderStatus)} className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white">
                   <option value="all">All Statuses</option>
-                  {ORDER_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+                  {ORDER_STATUSES.map((st) => <option key={st} value={st}>{formatOrderStatusLabel(st)}</option>)}
                 </select>
               </div>
+
               {filteredOrders.length === 0 ? (
-                <p className="text-sm text-[#64748B]">No matching orders found.</p>
+                <p className="text-sm text-[#64748B]">No matching orders in Firestore.</p>
               ) : (
                 <div className="space-y-3.5">
                   {filteredOrders.map((order) => {
                     const expanded = expandedOrderId === order.id;
+                    const draft = getDraft(order);
+                    const computedVerifiedTotal = Math.max(
+                      0,
+                      (Number(draft.verifiedSubtotal) || 0) +
+                        (Number(draft.verifiedDeliveryCharge) || 0) -
+                        (Number(draft.verifiedDiscountAmount) || 0)
+                    );
                     return (
-                      <div key={order.id} className="border border-[#E2E8F0] rounded-xl p-4 space-y-2.5 text-sm">
+                      <div key={order.id} className="border border-[#E2E8F0] rounded-xl p-4 space-y-3 text-sm">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <button type="button" onClick={() => setExpandedOrderId(expanded ? null : order.id)} className="text-left">
-                            <p className="font-mono font-bold text-[#0B1F3A]">{order.orderNumber}</p>
-                            <p className="text-xs text-[#64748B]">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-bold text-[#0B1F3A]">{order.orderNumber}</span>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  order.pricingVerified
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {order.pricingVerified ? 'Verified Price' : 'Estimate — Pending Review'}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                {formatOrderStatusLabel(order.status)}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#64748B] mt-0.5">
                               {order.customerName} · {order.mobile} · {order.address.district}
                             </p>
                           </button>
+
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold tabular-nums mr-1">{formatBDT(order.total)}</span>
-                            <select
-                              aria-label={`Status for order ${order.orderNumber}`}
-                              value={order.status}
-                              onChange={(e) => void handleOrderStatus(order.id, e.target.value as OrderStatus)}
-                              className="h-8 px-2 rounded-lg border border-[#CBD5E1] text-xs bg-white font-medium"
+                            <span className="font-bold tabular-nums mr-1">
+                              {formatBDT(order.pricingVerified ? order.verifiedTotal ?? order.total : order.estimatedTotal ?? order.total)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedOrderId(expanded ? null : order.id)}
+                              className="h-8 px-3 rounded-lg border border-[#CBD5E1] hover:border-[#1D4ED8] text-xs font-semibold text-[#0F172A]"
                             >
-                              {ORDER_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
-                            </select>
-                            <button type="button" onClick={() => void handleForwardSupplier(order.id)} className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] hover:border-[#1D4ED8] text-xs font-semibold">
-                              Supplier
+                              {expanded ? 'Hide Review' : 'Review & Verify'}
                             </button>
-                            <button type="button" onClick={() => void handleDeleteOrder(order.id)} aria-label={`Delete order ${order.orderNumber}`} className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center">
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteOrder(order.id)}
+                              aria-label={`Delete order ${order.orderNumber}`}
+                              className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center"
+                            >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
+
                         {expanded && (
-                          <div className="pt-2.5 border-t border-[#F1F5F9] text-xs text-[#475569] space-y-1">
-                            <p><strong>Address:</strong> {order.address.fullAddress}, {order.address.upazila}, {order.address.district}, {order.address.division}</p>
-                            <p><strong>Items:</strong> {order.items.map((it) => `${it.name} (×${it.quantity})`).join(', ')}</p>
-                            {order.couponCode && <p><strong>Coupon:</strong> {order.couponCode} (-{formatBDT(order.discountAmount || 0)})</p>}
-                            <p><strong>Supplier sync:</strong> {order.supplierSyncStatus}</p>
+                          <div className="pt-3 border-t border-[#F1F5F9] space-y-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-[#475569] bg-[#F8FAFC] rounded-xl p-3">
+                              <div className="space-y-1">
+                                <p><strong>Address:</strong> {order.address.fullAddress}, {order.address.upazila}, {order.address.district}, {order.address.division}</p>
+                                {order.email && <p><strong>Email:</strong> {order.email}</p>}
+                                {order.couponCode && <p><strong>Customer Coupon Code:</strong> {order.couponCode}</p>}
+                              </div>
+                              <div className="space-y-1">
+                                <p><strong>Requested Items:</strong></p>
+                                <ul className="list-disc pl-4">
+                                  {order.items.map((it, idx) => (
+                                    <li key={idx}>
+                                      {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity} — Est. {formatBDT(it.lineTotal)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                              <div>
+                                <label className="block font-semibold text-[#334155] mb-1">Order Status</label>
+                                <select
+                                  value={draft.status}
+                                  onChange={(e) => patchDraft(order, { status: e.target.value as OrderStatus })}
+                                  className="w-full h-9 px-2 rounded-lg border border-[#CBD5E1] bg-white"
+                                >
+                                  {ORDER_STATUSES.map((st) => (
+                                    <option key={st} value={st}>{formatOrderStatusLabel(st)}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-[#334155] mb-1">Payment Status</label>
+                                <select
+                                  value={draft.paymentStatus}
+                                  onChange={(e) => patchDraft(order, { paymentStatus: e.target.value as OrderPaymentStatus })}
+                                  className="w-full h-9 px-2 rounded-lg border border-[#CBD5E1] bg-white"
+                                >
+                                  {PAYMENT_STATUSES.map((ps) => (
+                                    <option key={ps.value} value={ps.value}>{ps.label}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-[#334155] mb-1">Verified Subtotal (৳)</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={draft.verifiedSubtotal}
+                                  onChange={(e) => patchDraft(order, { verifiedSubtotal: e.target.value })}
+                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-[#334155] mb-1">Verified Delivery (৳)</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={draft.verifiedDeliveryCharge}
+                                  onChange={(e) => patchDraft(order, { verifiedDeliveryCharge: e.target.value })}
+                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-[#334155] mb-1">Verified Discount (৳)</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={draft.verifiedDiscountAmount}
+                                  onChange={(e) => patchDraft(order, { verifiedDiscountAmount: e.target.value })}
+                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-[#334155] mb-1">Computed Verified Total</label>
+                                <div className="h-9 px-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center font-bold text-[#0B1F3A] tabular-nums">
+                                  {formatBDT(computedVerifiedTotal)}
+                                </div>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="block font-semibold text-[#334155] mb-1">Manual Supplier Order Ref (ShopeMart)</label>
+                                <input
+                                  placeholder="Optional external order ID"
+                                  value={draft.supplierOrderRef}
+                                  onChange={(e) => patchDraft(order, { supplierOrderRef: e.target.value })}
+                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
+                                />
+                              </div>
+                              <div className="sm:col-span-2 lg:col-span-4">
+                                <label className="block font-semibold text-[#334155] mb-1">Admin Review Note</label>
+                                <input
+                                  placeholder="Note saved in order history (visible to customer only if appropriate)"
+                                  value={draft.adminReviewNote}
+                                  onChange={(e) => patchDraft(order, { adminReviewNote: e.target.value })}
+                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-4 pt-1">
+                              <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={draft.pricingVerified}
+                                  onChange={(e) => patchDraft(order, { pricingVerified: e.target.checked })}
+                                  className="w-4 h-4 accent-emerald-600"
+                                />
+                                <span>Mark pricing &amp; delivery verified</span>
+                              </label>
+                              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={draft.stockDeductedManually}
+                                  onChange={(e) => patchDraft(order, { stockDeductedManually: e.target.checked })}
+                                  className="w-4 h-4 accent-[#1D4ED8]"
+                                />
+                                <span>Stock adjusted manually in Inventory tab</span>
+                              </label>
+                              <button
+                                type="button"
+                                disabled={orderBusyId === order.id}
+                                onClick={() => void handleSaveOrderReview(order)}
+                                className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center gap-1.5 ml-auto disabled:opacity-60"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{orderBusyId === order.id ? 'Saving...' : 'Save Verification'}</span>
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1077,14 +1442,14 @@ export const AdminDashboardPage: React.FC = () => {
                 <input placeholder="Search name, email, mobile..." value={custSearch} onChange={(e) => setCustSearch(e.target.value)} className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs w-60" />
               </div>
               {filteredCustomers.length === 0 ? (
-                <p className="text-sm text-[#64748B]">No registered customer accounts yet.</p>
+                <p className="text-sm text-[#64748B]">No registered customer accounts in Firestore yet.</p>
               ) : (
                 <div className="divide-y divide-[#F1F5F9]">
                   {filteredCustomers.map((c) => (
                     <div key={c.id} className="py-3 flex justify-between text-sm">
                       <div>
                         <p className="font-semibold text-[#0F172A]">{c.fullName}</p>
-                        <p className="text-xs text-[#64748B]">{c.email} · {c.mobile}</p>
+                        <p className="text-xs text-[#64748B]">{c.email} · {c.mobile || 'No mobile saved'}</p>
                       </div>
                       <span className="text-xs text-[#475569] tabular-nums">{c.orderCount} order(s)</span>
                     </div>
@@ -1107,6 +1472,7 @@ export const AdminDashboardPage: React.FC = () => {
                         <p className="font-semibold text-[#0F172A]">
                           {c.subject} <span className="font-normal text-[#64748B]">· {c.name} ({c.email})</span>
                         </p>
+                        {c.mobile && <p className="text-xs text-[#64748B]">{c.mobile}</p>}
                         <p className="text-xs text-[#475569] mt-1">{c.message}</p>
                         <p className="text-[11px] text-[#94A3B8] mt-1">{c.createdAt.slice(0, 10)}</p>
                       </div>
@@ -1123,7 +1489,12 @@ export const AdminDashboardPage: React.FC = () => {
           {tab === 'inventory' && (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">Inventory Levels</h2>
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#0F172A]">Manual Inventory Levels</h2>
+                  <p className="text-xs text-[#64748B]">
+                    On Spark/Starter Tier, stock is never auto-deducted at checkout. Adjust quantities here after verifying an order.
+                  </p>
+                </div>
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
                   <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} className="accent-[#1D4ED8]" />
                   <span>Show Low Stock only (&lt;= 5)</span>
@@ -1131,11 +1502,13 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
               <div className="divide-y divide-[#F1F5F9]">
                 {products
-                  .filter((p) => !lowStockOnly || p.stock <= 5)
+                  .filter((p) => !lowStockOnly || (!p.isArchived && p.stock <= 5))
                   .map((p) => (
                     <div key={p.id} className="py-3 flex items-center justify-between text-sm">
                       <div>
-                        <p className="font-medium text-[#0F172A]">{p.name}</p>
+                        <p className="font-medium text-[#0F172A]">
+                          {p.name} {p.isArchived && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 ml-1">Archived</span>}
+                        </p>
                         <p className="text-xs text-[#64748B] font-mono">{p.sku}</p>
                       </div>
                       <div className="inline-flex items-center gap-2">
@@ -1151,104 +1524,124 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {tab === 'supplier' && supplier && (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
+          {tab === 'supplier' && (
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
               <div>
-                <h2 className="font-display text-lg font-bold text-[#0F172A]">{supplier.supplierName}</h2>
-                <p className="text-sm text-[#475569] mt-1">{supplier.message}</p>
-              </div>
-              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1.5">
-                <p><strong>Configuration Mode:</strong> {supplier.mode}</p>
-                <p><strong>Missing Server Env Vars:</strong> {supplier.missingEnvVars.length > 0 ? supplier.missingEnvVars.join(', ') : 'None'}</p>
-                <p>
-                  <strong>Official Guide:</strong>{' '}
-                  <a href={supplier.docsUrl} target="_blank" rel="noopener noreferrer" className="text-[#1D4ED8] hover:underline">
-                    {supplier.docsUrl}
-                  </a>
+                <h2 className="font-display text-lg font-bold text-[#0F172A]">ShopeMart Bangladesh — Manual Fulfillment</h2>
+                <p className="text-sm text-[#475569] mt-1">
+                  Live API integration is <strong>not configured</strong> in this zero-cost static Starter Tier deployment. No supplier credentials or automated endpoints are active in browser code.
                 </p>
               </div>
-              <div className="divide-y divide-[#F1F5F9] border-t border-b border-[#F1F5F9]">
-                {supplier.services.map((svc) => (
-                  <div key={svc.name} className="py-3 flex items-center justify-between gap-4 text-sm">
-                    <div>
-                      <p className="font-mono font-semibold text-[#0F172A]">{svc.name}</p>
-                      <p className="text-xs text-[#64748B]">{svc.capability}</p>
-                    </div>
-                    <span className="text-xs font-semibold text-[#475569]">{svc.status}</span>
-                  </div>
-                ))}
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#334155] space-y-1.5 leading-relaxed">
+                <p><strong>Current Workflow:</strong></p>
+                <ol className="list-decimal pl-5 space-y-1">
+                  <li>Open the <strong>Orders</strong> tab and review customer order requests marked <code className="font-mono">pending_manual_review</code>.</li>
+                  <li>Confirm live stock, supplier cost, and delivery charge manually with ShopeMart or your courier.</li>
+                  <li>Place the supplier order manually and record the reference ID in <strong>Manual Supplier Order Ref</strong>.</li>
+                  <li>Mark pricing verified, adjust stock in the <strong>Inventory</strong> tab, and update the order status.</li>
+                </ol>
               </div>
-              <button type="button" onClick={() => void handleSyncCatalog()} className="h-10 px-5 rounded-lg border border-[#CBD5E1] hover:border-[#1D4ED8] text-sm font-semibold text-[#0F172A]">
-                Test Catalog Sync Adapter
-              </button>
+              <p className="text-xs text-[#64748B]">
+                Legacy server-side supplier adapter scaffolding remains isolated inside <code className="font-mono">server/services/supplier/</code> for a future paid/backend upgrade if ever approved.
+              </p>
             </div>
           )}
 
-          {tab === 'settings' && settingsForm && (
-            <div className="space-y-6">
-              <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-                <h2 className="font-display text-lg font-bold text-[#0F172A]">Store, Delivery &amp; Homepage Controls</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#334155] mb-1">Inside Dhaka Delivery (৳)</label>
-                    <input type="number" min={0} value={settingsForm.deliveryChargeInsideDhaka} onChange={(e) => setSettingsForm((s) => s ? { ...s, deliveryChargeInsideDhaka: Number(e.target.value) } : s)} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#334155] mb-1">Outside Dhaka Delivery (৳)</label>
-                    <input type="number" min={0} value={settingsForm.deliveryChargeOutsideDhaka} onChange={(e) => setSettingsForm((s) => s ? { ...s, deliveryChargeOutsideDhaka: Number(e.target.value) } : s)} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#334155] mb-1">Free Delivery Threshold (৳)</label>
-                    <input type="number" min={0} value={settingsForm.freeDeliveryThreshold} onChange={(e) => setSettingsForm((s) => s ? { ...s, freeDeliveryThreshold: Number(e.target.value) } : s)} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#334155] mb-1">Return Window (Days)</label>
-                    <input type="number" min={0} value={settingsForm.defaultReturnDays} onChange={(e) => setSettingsForm((s) => s ? { ...s, defaultReturnDays: Number(e.target.value) } : s)} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-[#334155] mb-1">Announcement Bar Text</label>
-                    <input type="text" value={settingsForm.announcementText} onChange={(e) => setSettingsForm((s) => s ? { ...s, announcementText: e.target.value } : s)} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                  </div>
-
-                  <div className="sm:col-span-2 space-y-2.5 pt-2 border-t border-[#F1F5F9]">
-                    <p className="text-xs font-bold text-[#0F172A]">Homepage Section Visibility</p>
-                    <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                      <input type="checkbox" checked={settingsForm.showAnnouncementBar !== false} onChange={(e) => setSettingsForm((s) => s ? { ...s, showAnnouncementBar: e.target.checked } : s)} className="w-4 h-4 accent-[#1D4ED8]" />
-                      <span>Show Top Announcement Bar</span>
-                    </label>
-                    <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                      <input type="checkbox" checked={Boolean(settingsForm.showCouponsOnHomepage)} onChange={(e) => setSettingsForm((s) => s ? { ...s, showCouponsOnHomepage: e.target.checked } : s)} className="w-4 h-4 accent-[#1D4ED8]" />
-                      <span>Show Exclusive Discount Coupons on Homepage</span>
-                    </label>
-                    <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                      <input type="checkbox" checked={settingsForm.showBlogOnHomepage !== false} onChange={(e) => setSettingsForm((s) => s ? { ...s, showBlogOnHomepage: e.target.checked } : s)} className="w-4 h-4 accent-[#1D4ED8]" />
-                      <span>Show Blog &amp; Latest Updates on Homepage</span>
-                    </label>
-                  </div>
+          {tab === 'settings' && (
+            <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
+              <h2 className="font-display text-lg font-bold text-[#0F172A]">Store, Delivery &amp; Homepage Controls</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">Inside Dhaka Delivery (৳)</label>
+                  <input type="number" min={0} value={settingsForm.deliveryChargeInsideDhaka} onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryChargeInsideDhaka: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                 </div>
-                <button type="submit" className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold">
-                  Save Settings
-                </button>
-              </form>
-
-              <form onSubmit={handleChangeCredentials} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-                <h3 className="font-display text-base font-bold text-[#0F172A]">Change Admin Login Credentials</h3>
-                {authStatus?.envOverrideActive ? (
-                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                    Admin credentials are currently managed via server environment Secrets (ADMIN_EMAIL / ADMIN_PASSCODE). Update them in Settings → Secrets.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                    <input required type="password" placeholder="Current password" value={credForm.currentPassword} onChange={(e) => setCredForm((c) => ({ ...c, currentPassword: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                    <input type="email" placeholder="New email (optional)" value={credForm.newEmail} onChange={(e) => setCredForm((c) => ({ ...c, newEmail: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                    <input type="password" placeholder="New password (min 6 chars)" value={credForm.newPassword} onChange={(e) => setCredForm((c) => ({ ...c, newPassword: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                    <button type="submit" className="h-10 px-5 rounded-lg bg-[#0F172A] text-white text-sm font-semibold sm:col-span-3 w-fit">
-                      Update Credentials
-                    </button>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">Outside Dhaka Delivery (৳)</label>
+                  <input type="number" min={0} value={settingsForm.deliveryChargeOutsideDhaka} onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryChargeOutsideDhaka: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">Free Delivery Threshold (৳)</label>
+                  <input type="number" min={0} value={settingsForm.freeDeliveryThreshold} onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryThreshold: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">Return Window (Days)</label>
+                  <input type="number" min={0} value={settingsForm.defaultReturnDays} onChange={(e) => setSettingsForm((s) => ({ ...s, defaultReturnDays: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
+                  <div>
+                    <p className="text-xs font-bold text-[#0F172A]">Delivery Rate Verification Status</p>
+                    <p className="text-[11px] text-[#64748B]">
+                      Keep unverified rates marked as pending until confirmed with your courier or supplier.
+                    </p>
                   </div>
-                )}
-              </form>
-            </div>
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                      settingsForm.deliveryRatesConfirmed
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {settingsForm.deliveryRatesConfirmed ? 'Confirmed Rates' : 'Pending Confirmation'}
+                  </span>
+                </div>
+                <div className="sm:col-span-2 space-y-2">
+                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settingsForm.freeDeliveryEnabled !== false}
+                      onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryEnabled: e.target.checked }))}
+                      className="w-4 h-4 accent-[#1D4ED8]"
+                    />
+                    <span>Enable Free Delivery Threshold</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsForm.deliveryRatesConfirmed)}
+                      onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryRatesConfirmed: e.target.checked }))}
+                      className="w-4 h-4 accent-[#1D4ED8]"
+                    />
+                    <span>Mark delivery charges as confirmed by courier/supplier</span>
+                  </label>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    Delivery Rate Internal Note (stored privately in <code className="font-mono">settings/private</code>)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={settingsForm.deliveryRatesNote || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryRatesNote: e.target.value }))}
+                    placeholder="e.g. Verified with courier contract on DD/MM/YYYY"
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">Announcement Bar Text</label>
+                  <input type="text" value={settingsForm.announcementText} onChange={(e) => setSettingsForm((s) => ({ ...s, announcementText: e.target.value }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]" />
+                </div>
+
+                <div className="sm:col-span-2 space-y-2.5 pt-2 border-t border-[#F1F5F9]">
+                  <p className="text-xs font-bold text-[#0F172A]">Homepage Section Visibility</p>
+                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
+                    <input type="checkbox" checked={settingsForm.showAnnouncementBar !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showAnnouncementBar: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
+                    <span>Show Top Announcement Bar</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
+                    <input type="checkbox" checked={Boolean(settingsForm.showCouponsOnHomepage)} onChange={(e) => setSettingsForm((s) => ({ ...s, showCouponsOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
+                    <span>Show Exclusive Discount Coupons on Homepage</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
+                    <input type="checkbox" checked={settingsForm.showBlogOnHomepage !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showBlogOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
+                    <span>Show Blog &amp; Latest Updates on Homepage</span>
+                  </label>
+                </div>
+              </div>
+              <button type="submit" disabled={savingSettings} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
+                {savingSettings ? 'Saving...' : 'Save Settings'}
+              </button>
+            </form>
           )}
         </section>
       </div>

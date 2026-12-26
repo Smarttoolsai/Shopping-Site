@@ -1,0 +1,1095 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import type {
+  AdminProduct,
+  BlogCategory,
+  BlogPost,
+  Category,
+  ContactSubmission,
+  CouponItem,
+  CustomerProfile,
+  Order,
+  OrderPaymentStatus,
+  OrderStatus,
+  ProductCostRecord,
+  PublicProduct,
+  StoreSettings,
+} from '../types/commerce';
+import { evaluateCoupon, type CouponEvaluationResult } from './coupons';
+import {
+  buildOrderRequestPayload,
+  generateOrderNumber,
+  isSafeDocumentId,
+  isValidImageUrl,
+  sanitizeImageUrl,
+  slugifyText,
+} from './validation';
+
+const toIso = (value: unknown): string => {
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  if (value && typeof value === 'object' && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
+    return (value as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof value === 'string' && value) return value;
+  return new Date().toISOString();
+};
+
+const clip = (value: unknown, max: number): string => String(value ?? '').trim().slice(0, max);
+
+const isPermissionDenied = (err: unknown): boolean => {
+  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return code === 'permission-denied' || msg.toLowerCase().includes('missing or insufficient permissions');
+};
+
+// Removes undefined fields recursively before Firestore writes
+function stripUndefined<T>(obj: T): T {
+  if (Array.isArray(obj)) {
+    return obj.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (obj && typeof obj === 'object' && !(obj instanceof Date) && !(obj instanceof Timestamp)) {
+    const rec = obj as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (v === undefined) continue;
+      // Preserve FieldValue sentinels (like serverTimestamp()) untouched
+      if (v && typeof v === 'object' && '_methodName' in (v as Record<string, unknown>)) {
+        out[k] = v;
+      } else {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return obj;
+}
+
+function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
+  return {
+    id,
+    sku: String(d.sku || ''),
+    slug: String(d.slug || id),
+    name: String(d.name || ''),
+    categorySlug: String(d.categorySlug || 'lifestyle-products'),
+    categoryName: String(d.categoryName || ''),
+    subcategory: String(d.subcategory || ''),
+    brand: String(d.brand || 'BazarMart BD'),
+    description: String(d.description || ''),
+    features: Array.isArray(d.features) ? d.features.map(String) : [],
+    specs: Array.isArray(d.specs) ? (d.specs as PublicProduct['specs']) : [],
+    sellingPrice: Number(d.sellingPrice || 0),
+    originalPrice: typeof d.originalPrice === 'number' && d.originalPrice > 0 ? d.originalPrice : undefined,
+    stock: Number(d.stock || 0),
+    images: Array.isArray(d.images)
+      ? (d.images as PublicProduct['images']).filter((img) => img && isValidImageUrl(img.url))
+      : [],
+    variants: Array.isArray(d.variants) ? (d.variants as PublicProduct['variants']) : [],
+    tags: Array.isArray(d.tags) ? (d.tags as PublicProduct['tags']) : [],
+    deliveryEstimateDhaka: String(d.deliveryEstimateDhaka || 'Pending confirmation'),
+    deliveryEstimateOutside: String(d.deliveryEstimateOutside || 'Pending confirmation'),
+    returnWindowDays: Number(d.returnWindowDays ?? 7),
+    isSampleData: Boolean(d.isSampleData),
+    isArchived: Boolean(d.isArchived),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+function mapCategoryDoc(id: string, d: Record<string, unknown>): Category {
+  return {
+    id,
+    slug: String(d.slug || id),
+    name: String(d.name || ''),
+    description: String(d.description || ''),
+    parentGroup: String(d.parentGroup || 'General'),
+    subcategories: Array.isArray(d.subcategories) ? d.subcategories.map(String) : [],
+    featured: Boolean(d.featured),
+    bannerSubtitle: String(d.bannerSubtitle || ''),
+    isArchived: Boolean(d.isArchived),
+  };
+}
+
+function mapCouponDoc(id: string, d: Record<string, unknown>): CouponItem {
+  return {
+    id,
+    code: String(d.code || '').toUpperCase(),
+    type: d.type === 'fixed' ? 'fixed' : 'percent',
+    value: Number(d.value || 0),
+    maxDiscount: typeof d.maxDiscount === 'number' ? d.maxDiscount : undefined,
+    minSubtotal: Number(d.minSubtotal || 0),
+    description: String(d.description || ''),
+    badgeText: String(d.badgeText || ''),
+    isActive: d.isActive !== false,
+    publicOnHomepage: Boolean(d.publicOnHomepage),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+function mapBlogDoc(id: string, d: Record<string, unknown>): BlogPost {
+  return {
+    id,
+    slug: String(d.slug || id),
+    title: String(d.title || ''),
+    category: (String(d.category || 'Update') as BlogCategory),
+    author: String(d.author || 'BazarMart BD Team'),
+    excerpt: String(d.excerpt || ''),
+    content: String(d.content || ''),
+    coverImageUrl: isValidImageUrl(String(d.coverImageUrl || '')) ? String(d.coverImageUrl || '') : '',
+    published: Boolean(d.published),
+    featured: Boolean(d.featured),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+function mapOrderDoc(id: string, d: Record<string, unknown>): Order {
+  const addr = (d.address && typeof d.address === 'object' ? d.address : {}) as Record<string, unknown>;
+  return {
+    id,
+    orderNumber: String(d.orderNumber || id),
+    ownerId: typeof d.ownerId === 'string' ? d.ownerId : undefined,
+    customerId: typeof d.customerId === 'string' ? d.customerId : undefined,
+    customerName: String(d.customerName || ''),
+    mobile: String(d.mobile || ''),
+    email: typeof d.email === 'string' ? d.email : undefined,
+    address: {
+      division: String(addr.division || ''),
+      district: String(addr.district || ''),
+      upazila: String(addr.upazila || ''),
+      fullAddress: String(addr.fullAddress || ''),
+      instructions: typeof addr.instructions === 'string' ? addr.instructions : undefined,
+    },
+    items: Array.isArray(d.items) ? (d.items as Order['items']) : [],
+    subtotal: Number(d.subtotal || 0),
+    couponCode: typeof d.couponCode === 'string' ? d.couponCode : undefined,
+    discountAmount: typeof d.discountAmount === 'number' ? d.discountAmount : 0,
+    deliveryCharge: Number(d.deliveryCharge || 0),
+    deliveryZone: d.deliveryZone === 'outside-dhaka' ? 'outside-dhaka' : 'inside-dhaka',
+    total: Number(d.total || 0),
+    estimatedSubtotal: typeof d.estimatedSubtotal === 'number' ? d.estimatedSubtotal : Number(d.subtotal || 0),
+    estimatedDiscountAmount:
+      typeof d.estimatedDiscountAmount === 'number' ? d.estimatedDiscountAmount : Number(d.discountAmount || 0),
+    estimatedDeliveryCharge:
+      typeof d.estimatedDeliveryCharge === 'number' ? d.estimatedDeliveryCharge : Number(d.deliveryCharge || 0),
+    estimatedTotal: typeof d.estimatedTotal === 'number' ? d.estimatedTotal : Number(d.total || 0),
+    verifiedSubtotal: typeof d.verifiedSubtotal === 'number' ? d.verifiedSubtotal : undefined,
+    verifiedDiscountAmount: typeof d.verifiedDiscountAmount === 'number' ? d.verifiedDiscountAmount : undefined,
+    verifiedDeliveryCharge: typeof d.verifiedDeliveryCharge === 'number' ? d.verifiedDeliveryCharge : undefined,
+    verifiedTotal: typeof d.verifiedTotal === 'number' ? d.verifiedTotal : undefined,
+    pricingVerified: Boolean(d.pricingVerified),
+    verifiedBy: typeof d.verifiedBy === 'string' ? d.verifiedBy : undefined,
+    verifiedAt: typeof d.verifiedAt === 'string' ? d.verifiedAt : undefined,
+    stockDeductedManually: Boolean(d.stockDeductedManually),
+    adminReviewNote: typeof d.adminReviewNote === 'string' ? d.adminReviewNote : undefined,
+    paymentMethod: 'COD',
+    paymentStatus: (typeof d.paymentStatus === 'string' ? d.paymentStatus : 'unpaid_cod_pending') as OrderPaymentStatus,
+    status: String(d.status || 'pending_manual_review') as OrderStatus,
+    statusHistory: Array.isArray(d.statusHistory) ? (d.statusHistory as Order['statusHistory']) : [],
+    supplierSyncStatus: (String(d.supplierSyncStatus || 'manual_required') as Order['supplierSyncStatus']),
+    supplierOrderRef: typeof d.supplierOrderRef === 'string' ? d.supplierOrderRef : undefined,
+    idempotencyKey: typeof d.idempotencyKey === 'string' ? d.idempotencyKey : undefined,
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// PUBLIC CATALOG READS (Bounded, no real-time listeners, zero auto-seeding)
+// ---------------------------------------------------------------------------
+
+export async function fetchPublicProducts(): Promise<PublicProduct[]> {
+  try {
+    const q = query(collection(db, 'products'), where('isArchived', '==', false), limit(120));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapProductDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return [];
+    }
+    handleFirestoreError(err, OperationType.LIST, 'products');
+  }
+}
+
+export async function fetchPublicCategories(): Promise<Category[]> {
+  try {
+    const q = query(collection(db, 'categories'), where('isArchived', '==', false), limit(60));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapCategoryDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return [];
+    }
+    handleFirestoreError(err, OperationType.LIST, 'categories');
+  }
+}
+
+export async function fetchPublicStoreSettings(): Promise<StoreSettings | null> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'store'));
+    if (!snap.exists()) return null;
+    return snap.data() as StoreSettings;
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return null;
+    }
+    handleFirestoreError(err, OperationType.GET, 'settings/store');
+  }
+}
+
+export async function fetchPublicBlogPosts(): Promise<BlogPost[]> {
+  try {
+    const q = query(collection(db, 'blogPosts'), where('published', '==', true), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapBlogDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return [];
+    }
+    handleFirestoreError(err, OperationType.LIST, 'blogPosts');
+  }
+}
+
+export async function fetchHomepageCoupons(): Promise<CouponItem[]> {
+  try {
+    const q = query(
+      collection(db, 'coupons'),
+      where('isActive', '==', true),
+      where('publicOnHomepage', '==', true),
+      limit(20)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapCouponDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return [];
+    }
+    handleFirestoreError(err, OperationType.LIST, 'coupons');
+  }
+}
+
+// Single-code lookup prevents enumerating hidden coupons while supporting shared codes
+export async function lookupCouponByCode(rawCode: string, subtotal: number): Promise<CouponEvaluationResult> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code || !/^[A-Z0-9_-]{2,32}$/.test(code)) {
+    return { valid: false, error: 'Please enter a valid coupon code.' };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'couponLookups', code));
+    if (!snap.exists()) {
+      return { valid: false, error: `Invalid or inactive coupon code "${code}".` };
+    }
+    const def = mapCouponDoc(snap.id, snap.data() as Record<string, unknown>);
+    if (!def.isActive) {
+      return { valid: false, error: `Coupon code "${code}" is currently inactive.` };
+    }
+    const result = evaluateCoupon(code, subtotal, [def]);
+    return result;
+  } catch {
+    return { valid: false, error: `Invalid or inactive coupon code "${code}".` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CUSTOMER ORDERS & CONTACT MESSAGES
+// ---------------------------------------------------------------------------
+
+export async function submitCustomerOrderRequest(input: {
+  ownerId: string;
+  customerName: string;
+  mobile: string;
+  email?: string;
+  address: Order['address'];
+  items: Order['items'];
+  estimatedSubtotal: number;
+  estimatedDeliveryCharge: number;
+  estimatedDiscountAmount?: number;
+  deliveryZone: 'inside-dhaka' | 'outside-dhaka';
+  couponCode?: string;
+  idempotencyKey?: string;
+}): Promise<Order> {
+  const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const orderNumber = generateOrderNumber();
+  const basePayload = buildOrderRequestPayload({
+    orderId,
+    orderNumber,
+    ...input,
+  });
+
+  const payload = stripUndefined({
+    ...basePayload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'orders', orderId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
+  }
+
+  return mapOrderDoc(orderId, {
+    ...basePayload,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
+  try {
+    const q = query(collection(db, 'orders'), where('ownerId', '==', uid), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapOrderDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'orders');
+  }
+}
+
+export async function submitContactMessage(input: {
+  name: string;
+  email: string;
+  mobile?: string;
+  subject: string;
+  message: string;
+}): Promise<string> {
+  const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const payload: Record<string, unknown> = {
+    id,
+    name: clip(input.name, 120),
+    email: clip(input.email, 180),
+    subject: clip(input.subject, 160),
+    message: clip(input.message, 2000),
+    createdAt: serverTimestamp(),
+  };
+  if (input.mobile?.trim()) {
+    payload.mobile = clip(input.mobile, 24);
+  }
+  try {
+    await setDoc(doc(db, 'contactSubmissions', id), payload);
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `contactSubmissions/${id}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ADMIN ALLOWLIST CHECK (Self-get on /admins/{uid}; checks enabled === true)
+// ---------------------------------------------------------------------------
+
+export type AdminAuthReason =
+  | 'authorized'
+  | 'signed_out'
+  | 'unverified'
+  | 'missing_doc'
+  | 'disabled'
+  | 'permission_denied'
+  | 'error';
+
+export interface AdminAuthorizationStatus {
+  authorized: boolean;
+  reason: AdminAuthReason;
+}
+
+export async function getAdminAuthorizationStatus(): Promise<AdminAuthorizationStatus> {
+  const user = auth.currentUser;
+  if (!user) return { authorized: false, reason: 'signed_out' };
+  if (!user.emailVerified) return { authorized: false, reason: 'unverified' };
+  try {
+    await user.getIdToken(false).catch(() => undefined);
+    const snap = await getDoc(doc(db, 'admins', user.uid));
+    if (!snap.exists()) {
+      return { authorized: false, reason: 'missing_doc' };
+    }
+    const enabled = snap.data()?.enabled === true;
+    return enabled
+      ? { authorized: true, reason: 'authorized' }
+      : { authorized: false, reason: 'disabled' };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { authorized: false, reason: 'permission_denied' };
+    }
+    return { authorized: false, reason: 'error' };
+  }
+}
+
+export async function checkIsAllowlistedAdmin(): Promise<boolean> {
+  const status = await getAdminAuthorizationStatus();
+  return status.authorized;
+}
+
+// ---------------------------------------------------------------------------
+// ADMIN DATA OPERATIONS (All gated server-side by firestore.rules isAdmin())
+// ---------------------------------------------------------------------------
+
+export async function adminFetchAllProducts(): Promise<AdminProduct[]> {
+  const [prodSnap, costSnap] = await Promise.all([
+    getDocs(query(collection(db, 'products'), limit(250))),
+    getDocs(query(collection(db, 'productCosts'), limit(250))),
+  ]);
+  const costMap = new Map<string, ProductCostRecord>();
+  for (const d of costSnap.docs) {
+    const data = d.data() as Record<string, unknown>;
+    costMap.set(d.id, {
+      id: d.id,
+      supplierCost: Number(data.supplierCost || 0),
+      applicableExpenses: Number(data.applicableExpenses || 0),
+      supplierSku: typeof data.supplierSku === 'string' ? data.supplierSku : undefined,
+      supplierSource: data.supplierSource === 'shopemart-pending' ? 'shopemart-pending' : 'sample-local',
+    });
+  }
+  return prodSnap.docs
+    .map((d) => {
+      const pub = mapProductDoc(d.id, d.data() as Record<string, unknown>);
+      const cost = costMap.get(d.id);
+      return {
+        ...pub,
+        supplierCost: cost?.supplierCost ?? 0,
+        applicableExpenses: cost?.applicableExpenses ?? 0,
+        supplierSku: cost?.supplierSku,
+        supplierSource: cost?.supplierSource ?? 'sample-local',
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function adminSaveProduct(input: {
+  id?: string;
+  name: string;
+  sku?: string;
+  brand?: string;
+  subcategory?: string;
+  categorySlug: string;
+  categoryName: string;
+  sellingPrice: number;
+  originalPrice?: number;
+  supplierCost: number;
+  applicableExpenses: number;
+  stock: number;
+  description: string;
+  imageUrl?: string;
+  tags: PublicProduct['tags'];
+  isArchived?: boolean;
+}): Promise<string> {
+  const safeUrl = sanitizeImageUrl(input.imageUrl);
+  const id = input.id && isSafeDocumentId(input.id) ? input.id : `prod-${Date.now()}`;
+  const slug = slugifyText(input.name, 'product');
+  const nowIso = new Date().toISOString();
+
+  const [existingSnap, existingCostSnap] = input.id
+    ? await Promise.all([
+        getDoc(doc(db, 'products', id)),
+        getDoc(doc(db, 'productCosts', id)),
+      ])
+    : [null, null];
+  const existingData = existingSnap?.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
+  const existingCostData = existingCostSnap?.exists()
+    ? (existingCostSnap.data() as Record<string, unknown>)
+    : null;
+
+  const images = safeUrl
+    ? [
+        {
+          url: safeUrl,
+          alt: clip(input.name, 140),
+        },
+        ...(Array.isArray(existingData?.images)
+          ? (existingData.images as PublicProduct['images']).slice(1).filter((img) => img && isValidImageUrl(img.url))
+          : []),
+      ].slice(0, 6)
+    : Array.isArray(existingData?.images)
+    ? (existingData.images as PublicProduct['images']).filter((img) => img && isValidImageUrl(img.url)).slice(0, 6)
+    : [];
+
+  const publicDoc: Record<string, unknown> = stripUndefined({
+    id,
+    sku: clip(input.sku || `BM-${id.slice(-6).toUpperCase()}`, 64),
+    slug: clip(existingData?.slug || slug, 140),
+    name: clip(input.name, 180),
+    categorySlug: clip(input.categorySlug, 80),
+    categoryName: clip(input.categoryName, 80),
+    subcategory: clip(input.subcategory || '', 80),
+    brand: clip(input.brand || 'BazarMart BD', 80),
+    description: clip(input.description || '', 1500),
+    features: Array.isArray(existingData?.features) ? (existingData.features as string[]).slice(0, 12) : [],
+    specs: Array.isArray(existingData?.specs) ? (existingData.specs as PublicProduct['specs']).slice(0, 20) : [],
+    sellingPrice: Math.max(1, Math.round(Number(input.sellingPrice) || 1)),
+    originalPrice:
+      typeof input.originalPrice === 'number' && input.originalPrice > 0
+        ? Math.round(input.originalPrice)
+        : undefined,
+    stock: Math.max(0, Math.round(Number(input.stock) || 0)),
+    images,
+    variants: Array.isArray(existingData?.variants) ? (existingData.variants as PublicProduct['variants']).slice(0, 16) : [],
+    tags: input.tags.slice(0, 5),
+    deliveryEstimateDhaka: clip(existingData?.deliveryEstimateDhaka || 'Pending confirmation', 60),
+    deliveryEstimateOutside: clip(existingData?.deliveryEstimateOutside || 'Pending confirmation', 60),
+    returnWindowDays: Number(existingData?.returnWindowDays ?? 7),
+    isSampleData: existingData ? Boolean(existingData.isSampleData) : false,
+    isArchived: Boolean(input.isArchived),
+    createdAt: existingData?.createdAt || nowIso,
+    updatedAt: serverTimestamp(),
+  });
+
+  const costDoc: Record<string, unknown> = stripUndefined({
+    id,
+    supplierCost: Math.max(0, Math.round(Number(input.supplierCost) || 0)),
+    applicableExpenses: Math.max(0, Math.round(Number(input.applicableExpenses) || 0)),
+    supplierSku:
+      typeof existingCostData?.supplierSku === 'string' ? existingCostData.supplierSku : undefined,
+    supplierSource:
+      existingCostData?.supplierSource === 'shopemart-pending' ? 'shopemart-pending' : 'sample-local',
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'products', id), publicDoc);
+    batch.set(doc(db, 'productCosts', id), costDoc);
+    await batch.commit();
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `products/${id}`);
+  }
+}
+
+export async function adminUpdateProductStock(productId: string, stock: number): Promise<void> {
+  if (!isSafeDocumentId(productId)) throw new Error('Invalid product ID.');
+  try {
+    await updateDoc(doc(db, 'products', productId), {
+      stock: Math.max(0, Math.round(stock)),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `products/${productId}`);
+  }
+}
+
+export async function adminDeleteProduct(productId: string): Promise<void> {
+  if (!isSafeDocumentId(productId)) throw new Error('Invalid product ID.');
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'products', productId));
+    batch.delete(doc(db, 'productCosts', productId));
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `products/${productId}`);
+  }
+}
+
+export async function adminFetchAllCategories(): Promise<Category[]> {
+  const snap = await getDocs(query(collection(db, 'categories'), limit(80)));
+  return snap.docs.map((d) => mapCategoryDoc(d.id, d.data() as Record<string, unknown>));
+}
+
+export async function adminSaveCategory(input: {
+  id?: string;
+  name: string;
+  parentGroup: string;
+}): Promise<string> {
+  const id = input.id && isSafeDocumentId(input.id) ? input.id : `cat-${slugifyText(input.name, 'cat').slice(0, 40)}`;
+  const existing = input.id ? await getDoc(doc(db, 'categories', id)) : null;
+  const ex = existing?.exists() ? (existing.data() as Record<string, unknown>) : null;
+  try {
+    await setDoc(doc(db, 'categories', id), {
+      id,
+      slug: clip(ex?.slug || slugifyText(input.name, 'category'), 80),
+      name: clip(input.name, 80),
+      description: clip(ex?.description || '', 300),
+      parentGroup: clip(input.parentGroup || 'General', 60),
+      subcategories: Array.isArray(ex?.subcategories) ? (ex.subcategories as string[]).slice(0, 20) : [],
+      featured: ex ? Boolean(ex.featured) : false,
+      bannerSubtitle: clip(ex?.bannerSubtitle || '', 160),
+      isArchived: ex ? Boolean(ex.isArchived) : false,
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `categories/${id}`);
+  }
+}
+
+export async function adminDeleteCategory(id: string): Promise<void> {
+  if (!isSafeDocumentId(id)) throw new Error('Invalid category ID.');
+  try {
+    await deleteDoc(doc(db, 'categories', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `categories/${id}`);
+  }
+}
+
+export async function adminFetchAllCoupons(): Promise<CouponItem[]> {
+  const snap = await getDocs(query(collection(db, 'coupons'), limit(100)));
+  return snap.docs.map((d) => mapCouponDoc(d.id, d.data() as Record<string, unknown>));
+}
+
+export async function adminSaveCoupon(input: {
+  id?: string;
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotal: number;
+  maxDiscount?: number;
+  badgeText?: string;
+  description?: string;
+  isActive: boolean;
+  publicOnHomepage: boolean;
+}): Promise<string> {
+  const code = input.code.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{2,32}$/.test(code)) {
+    throw new Error('Coupon code must be 2–32 letters, numbers, dashes, or underscores.');
+  }
+  const id = input.id && isSafeDocumentId(input.id) ? input.id : `cpn-${code.toLowerCase()}`;
+  const nowIso = new Date().toISOString();
+  const payload = stripUndefined({
+    id,
+    code,
+    type: input.type,
+    value: Math.max(1, Math.round(Number(input.value) || 1)),
+    minSubtotal: Math.max(0, Math.round(Number(input.minSubtotal) || 0)),
+    maxDiscount:
+      input.type === 'percent' && typeof input.maxDiscount === 'number' && input.maxDiscount > 0
+        ? Math.round(input.maxDiscount)
+        : undefined,
+    badgeText: clip(
+      input.badgeText || (input.type === 'percent' ? `${input.value}% OFF` : `৳${input.value} OFF`),
+      40
+    ),
+    description: clip(input.description || '', 200),
+    isActive: Boolean(input.isActive),
+    publicOnHomepage: Boolean(input.publicOnHomepage),
+    createdAt: nowIso,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'coupons', id), payload);
+    batch.set(
+      doc(db, 'couponLookups', code),
+      stripUndefined({
+        id: code,
+        code,
+        type: input.type,
+        value: payload.value,
+        minSubtotal: payload.minSubtotal,
+        maxDiscount: payload.maxDiscount,
+        badgeText: payload.badgeText,
+        description: payload.description,
+        isActive: payload.isActive,
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await batch.commit();
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `coupons/${id}`);
+  }
+}
+
+export async function adminToggleCouponActive(coupon: CouponItem): Promise<void> {
+  const nextActive = !coupon.isActive;
+  const code = coupon.code.trim().toUpperCase();
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'coupons', coupon.id), {
+      isActive: nextActive,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(
+      doc(db, 'couponLookups', code),
+      stripUndefined({
+        id: code,
+        code,
+        type: coupon.type,
+        value: Math.max(1, Math.round(Number(coupon.value) || 1)),
+        minSubtotal: Math.max(0, Math.round(Number(coupon.minSubtotal) || 0)),
+        maxDiscount:
+          coupon.type === 'percent' && typeof coupon.maxDiscount === 'number' && coupon.maxDiscount > 0
+            ? Math.round(coupon.maxDiscount)
+            : undefined,
+        badgeText: clip(coupon.badgeText || '', 40),
+        description: clip(coupon.description || '', 200),
+        isActive: nextActive,
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `coupons/${coupon.id}`);
+  }
+}
+
+export async function adminSetCouponsHomepageVisibility(showOnHomepage: boolean, coupons: CouponItem[]): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.set(
+      doc(db, 'settings', 'store'),
+      { showCouponsOnHomepage: showOnHomepage, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+    for (const c of coupons) {
+      batch.update(doc(db, 'coupons', c.id), {
+        publicOnHomepage: showOnHomepage,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, 'settings/store');
+  }
+}
+
+export async function adminDeleteCoupon(coupon: CouponItem): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'coupons', coupon.id));
+    batch.delete(doc(db, 'couponLookups', coupon.code.toUpperCase()));
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `coupons/${coupon.id}`);
+  }
+}
+
+export async function adminFetchAllBlogPosts(): Promise<BlogPost[]> {
+  const snap = await getDocs(query(collection(db, 'blogPosts'), limit(100)));
+  return snap.docs
+    .map((d) => mapBlogDoc(d.id, d.data() as Record<string, unknown>))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function adminSaveBlogPost(input: {
+  id?: string;
+  title: string;
+  category: BlogCategory;
+  author: string;
+  excerpt: string;
+  content: string;
+  coverImageUrl?: string;
+  published: boolean;
+  featured: boolean;
+}): Promise<string> {
+  const safeCover = sanitizeImageUrl(input.coverImageUrl);
+  const id = input.id && isSafeDocumentId(input.id) ? input.id : `blog-${Date.now()}`;
+  const existing = input.id ? await getDoc(doc(db, 'blogPosts', id)) : null;
+  const ex = existing?.exists() ? (existing.data() as Record<string, unknown>) : null;
+  try {
+    await setDoc(doc(db, 'blogPosts', id), {
+      id,
+      slug: clip(ex?.slug || slugifyText(input.title, 'post'), 140),
+      title: clip(input.title, 180),
+      category: input.category,
+      author: clip(input.author || 'BazarMart BD Team', 80),
+      excerpt: clip(input.excerpt || '', 400),
+      content: clip(input.content, 15000),
+      coverImageUrl: safeCover,
+      published: Boolean(input.published),
+      featured: Boolean(input.featured),
+      createdAt: ex?.createdAt || new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `blogPosts/${id}`);
+  }
+}
+
+export async function adminDeleteBlogPost(id: string): Promise<void> {
+  if (!isSafeDocumentId(id)) throw new Error('Invalid blog post ID.');
+  try {
+    await deleteDoc(doc(db, 'blogPosts', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `blogPosts/${id}`);
+  }
+}
+
+export async function adminFetchAllOrders(): Promise<Order[]> {
+  const snap = await getDocs(query(collection(db, 'orders'), limit(200)));
+  return snap.docs
+    .map((d) => mapOrderDoc(d.id, d.data() as Record<string, unknown>))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function adminUpdateOrderReview(
+  order: Order,
+  updates: {
+    status: OrderStatus;
+    pricingVerified?: boolean;
+    verifiedSubtotal?: number;
+    verifiedDeliveryCharge?: number;
+    verifiedDiscountAmount?: number;
+    verifiedTotal?: number;
+    paymentStatus?: OrderPaymentStatus;
+    stockDeductedManually?: boolean;
+    adminReviewNote?: string;
+    supplierSyncStatus?: Order['supplierSyncStatus'];
+    supplierOrderRef?: string;
+  }
+): Promise<void> {
+  const adminUid = auth.currentUser?.uid || 'admin';
+  const note =
+    updates.adminReviewNote?.trim() ||
+    (updates.pricingVerified
+      ? `Manually verified by admin. Status set to ${updates.status}.`
+      : `Status updated to ${updates.status}.`);
+
+  const nextHistory = [
+    ...order.statusHistory.slice(-19),
+    {
+      status: updates.status,
+      timestamp: new Date().toISOString(),
+      note: clip(note, 280),
+      source: 'admin' as const,
+    },
+  ];
+
+  const vSub = typeof updates.verifiedSubtotal === 'number' ? Math.max(0, Math.round(updates.verifiedSubtotal)) : order.verifiedSubtotal;
+  const vDel = typeof updates.verifiedDeliveryCharge === 'number' ? Math.max(0, Math.round(updates.verifiedDeliveryCharge)) : order.verifiedDeliveryCharge;
+  const vDisc = typeof updates.verifiedDiscountAmount === 'number' ? Math.max(0, Math.round(updates.verifiedDiscountAmount)) : order.verifiedDiscountAmount;
+  const vTot =
+    typeof updates.verifiedTotal === 'number'
+      ? Math.max(0, Math.round(updates.verifiedTotal))
+      : typeof vSub === 'number' && typeof vDel === 'number'
+      ? Math.max(0, vSub + vDel - (vDisc || 0))
+      : order.verifiedTotal;
+
+  const payload = stripUndefined({
+    status: updates.status,
+    statusHistory: nextHistory,
+    pricingVerified: updates.pricingVerified ?? order.pricingVerified ?? false,
+    paymentStatus: updates.paymentStatus ?? order.paymentStatus ?? 'unpaid_cod_pending',
+    verifiedSubtotal: vSub,
+    verifiedDeliveryCharge: vDel,
+    verifiedDiscountAmount: vDisc,
+    verifiedTotal: vTot,
+    ...(updates.pricingVerified
+      ? {
+          subtotal: vSub ?? order.subtotal,
+          deliveryCharge: vDel ?? order.deliveryCharge,
+          discountAmount: vDisc ?? order.discountAmount ?? 0,
+          total: vTot ?? order.total,
+          verifiedBy: adminUid,
+          verifiedAt: new Date().toISOString(),
+        }
+      : {}),
+    stockDeductedManually: updates.stockDeductedManually ?? order.stockDeductedManually ?? false,
+    adminReviewNote: clip(updates.adminReviewNote ?? order.adminReviewNote ?? '', 400),
+    supplierSyncStatus: updates.supplierSyncStatus ?? order.supplierSyncStatus ?? 'manual_required',
+    supplierOrderRef: updates.supplierOrderRef !== undefined ? clip(updates.supplierOrderRef, 80) : order.supplierOrderRef,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await updateDoc(doc(db, 'orders', order.id), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
+  }
+}
+
+export async function adminDeleteOrder(id: string): Promise<void> {
+  if (!isSafeDocumentId(id)) throw new Error('Invalid order ID.');
+  try {
+    await deleteDoc(doc(db, 'orders', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `orders/${id}`);
+  }
+}
+
+export async function adminFetchContacts(): Promise<ContactSubmission[]> {
+  const snap = await getDocs(query(collection(db, 'contactSubmissions'), limit(100)));
+  return snap.docs
+    .map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        email: String(data.email || ''),
+        mobile: typeof data.mobile === 'string' ? data.mobile : undefined,
+        subject: String(data.subject || ''),
+        message: String(data.message || ''),
+        createdAt: toIso(data.createdAt),
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function adminDeleteContact(id: string): Promise<void> {
+  if (!isSafeDocumentId(id)) throw new Error('Invalid contact ID.');
+  try {
+    await deleteDoc(doc(db, 'contactSubmissions', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `contactSubmissions/${id}`);
+  }
+}
+
+export async function adminFetchCustomers(): Promise<Array<CustomerProfile & { orderCount: number }>> {
+  const [usersSnap, ordersSnap] = await Promise.all([
+    getDocs(query(collection(db, 'users'), limit(150))),
+    getDocs(query(collection(db, 'orders'), limit(200))),
+  ]);
+  const counts = new Map<string, number>();
+  for (const od of ordersSnap.docs) {
+    const owner = String((od.data() as Record<string, unknown>).ownerId || '');
+    if (owner) counts.set(owner, (counts.get(owner) || 0) + 1);
+  }
+  return usersSnap.docs.map((d) => {
+    const data = d.data() as Record<string, unknown>;
+    return {
+      id: d.id,
+      fullName: String(data.displayName || 'Customer'),
+      email: String(data.email || ''),
+      mobile: String(data.mobile || ''),
+      savedAddresses: [],
+      createdAt: toIso(data.createdAt),
+      orderCount: counts.get(d.id) || 0,
+    };
+  });
+}
+
+export async function adminSaveStoreSettings(settings: StoreSettings): Promise<void> {
+  const publicSettings = stripUndefined({
+    id: 'store',
+    storeName: clip(settings.storeName || 'BazarMart BD', 80),
+    tagline: clip(settings.tagline || '', 120),
+    domain: clip(settings.domain || 'https://bazarmartbd.com', 160),
+    currencyCode: 'BDT',
+    currencySymbol: '৳',
+    deliveryChargeInsideDhaka: Math.max(0, Math.round(Number(settings.deliveryChargeInsideDhaka) || 0)),
+    deliveryChargeOutsideDhaka: Math.max(0, Math.round(Number(settings.deliveryChargeOutsideDhaka) || 0)),
+    freeDeliveryThreshold: Math.max(0, Math.round(Number(settings.freeDeliveryThreshold) || 0)),
+    freeDeliveryEnabled: settings.freeDeliveryEnabled !== false,
+    deliveryRatesConfirmed: Boolean(settings.deliveryRatesConfirmed),
+    defaultReturnDays: Math.max(0, Math.round(Number(settings.defaultReturnDays) || 7)),
+    announcementText: clip(settings.announcementText || '', 240),
+    showAnnouncementBar: settings.showAnnouncementBar !== false,
+    showCouponsOnHomepage: Boolean(settings.showCouponsOnHomepage),
+    showBlogOnHomepage: settings.showBlogOnHomepage !== false,
+    codEnabled: settings.codEnabled !== false,
+    supportPhoneDisplay: clip(settings.supportPhoneDisplay || '', 40),
+    supportWhatsAppDisplay: clip(settings.supportWhatsAppDisplay || '', 40),
+    supportEmailDisplay: clip(settings.supportEmailDisplay || '', 120),
+    isPhoneConfigured: Boolean(settings.isPhoneConfigured),
+    isWhatsAppConfigured: Boolean(settings.isWhatsAppConfigured),
+    isEmailVerified: Boolean(settings.isEmailVerified),
+    updatedAt: serverTimestamp(),
+  });
+
+  const privateSettings = {
+    id: 'private',
+    deliveryRatesNote: clip(settings.deliveryRatesNote || '', 300),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'settings', 'store'), publicSettings, { merge: true });
+    batch.set(doc(db, 'settings', 'private'), privateSettings, { merge: true });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'settings/store');
+  }
+}
+
+export async function adminFetchPrivateSettingsNote(): Promise<string> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'private'));
+    if (!snap.exists()) return '';
+    return String((snap.data() as Record<string, unknown>).deliveryRatesNote || '');
+  } catch {
+    return '';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// NON-DESTRUCTIVE ADMIN-TRIGGERED MIGRATION RUNNER
+// Skips any existing document ID so live production data is never overwritten.
+// ---------------------------------------------------------------------------
+
+export interface MigrationReportRow {
+  collection: string;
+  sourceCount: number;
+  created: number;
+  skippedExisting: number;
+  liveTotalAfter: number;
+}
+
+export async function runNonDestructiveMigration(
+  bundle: { collections: Record<string, Array<{ id: string } & Record<string, unknown>>> }
+): Promise<MigrationReportRow[]> {
+  const orderOfCollections = [
+    'categories',
+    'products',
+    'productCosts',
+    'coupons',
+    'couponLookups',
+    'blogPosts',
+    'settings',
+    'orders',
+    'contactSubmissions',
+  ];
+
+  const report: MigrationReportRow[] = [];
+
+  for (const colName of orderOfCollections) {
+    const records = Array.isArray(bundle.collections[colName]) ? bundle.collections[colName] : [];
+    let created = 0;
+    let skippedExisting = 0;
+
+    for (const rec of records) {
+      if (!rec?.id || !isSafeDocumentId(rec.id)) continue;
+      const ref = doc(db, colName, rec.id);
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        skippedExisting += 1;
+        continue;
+      }
+      const data = stripUndefined({
+        ...rec,
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(ref, data);
+      created += 1;
+    }
+
+    const listForbidden = colName === 'couponLookups' || colName === 'settings';
+    let liveTotalAfter = 0;
+
+    if (listForbidden) {
+      // Rules explicitly set `allow list: if false` on couponLookups and settings.
+      // Verify imported document IDs with direct getDoc() calls instead of collection list.
+      for (const rec of records) {
+        if (!rec?.id || !isSafeDocumentId(rec.id)) continue;
+        const checkSnap = await getDoc(doc(db, colName, rec.id));
+        if (checkSnap.exists()) liveTotalAfter += 1;
+      }
+    } else {
+      const verifySnap = await getDocs(query(collection(db, colName), limit(300)));
+      liveTotalAfter = verifySnap.size;
+    }
+
+    report.push({
+      collection: colName,
+      sourceCount: records.length,
+      created,
+      skippedExisting,
+      liveTotalAfter,
+    });
+  }
+
+  return report;
+}

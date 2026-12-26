@@ -7,7 +7,7 @@ import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const Footer: React.FC = () => {
-  const { navigate } = useStore();
+  const { navigate, blogPosts, settings } = useStore();
   const { t } = useLanguage();
   const year = getDisplayCopyrightYear();
 
@@ -62,7 +62,9 @@ export const Footer: React.FC = () => {
               <ul className="space-y-2.5 text-sm text-[#CBD5E1]">
                 {[
                   { label: t.footer.contactUs, to: '/contact' },
-                  { label: t.nav.blogUpdates, to: '/blog' },
+                  ...(blogPosts.length > 0 && settings.showBlogOnHomepage !== false
+                    ? [{ label: t.nav.blogUpdates, to: '/blog' }]
+                    : []),
                   { label: t.footer.trackYourOrder, to: '/track-order' },
                   { label: t.footer.faq, to: '/faq' },
                   { label: t.footer.shippingPolicy, to: '/shipping-policy' },
@@ -98,7 +100,6 @@ export const Footer: React.FC = () => {
                   { label: t.home.deptElectronics, to: '/category/electronics' },
                   { label: 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
                   { label: t.home.deptHome, to: '/category/home-living' },
-                  { label: t.nav.ebooks, to: '/category/ebooks' },
                 ].map((link) => (
                   <li key={link.label}>
                     <a

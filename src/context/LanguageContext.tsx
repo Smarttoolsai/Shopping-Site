@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 
 export type Lang = 'en' | 'bn';
 
-const STORAGE_LANG = 'bazarmart_lang_v1';
+const STORAGE_LANG = 'bazarmart_lang_v2';
 
 export interface Translations {
   langToggleLabel: string;
@@ -134,6 +134,15 @@ export interface Translations {
     savePhone: string;
     phoneUpdated: string;
     signOut: string;
+    forgotPassword: string;
+    resetTitle: string;
+    resetDesc: string;
+    sendResetLink: string;
+    sendingReset: string;
+    backToSignIn: string;
+    verifyEmailTitle: string;
+    verifyEmailDesc: string;
+    resendVerification: string;
   };
   product: {
     addToCart: string;
@@ -218,7 +227,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     },
     home: {
       announcementDefault:
-        'Cash on Delivery across Bangladesh · Free delivery on orders ৳5,000+ · New eBooks & Blog Updates live now',
+        'Cash on Delivery across Bangladesh · Delivery rates shown at checkout (pending confirmation)',
       heroSlide1Badge: 'Fashion & Apparel · Everyday Essentials',
       heroSlide1Title: 'Refined style built for Bangladesh.',
       heroSlide1Desc:
@@ -237,7 +246,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       trustCodTitle: 'Cash on Delivery',
       trustCodDesc: 'Pay when your parcel arrives at your door.',
       trustDeliveryTitle: 'Nationwide Delivery',
-      trustDeliveryDesc: 'Dhaka ৳70 · Outside ৳130',
+      trustDeliveryDesc: 'Rates shown at checkout (pending confirmation)',
       trustReturnTitle: '7-Day Easy Return',
       trustReturnDesc: 'Clear review terms for damaged or wrong items.',
       trustSupportTitle: 'Direct WhatsApp Support',
@@ -255,8 +264,8 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       deptWatchesSub: 'Chronographs & leather goods',
       deptHome: 'Home & Kitchen',
       deptHomeSub: 'Ceramics, trays & tumblers',
-      deptEbooks: 'eBooks',
-      deptEbooksSub: 'Digital guides & handbooks',
+      deptEbooks: 'Lifestyle Products',
+      deptEbooksSub: 'Curated everyday essentials',
       featuredHeading: 'Featured Products',
       featuredSubtitle: 'Handpicked essentials across watches, wireless audio, fashion, and home.',
       viewAll: 'View all →',
@@ -319,6 +328,15 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       savePhone: 'Save Mobile',
       phoneUpdated: 'Mobile number updated.',
       signOut: 'Sign Out',
+      forgotPassword: 'Forgot password?',
+      resetTitle: 'Reset your password',
+      resetDesc: 'Enter the email associated with your Firebase account to receive a password reset link.',
+      sendResetLink: 'Send Reset Link',
+      sendingReset: 'Sending link...',
+      backToSignIn: 'Back to sign in',
+      verifyEmailTitle: 'Email verification recommended',
+      verifyEmailDesc: 'Please verify your email address to keep your account recovery up to date.',
+      resendVerification: 'Resend verification email',
     },
     product: {
       addToCart: 'Add to Cart',
@@ -332,7 +350,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     blog: {
       badge: 'Blog & Updates',
       heroTitle: 'News, guides & stories from BazarMart BD',
-      heroSubtitle: 'Product updates, buying guides, eBook announcements, and helpful shopping tips across Bangladesh.',
+      heroSubtitle: 'Product updates, buying guides, and helpful shopping tips across Bangladesh.',
       searchPlaceholder: 'Search articles...',
       all: 'All',
       featured: 'Featured',
@@ -402,7 +420,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     },
     home: {
       announcementDefault:
-        'সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · ৳৫,০০০+ অর্ডারে ফ্রি ডেলিভারি · নতুন ই-বুক ও ব্লগ আপডেট দেখুন',
+        'সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · চেকআউটে ডেলিভারি চার্জ দেখুন (চূড়ান্ত নিশ্চিতকরণ সাপেক্ষে)',
       heroSlide1Badge: 'ফ্যাশন ও পোশাক · প্রতিদিনের পছন্দ',
       heroSlide1Title: 'বাংলাদেশের জন্য পরিশীলিত স্টাইল।',
       heroSlide1Desc:
@@ -421,7 +439,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       trustCodTitle: 'ক্যাশ অন ডেলিভারি',
       trustCodDesc: 'পণ্য হাতে পেয়ে টাকা পরিশোধ করুন।',
       trustDeliveryTitle: 'সারা দেশে ডেলিভারি',
-      trustDeliveryDesc: 'ঢাকায় ৳৭০ · ঢাকার বাইরে ৳১৩০',
+      trustDeliveryDesc: 'চেকআউটে চার্জ দেখানো হবে (নিশ্চিতকরণ সাপেক্ষে)',
       trustReturnTitle: '৭ দিনের সহজ রিটার্ন',
       trustReturnDesc: 'ত্রুটিপূর্ণ বা ভুল পণ্যে স্পষ্ট রিটার্ন নীতি।',
       trustSupportTitle: 'সরাসরি হোয়াটসঅ্যাপ সাপোর্ট',
@@ -439,8 +457,8 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       deptWatchesSub: 'ক্রনোগ্রাফ ও লেদার পণ্য',
       deptHome: 'হোম ও কিচেন',
       deptHomeSub: 'সিরামিক, ট্রে ও টাম্বলার',
-      deptEbooks: 'ই-বুক',
-      deptEbooksSub: 'ডিজিটাল গাইড ও হ্যান্ডবুক',
+      deptEbooks: 'লাইফস্টাইল পণ্য',
+      deptEbooksSub: 'প্রতিদিনের নির্বাচিত পণ্য',
       featuredHeading: 'জনপ্রিয় প্রোডাক্টসমূহ',
       featuredSubtitle: 'ঘড়ি, ওয়্যারলেস অডিও, ফ্যাশন ও ঘরের সেরা বাছাইকৃত পণ্য।',
       viewAll: 'সব দেখুন →',
@@ -503,6 +521,15 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       savePhone: 'সেভ করুন',
       phoneUpdated: 'মোবাইল নম্বর আপডেট হয়েছে।',
       signOut: 'লগআউট',
+      forgotPassword: 'পাসওয়ার্ড ভুলে গেছেন?',
+      resetTitle: 'পাসওয়ার্ড রিসেট করুন',
+      resetDesc: 'রিসেট লিংক পেতে আপনার ফায়ারবেস অ্যাকাউন্টের ইমেইল দিন।',
+      sendResetLink: 'রিসেট লিংক পাঠান',
+      sendingReset: 'লিংক পাঠানো হচ্ছে...',
+      backToSignIn: 'লগইনে ফিরে যান',
+      verifyEmailTitle: 'ইমেইল ভেরিফিকেশন সুপারিশকৃত',
+      verifyEmailDesc: 'অ্যাকাউন্টের নিরাপত্তার জন্য অনুগ্রহ করে আপনার ইমেইল ভেরিফাই করুন।',
+      resendVerification: 'ভেরিফিকেশন ইমেইল আবার পাঠান',
     },
     product: {
       addToCart: 'কার্টে যোগ করুন',
@@ -516,7 +543,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     blog: {
       badge: 'ব্লগ ও আপডেটস',
       heroTitle: 'BazarMart BD-এর খবর, গাইড ও আপডেট',
-      heroSubtitle: 'প্রোডাক্ট আপডেট, কেনাকাটার গাইড, ই-বুক ঘোষণা ও দরকারি শপিং টিপস।',
+      heroSubtitle: 'প্রোডাক্ট আপডেট, কেনাকাটার গাইড ও দরকারি শপিং টিপস।',
       searchPlaceholder: 'আর্টিকেল খুঁজুন...',
       all: 'সব',
       featured: 'ফিচার্ড',
@@ -557,6 +584,8 @@ interface LanguageContextValue {
   lang: Lang;
   setLang: (lang: Lang) => void;
   toggleLang: () => void;
+  applyAccountLang: (lang: Lang) => void;
+  registerLanguageChangeListener: (listener: ((next: Lang) => void) | null) => void;
   t: Translations;
 }
 
@@ -566,11 +595,15 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [lang, setLangState] = useState<Lang>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_LANG);
-      return saved === 'bn' ? 'bn' : 'en';
+      return saved === 'en' ? 'en' : 'bn';
     } catch {
-      return 'en';
+      return 'bn';
     }
   });
+
+  const listenerRef = React.useRef<((next: Lang) => void) | null>(null);
+  const langRef = React.useRef<Lang>(lang);
+  langRef.current = lang;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -581,17 +614,42 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [lang]);
 
-  const setLang = useCallback((next: Lang) => setLangState(next), []);
-  const toggleLang = useCallback(() => setLangState((prev) => (prev === 'en' ? 'bn' : 'en')), []);
+  const applyAccountLang = useCallback((next: Lang) => {
+    langRef.current = next;
+    setLangState(next);
+  }, []);
+
+  const registerLanguageChangeListener = useCallback(
+    (listener: ((next: Lang) => void) | null) => {
+      listenerRef.current = listener;
+    },
+    []
+  );
+
+  const setLang = useCallback((next: Lang) => {
+    if (langRef.current === next) return;
+    langRef.current = next;
+    setLangState(next);
+    listenerRef.current?.(next);
+  }, []);
+
+  const toggleLang = useCallback(() => {
+    const next: Lang = langRef.current === 'bn' ? 'en' : 'bn';
+    langRef.current = next;
+    setLangState(next);
+    listenerRef.current?.(next);
+  }, []);
 
   const value = useMemo<LanguageContextValue>(
     () => ({
       lang,
       setLang,
       toggleLang,
+      applyAccountLang,
+      registerLanguageChangeListener,
       t: TRANSLATIONS[lang],
     }),
-    [lang, setLang, toggleLang]
+    [lang, setLang, toggleLang, applyAccountLang, registerLanguageChangeListener]
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

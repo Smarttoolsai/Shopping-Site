@@ -1,5 +1,5 @@
 import type { Order } from '../../../src/types/commerce';
-import { supplierService } from './SupplierService';
+import { shopeMartAdapter } from './ShopeMartAdapter';
 
 export interface SupplierOrderForwardResult {
   forwarded: boolean;
@@ -14,30 +14,12 @@ export interface SupplierOrderForwardResult {
  */
 export class SupplierOrderService {
   async forwardOrder(order: Order): Promise<SupplierOrderForwardResult> {
-    // Duplicate order guard
-    if (order.supplierOrderRef) {
-      return {
-        forwarded: false,
-        syncStatus: order.supplierSyncStatus,
-        referenceId: order.supplierOrderRef,
-        message: `Order ${order.orderNumber} already has supplier reference ${order.supplierOrderRef}. Duplicate submission prevented.`,
-      };
-    }
-
-    if (!supplierService.isConfigured()) {
-      return {
-        forwarded: false,
-        syncStatus: 'not_configured',
-        message:
-          'ShopeMart API is not configured. Order queued for manual supplier fulfillment.',
-      };
-    }
-
+    const res = await shopeMartAdapter.submitOrder(order);
     return {
-      forwarded: false,
-      syncStatus: 'manual_required',
-      message:
-        'ShopeMart credentials are set, but official API request schema and endpoint mapping have not been finalized yet. Process manually until verified.',
+      forwarded: res.submitted,
+      syncStatus: res.syncStatus,
+      referenceId: res.supplierOrderRef,
+      message: res.message,
     };
   }
 }

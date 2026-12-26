@@ -12,13 +12,11 @@ import type {
   StoreSettings,
 } from '../src/types/commerce';
 import {
-  EBOOKS_CATEGORY,
   INITIAL_BLOG_POSTS,
   INITIAL_CATEGORIES,
   INITIAL_COUPONS,
   INITIAL_PRODUCTS,
   INITIAL_SETTINGS,
-  SEED_EBOOK_PRODUCTS,
 } from './seedData';
 
 export interface StoredCustomer {
@@ -78,18 +76,10 @@ export function loadDb(): DatabaseSchema {
         Array.isArray(parsed.categories) && parsed.categories.length > 0
           ? parsed.categories
           : structuredClone(INITIAL_CATEGORIES);
-      if (!categories.some((c) => c.slug === 'ebooks')) {
-        categories.push(structuredClone(EBOOKS_CATEGORY));
-        mutated = true;
-      }
 
       const products = Array.isArray(parsed.products)
         ? parsed.products
         : structuredClone(INITIAL_PRODUCTS);
-      if (!products.some((p) => p.categorySlug === 'ebooks')) {
-        products.push(...structuredClone(SEED_EBOOK_PRODUCTS));
-        mutated = true;
-      }
 
       const coupons = Array.isArray(parsed.coupons)
         ? parsed.coupons
@@ -108,6 +98,18 @@ export function loadDb(): DatabaseSchema {
       const mergedSettings: StoreSettings = {
         ...INITIAL_SETTINGS,
         ...(parsed.settings || {}),
+        freeDeliveryEnabled:
+          typeof parsed.settings?.freeDeliveryEnabled === 'boolean'
+            ? parsed.settings.freeDeliveryEnabled
+            : true,
+        deliveryRatesConfirmed:
+          typeof parsed.settings?.deliveryRatesConfirmed === 'boolean'
+            ? parsed.settings.deliveryRatesConfirmed
+            : false,
+        deliveryRatesNote:
+          typeof parsed.settings?.deliveryRatesNote === 'string'
+            ? parsed.settings.deliveryRatesNote
+            : INITIAL_SETTINGS.deliveryRatesNote,
         showCouponsOnHomepage:
           typeof parsed.settings?.showCouponsOnHomepage === 'boolean'
             ? parsed.settings.showCouponsOnHomepage
@@ -123,12 +125,20 @@ export function loadDb(): DatabaseSchema {
       };
       if (
         mergedSettings.announcementText ===
-        'Cash on Delivery across Bangladesh · Free delivery on orders ৳5,000+ · Extra 10% OFF with code BAZAR10'
+          'Cash on Delivery across Bangladesh · Free delivery on orders ৳5,000+ · Extra 10% OFF with code BAZAR10' ||
+        mergedSettings.announcementText ===
+          'Cash on Delivery across Bangladesh · Free delivery on orders ৳5,000+ · New eBooks & Blog Updates live now'
       ) {
         mergedSettings.announcementText = INITIAL_SETTINGS.announcementText;
         mutated = true;
       }
-      if (parsed.settings?.showCouponsOnHomepage === undefined) mutated = true;
+      if (
+        parsed.settings?.showCouponsOnHomepage === undefined ||
+        parsed.settings?.deliveryRatesConfirmed === undefined ||
+        parsed.settings?.freeDeliveryEnabled === undefined
+      ) {
+        mutated = true;
+      }
 
       cachedDb = {
         ...defaultDb(),

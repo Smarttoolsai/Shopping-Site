@@ -19,11 +19,13 @@ import {
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandLogo } from '../components/BrandLogo';
-import { apiRequest } from '../utils/api';
+import { Copy } from 'lucide-react';
+import { fetchCustomerOrders } from '../utils/firestoreDb';
+import { formatOrderStatusLabel } from '../utils/validation';
 import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
-import type { CustomerAddressBookEntry, CustomerProfile, Order } from '../types/commerce';
+import type { Order } from '../types/commerce';
 
 const GoogleMark: React.FC = () => (
   <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
@@ -57,9 +59,14 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     customerProfile,
     setCustomerSession,
     signInWithGoogle,
+    signInWithEmailPassword,
+    registerWithEmailPassword,
+    refreshFirebaseAuthUser,
     saveCustomerFirebaseAddress,
     deleteCustomerFirebaseAddress,
     saveCustomerFirebaseMobile,
+    sendFirebasePasswordReset,
+    resendFirebaseEmailVerification,
     logoutCustomer,
     navigate,
     showToast,
@@ -67,6 +74,11 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const { lang, toggleLang, t } = useLanguage();
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>(initialMode);
+  const [resetMode, setResetMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetStatus, setResetStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
 
@@ -126,21 +138,27 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   }, [customerProfile?.mobile]);
 
   useEffect(() => {
-    if (!customerToken || isFirebaseAuth) {
+    let active = true;
+    if (!firebaseUser || !firebaseUser.emailVerified) {
       setOrders([]);
+      setLoadingAccount(false);
       return;
     }
     setLoadingAccount(true);
-    apiRequest<{ profile: CustomerProfile; orders: Order[] }>('/api/account/me', {}, customerToken)
-      .then((res) => {
-        setCustomerSession(customerToken, res.profile);
-        setOrders(res.orders);
+    fetchCustomerOrders(firebaseUser.uid)
+      .then((list) => {
+        if (active) setOrders(list);
       })
       .catch(() => {
-        logoutCustomer();
+        if (active) setOrders([]);
       })
-      .finally(() => setLoadingAccount(false));
-  }, [customerToken, isFirebaseAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+      .finally(() => {
+        if (active) setLoadingAccount(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser]);
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
@@ -176,40 +194,138 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     }
   };
 
+  const mapFirebaseAuthError = (err: unknown): string => {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
+    switch (code) {
+      case 'auth/operation-not-allowed':
+        return lang === 'bn'
+          ? 'Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন। এখন Google Sign-In চালু আছে।'
+          : 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Google Sign-In is ready to use.';
+      case 'auth/email-already-in-use':
+        return lang === 'bn'
+          ? 'এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। লগইন ট্যাব থেকে সাইন ইন করুন।'
+          : 'An account already exists with this email. Please sign in instead.';
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return lang === 'bn'
+          ? 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।'
+          : 'Invalid email or password.';
+      case 'auth/weak-password':
+        return lang === 'bn'
+          ? 'কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।'
+          : 'Please choose a stronger password (minimum 6 characters).';
+      case 'auth/invalid-email':
+        return lang === 'bn'
+          ? 'সঠিক ইমেইল ঠিকানা লিখুন।'
+          : 'Please enter a valid email address.';
+      case 'auth/too-many-requests':
+        return lang === 'bn'
+          ? 'অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+          : 'Too many attempts. Please wait a moment and try again.';
+      default:
+        return lang === 'bn'
+          ? 'অথেনটিকেশন সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
+          : 'Authentication failed. Please try again.';
+    }
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setSubmitting(true);
     try {
-      const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
-      const payload =
-        authMode === 'login'
-          ? { email: form.email, password: form.password }
-          : form;
-      const res = await apiRequest<{ token: string; profile: CustomerProfile }>(endpoint, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      setCustomerSession(res.token, res.profile);
-      showToast(
-        lang === 'bn'
-          ? authMode === 'login'
-            ? `স্বাগতম, ${res.profile.fullName}!`
-            : 'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!'
-          : authMode === 'login'
-          ? `Welcome back, ${res.profile.fullName}!`
-          : 'Account created successfully!',
-        'success'
-      );
+      if (authMode === 'login') {
+        const user = await signInWithEmailPassword(form.email, form.password);
+        showToast(
+          lang === 'bn'
+            ? `স্বাগতম, ${user.displayName || user.email || 'Customer'}!`
+            : `Welcome back, ${user.displayName || user.email || 'Customer'}!`,
+          'success'
+        );
+      } else {
+        await registerWithEmailPassword(form);
+        showToast(
+          lang === 'bn'
+            ? 'অ্যাকাউন্ট তৈরি হয়েছে! অনুগ্রহ করে আপনার ইমেইল ভেরিফাই করুন।'
+            : 'Account created! Please check your email inbox and verify your address.',
+          'success'
+        );
+      }
       navigate('/account', { replace: true });
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : 'Authentication failed.';
-      setAuthError(msg);
+      setAuthError(mapFirebaseAuthError(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) return;
+    setResetBusy(true);
+    setResetStatus(null);
+    try {
+      await sendFirebasePasswordReset(resetEmail);
+      setResetStatus({
+        type: 'success',
+        message:
+          lang === 'bn'
+            ? 'যদি এই ইমেইলে একটি ফায়ারবেস অ্যাকাউন্ট থাকে, তবে পাসওয়ার্ড রিসেট লিংক পাঠানো হয়েছে।'
+            : 'If a Firebase account exists for this email, a password reset link has been sent.',
+      });
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code: string }).code)
+          : '';
+      const message =
+        code === 'auth/operation-not-allowed'
+          ? lang === 'bn'
+            ? 'Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন।'
+            : 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Google Sign-In remains active.'
+          : code === 'auth/invalid-email'
+          ? lang === 'bn'
+            ? 'অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা লিখুন।'
+            : 'Please enter a valid email address.'
+          : lang === 'bn'
+          ? 'রিসেট ইমেইল পাঠানো যায়নি। পরে আবার চেষ্টা করুন।'
+          : 'Could not send reset email right now. Please try again later.';
+      setResetStatus({ type: 'error', message });
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!firebaseUser || verifyBusy) return;
+    setVerifyBusy(true);
+    try {
+      await resendFirebaseEmailVerification();
+      showToast(
+        lang === 'bn'
+          ? 'ভেরিফিকেশন ইমেইল পাঠানো হয়েছে। ইনবক্স চেক করুন।'
+          : 'Verification email sent. Please check your inbox.',
+        'success'
+      );
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code: string }).code)
+          : '';
+      showToast(
+        code === 'auth/too-many-requests'
+          ? lang === 'bn'
+            ? 'অল্প কিছুক্ষণ পরে আবার চেষ্টা করুন।'
+            : 'Too many requests. Please wait a moment and try again.'
+          : lang === 'bn'
+          ? 'ভেরিফিকেশন ইমেইল পাঠানো যায়নি।'
+          : 'Could not send verification email right now.',
+        'error'
+      );
+    } finally {
+      setVerifyBusy(false);
     }
   };
 
@@ -229,18 +345,9 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
 
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerProfile) return;
+    if (!firebaseUser) return;
     try {
-      if (isFirebaseAuth) {
-        await saveCustomerFirebaseAddress(addrForm);
-      } else if (customerToken) {
-        const res = await apiRequest<{ savedAddresses: CustomerAddressBookEntry[] }>(
-          '/api/account/addresses',
-          { method: 'POST', body: JSON.stringify(addrForm) },
-          customerToken
-        );
-        setCustomerSession(customerToken, { ...customerProfile, savedAddresses: res.savedAddresses });
-      }
+      await saveCustomerFirebaseAddress(addrForm);
       setShowAddrForm(false);
       setAddrForm({
         label: 'Home',
@@ -262,18 +369,9 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   };
 
   const handleDeleteAddress = async (id: string) => {
-    if (!customerProfile) return;
+    if (!firebaseUser) return;
     try {
-      if (isFirebaseAuth) {
-        await deleteCustomerFirebaseAddress(id);
-      } else if (customerToken) {
-        const res = await apiRequest<{ savedAddresses: CustomerAddressBookEntry[] }>(
-          `/api/account/addresses/${id}`,
-          { method: 'DELETE' },
-          customerToken
-        );
-        setCustomerSession(customerToken, { ...customerProfile, savedAddresses: res.savedAddresses });
-      }
+      await deleteCustomerFirebaseAddress(id);
     } catch {
       showToast(lang === 'bn' ? 'ঠিকানা মুছা যায়নি।' : 'Could not remove address.', 'error');
     }
@@ -453,6 +551,62 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               </div>
             )}
 
+            {resetMode ? (
+              <form onSubmit={handlePasswordReset} className="space-y-3 animate-fade-up">
+                <div>
+                  <h3 className="font-display text-base font-extrabold text-[#0F1111]">
+                    {t.auth.resetTitle}
+                  </h3>
+                  <p className="text-xs text-[#565959] mt-0.5">{t.auth.resetDesc}</p>
+                </div>
+                {resetStatus && (
+                  <div
+                    role="status"
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold border ${
+                      resetStatus.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                    }`}
+                  >
+                    {resetStatus.message}
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="reset-email" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                    {t.auth.email}
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="reset-email"
+                      type="email"
+                      required
+                      placeholder="you@example.com"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={resetBusy}
+                  className="w-full h-10 sm:h-11 rounded-xl bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-xs sm:text-sm font-extrabold shadow-sm transition-all disabled:opacity-60 btn-press"
+                >
+                  {resetBusy ? t.auth.sendingReset : t.auth.sendResetLink}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetMode(false);
+                    setResetStatus(null);
+                  }}
+                  className="w-full text-xs font-bold text-[#007185] hover:underline py-1"
+                >
+                  {t.auth.backToSignIn}
+                </button>
+              </form>
+            ) : (
             <form onSubmit={handleAuth} className="space-y-2.5 sm:space-y-3">
               {authMode === 'register' && (
                 <div className="grid grid-cols-2 gap-2 sm:gap-3 animate-fade-up">
@@ -512,9 +666,25 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               </div>
 
               <div>
-                <label htmlFor="acc-pass" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
-                  {t.auth.password}
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="acc-pass" className="block text-[11px] sm:text-xs font-bold text-[#0F1111]">
+                    {t.auth.password}
+                  </label>
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      data-testid="forgot-password-btn"
+                      onClick={() => {
+                        setResetEmail(form.email);
+                        setResetStatus(null);
+                        setResetMode(true);
+                      }}
+                      className="text-[11px] font-semibold text-[#007185] hover:underline"
+                    >
+                      {t.auth.forgotPassword}
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -550,6 +720,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                   : t.auth.createSubmit}
               </button>
             </form>
+            )}
 
             <p className="text-[11px] sm:text-xs text-[#565959] text-center leading-snug">
               {t.auth.guestPrompt}{' '}
@@ -603,6 +774,19 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               {displayEmail}
               {customerProfile?.mobile ? ` · ${customerProfile.mobile}` : ''}
             </p>
+            {firebaseUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(firebaseUser.uid).catch(() => undefined);
+                  showToast('Firebase Auth UID copied.', 'info');
+                }}
+                className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-[#64748B] hover:text-[#131921]"
+              >
+                <Copy className="w-3 h-3" />
+                <span>UID: {firebaseUser.uid}</span>
+              </button>
+            )}
           </div>
         </div>
         <button
@@ -614,6 +798,52 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           <span>{t.auth.signOut}</span>
         </button>
       </div>
+
+      {isFirebaseAuth && firebaseUser && !firebaseUser.emailVerified && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-amber-900 max-w-xl">
+            <p className="font-bold">
+              {lang === 'bn' ? 'ইমেইল ভেরিফিকেশন প্রয়োজন' : 'Email verification required'}
+            </p>
+            <p className="text-xs text-amber-800 mt-0.5">
+              {lang === 'bn'
+                ? 'ঠিকানা সেভ, অনলাইন অর্ডার সাবমিট ও অর্ডার হিস্ট্রি দেখতে অনুগ্রহ করে আপনার ইমেইলের ভেরিফিকেশন লিংকে ক্লিক করে নিচের "Verify Status Refresh" বাটনে চাপুন।'
+                : 'Please verify your email address before saving addresses, submitting online orders, or viewing order history.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={verifyBusy}
+              onClick={async () => {
+                setVerifyBusy(true);
+                try {
+                  const u = await refreshFirebaseAuthUser();
+                  showToast(
+                    u?.emailVerified
+                      ? 'Email verified! All protected features are now unlocked.'
+                      : 'Email is not verified yet. Please click the link in your inbox first.',
+                    u?.emailVerified ? 'success' : 'info'
+                  );
+                } finally {
+                  setVerifyBusy(false);
+                }
+              }}
+              className="h-9 px-4 rounded-lg bg-[#131921] hover:bg-[#232F3E] text-white text-xs font-bold disabled:opacity-60 btn-press"
+            >
+              {lang === 'bn' ? 'ভেরিফাই হয়েছে — রিফ্রেশ' : "I've verified — Refresh"}
+            </button>
+            <button
+              type="button"
+              disabled={verifyBusy}
+              onClick={() => void handleResendVerification()}
+              className="h-9 px-4 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-60 btn-press"
+            >
+              {t.auth.resendVerification}
+            </button>
+          </div>
+        </div>
+      )}
 
       {isFirebaseAuth && (
         <form
@@ -796,7 +1026,11 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                   <div>
                     <p className="font-mono font-bold text-[#131921]">{order.orderNumber}</p>
                     <p className="text-xs text-[#565959]">
-                      {new Date(order.createdAt).toLocaleDateString()} · {order.items.length} item(s) · {order.status}
+                      {new Date(order.createdAt).toLocaleDateString()} · {order.items.length} item(s) ·{' '}
+                      <span className="font-semibold text-[#007185]">{formatOrderStatusLabel(order.status)}</span>
+                      {order.pricingVerified === false && (
+                        <span className="ml-1.5 text-[10px] font-bold text-amber-700">(Estimate pending review)</span>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-4">

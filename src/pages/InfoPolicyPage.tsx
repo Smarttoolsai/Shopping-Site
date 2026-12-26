@@ -52,7 +52,7 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
       },
       {
         heading: 'How do I use a coupon code?',
-        body: ['Enter a valid code such as BAZAR10, WELCOME100, or SAVE200 directly on any product page or during checkout and click Apply to see your instant discount.'],
+        body: ['If you have an active BazarMart BD promo code, enter it directly on any product page, in your cart, or during checkout and click Apply to verify your discount.'],
       },
       {
         heading: 'How can I track my order?',
@@ -62,19 +62,18 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
   },
   'shipping-policy': {
     title: 'Shipping & Delivery Policy',
-    subtitle: 'Nationwide Bangladesh delivery rates and estimated timelines.',
+    subtitle: 'Nationwide Bangladesh delivery coverage and checkout rate details.',
     sections: [
       {
         heading: 'Delivery Coverage & Estimates',
         body: [
-          'Inside Dhaka City: estimated 1–2 working days after order confirmation.',
-          'Outside Dhaka City: estimated 3–5 working days after order confirmation, depending on district and courier routing.',
+          'Estimated delivery timelines vary by district and courier routing and are shown on each product page. Final dispatch timing is confirmed by our support team after order review.',
         ],
       },
       {
         heading: 'Shipping Charges',
         body: [
-          'Delivery fees are calculated automatically during checkout based on your division and district. Orders meeting our free delivery threshold automatically receive ৳0 shipping.',
+          'Delivery fees are configurable and displayed automatically during checkout based on your division and district. Rates marked "pending confirmation" are provisional until finalized with courier partners.',
         ],
       },
     ],

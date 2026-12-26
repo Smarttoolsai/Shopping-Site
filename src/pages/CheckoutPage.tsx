@@ -9,21 +9,20 @@ import {
   type CheckoutFormInput,
 } from '../utils/commerce';
 import { evaluateCoupon, type AppliedCoupon } from '../utils/coupons';
-import { apiRequest } from '../utils/api';
-import type { Order } from '../types/commerce';
+import { lookupCouponByCode, submitCustomerOrderRequest } from '../utils/firestoreDb';
+import { buildWhatsAppUrl } from '../config/siteConfig';
 
 export const CheckoutPage: React.FC = () => {
   const {
     cart,
     settings,
     customerProfile,
-    customerToken,
+    firebaseUser,
     appliedCouponCode,
     setAppliedCouponCode,
     clearCoupon,
     clearCart,
     setLastCreatedOrder,
-    refreshCatalog,
     navigate,
     showToast,
   } = useStore();
@@ -47,6 +46,7 @@ export const CheckoutPage: React.FC = () => {
     instructions: '',
   });
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
+  const [resolvedCoupon, setResolvedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState('');
   const [checkingCoupon, setCheckingCoupon] = useState(false);
 
@@ -63,7 +63,15 @@ export const CheckoutPage: React.FC = () => {
   const zone = isInsideDhaka(form.division, form.district) ? 'inside-dhaka' : 'outside-dhaka';
   const totals = calculateCartTotals(cart, zone, settings);
   const couponEval = appliedCouponCode ? evaluateCoupon(appliedCouponCode, totals.subtotal) : null;
-  const activeCoupon = couponEval?.valid && couponEval.coupon ? couponEval.coupon : null;
+  const activeCoupon =
+    resolvedCoupon && appliedCouponCode && resolvedCoupon.code === appliedCouponCode
+      ? {
+          ...resolvedCoupon,
+          discountAmount: Math.min(resolvedCoupon.discountAmount, totals.subtotal),
+        }
+      : couponEval?.valid && couponEval.coupon
+      ? couponEval.coupon
+      : null;
   const payableTotal = Math.max(0, totals.total - (activeCoupon?.discountAmount || 0));
 
   if (cart.length === 0) {
@@ -104,18 +112,14 @@ export const CheckoutPage: React.FC = () => {
     setCheckingCoupon(true);
     setCouponError('');
     try {
-      const res = await apiRequest<{ valid: boolean; coupon?: AppliedCoupon; error?: string }>(
-        '/api/coupons/validate',
-        {
-          method: 'POST',
-          body: JSON.stringify({ code, subtotal: totals.subtotal }),
-        }
-      );
+      const res = await lookupCouponByCode(code, totals.subtotal);
       if (res.valid && res.coupon) {
+        setResolvedCoupon(res.coupon);
         setAppliedCouponCode(res.coupon.code);
         setCouponInput(res.coupon.code);
-        showToast(`Coupon ${res.coupon.code} applied!`, 'success');
+        showToast(`Coupon ${res.coupon.code} applied (final eligibility verified on review).`, 'success');
       } else {
+        setResolvedCoupon(null);
         setCouponError(res.error || 'Invalid coupon code.');
       }
     } catch (err) {
@@ -144,46 +148,56 @@ export const CheckoutPage: React.FC = () => {
 
   const handlePlaceOrder = async () => {
     if (submitting) return;
+    if (!firebaseUser) {
+      setSubmitError('Please sign in with Google or a verified email account before placing an order online.');
+      return;
+    }
+    if (!firebaseUser.emailVerified) {
+      setSubmitError('Please verify your email address from your Account page before placing an order online.');
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const response = await apiRequest<{ order: Order }>(
-        '/api/orders',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            customerName: form.fullName,
-            mobile: form.mobile,
-            email: form.email || undefined,
-            address: {
-              division: form.division,
-              district: form.district,
-              upazila: form.upazila,
-              fullAddress: form.fullAddress,
-              instructions: form.instructions || undefined,
-            },
-            items: cart.map((it) => ({
-              productId: it.productId,
-              variantId: it.variantId,
-              quantity: it.quantity,
-            })),
-            couponCode: activeCoupon?.code || undefined,
-            idempotencyKey: idempotencyKeyRef.current,
-          }),
+      const order = await submitCustomerOrderRequest({
+        ownerId: firebaseUser.uid,
+        customerName: form.fullName,
+        mobile: form.mobile,
+        email: form.email || undefined,
+        address: {
+          division: form.division,
+          district: form.district,
+          upazila: form.upazila,
+          fullAddress: form.fullAddress,
+          instructions: form.instructions || undefined,
         },
-        customerToken
-      );
+        items: cart.map((it) => ({
+          productId: it.productId,
+          sku: it.productId,
+          name: it.name,
+          variantLabel: it.variantLabel,
+          quantity: it.quantity,
+          unitPrice: it.sellingPrice,
+          lineTotal: it.sellingPrice * it.quantity,
+          imageUrl: it.imageUrl,
+        })),
+        estimatedSubtotal: totals.subtotal,
+        estimatedDeliveryCharge: totals.deliveryCharge,
+        estimatedDiscountAmount: activeCoupon?.discountAmount || 0,
+        deliveryZone: zone,
+        couponCode: activeCoupon?.code || undefined,
+        idempotencyKey: idempotencyKeyRef.current,
+      });
 
-      setLastCreatedOrder(response.order);
+      setLastCreatedOrder(order);
       clearCart();
       clearCoupon();
-      void refreshCatalog();
       navigate('/order-confirmation');
     } catch (err) {
       const msg =
         err && typeof err === 'object' && 'message' in err
           ? String((err as { message: string }).message)
-          : 'Could not place your order. Please try again.';
+          : 'Could not submit your order request. Please try again.';
       setSubmitError(msg);
       showToast(msg, 'error');
     } finally {
@@ -201,6 +215,56 @@ export const CheckoutPage: React.FC = () => {
           Checkout (Cash on Delivery)
         </h1>
       </div>
+
+      {!firebaseUser ? (
+        <div
+          data-testid="checkout-auth-gate"
+          className="mb-6 bg-[#EFF6FF] border border-[#BFDBFE] text-[#0B1F3A] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="space-y-1 max-w-2xl">
+            <p className="text-sm font-extrabold">Sign in required for online order requests</p>
+            <p className="text-xs text-[#334155]">
+              To protect your order privacy and prevent spam, please sign in with Google or a verified email account before submitting an online order request. Prefer to order quickly without an account? Message us on WhatsApp.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="h-10 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-xs font-extrabold btn-press"
+            >
+              Sign In / Create Account
+            </button>
+            <a
+              href={buildWhatsAppUrl('Assalamualaikum, BazarMart BD! আমি একটি অর্ডার করতে চাই।')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-10 px-4 rounded-full bg-[#25D366] text-white text-xs font-bold inline-flex items-center"
+            >
+              Order via WhatsApp
+            </a>
+          </div>
+        </div>
+      ) : !firebaseUser.emailVerified ? (
+        <div
+          data-testid="checkout-verify-gate"
+          className="mb-6 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div>
+            <p className="text-sm font-extrabold">Email verification required</p>
+            <p className="text-xs text-amber-800 mt-0.5">
+              Verify your email address on your Account page before placing an online order request.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/account')}
+            className="h-10 px-5 rounded-full bg-[#131921] text-white text-xs font-bold btn-press"
+          >
+            Go to Account
+          </button>
+        </div>
+      ) : null}
 
       {submitError && (
         <div role="alert" className="mb-6 bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm">
@@ -271,9 +335,35 @@ export const CheckoutPage: React.FC = () => {
               </div>
 
               <div className="pt-5 border-t border-[#E5E7EB]">
-                <h2 className="font-display text-lg font-extrabold text-[#0F1111] mb-4">
-                  Delivery Address
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <h2 className="font-display text-lg font-extrabold text-[#0F1111]">
+                    Delivery Address
+                  </h2>
+                  {customerProfile?.savedAddresses && customerProfile.savedAddresses.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {customerProfile.savedAddresses.slice(0, 3).map((addr) => (
+                        <button
+                          key={addr.id}
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              fullName: addr.recipientName || prev.fullName,
+                              mobile: addr.mobile || prev.mobile,
+                              division: addr.division || prev.division,
+                              district: addr.district || prev.district,
+                              upazila: addr.upazila || prev.upazila,
+                              fullAddress: addr.fullAddress || prev.fullAddress,
+                            }))
+                          }
+                          className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#F0F2F2] hover:bg-[#E3E6E6] border border-[#D5D9D9] text-[#131921]"
+                        >
+                          Use: {addr.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="chk-division" className="block text-xs font-bold text-[#0F1111] mb-1.5">
@@ -432,12 +522,12 @@ export const CheckoutPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={submitting}
+                  disabled={submitting || !firebaseUser || !firebaseUser.emailVerified}
                   onClick={handlePlaceOrder}
                   className="flex-1 h-12 px-6 rounded-full bg-[#FA8900] hover:bg-[#E07900] disabled:bg-[#D5D9D9] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
                 >
                   <Lock className="w-4 h-4" />
-                  <span>{submitting ? 'Placing Order...' : 'Place COD Order'}</span>
+                  <span>{submitting ? 'Submitting Request...' : 'Submit COD Order Request'}</span>
                 </button>
               </div>
             </div>
@@ -476,6 +566,7 @@ export const CheckoutPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     clearCoupon();
+                    setResolvedCoupon(null);
                     setCouponInput('');
                     setCouponError('');
                   }}
@@ -493,7 +584,7 @@ export const CheckoutPage: React.FC = () => {
                   setCouponInput(e.target.value.toUpperCase());
                   setCouponError('');
                 }}
-                placeholder="BAZAR10 / WELCOME100"
+                placeholder="Enter coupon code"
                 className="flex-1 min-w-0 h-9 px-2.5 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold text-[#0F1111] focus:outline-none"
               />
               <button
@@ -525,10 +616,17 @@ export const CheckoutPage: React.FC = () => {
                 <span className="tabular-nums">-{formatBDT(activeCoupon.discountAmount)}</span>
               </div>
             )}
-            <div className="flex justify-between text-[#374151]">
-              <span>
-                Delivery ({zone === 'inside-dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'})
-              </span>
+            <div className="flex justify-between items-start gap-2 text-[#374151]">
+              <div>
+                <span>
+                  Delivery ({zone === 'inside-dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'})
+                </span>
+                {settings.deliveryRatesConfirmed === false && (
+                  <span className="block text-[10px] font-semibold text-amber-700">
+                    Pending final confirmation
+                  </span>
+                )}
+              </div>
               <span className="tabular-nums font-semibold text-[#0F1111]">
                 {totals.deliveryCharge === 0 ? 'Free' : formatBDT(totals.deliveryCharge)}
               </span>
@@ -536,7 +634,7 @@ export const CheckoutPage: React.FC = () => {
           </div>
 
           <div className="flex justify-between items-baseline border-t border-[#D5D9D9] pt-4">
-            <span className="font-bold text-[#0F1111]">Total Payable</span>
+            <span className="font-bold text-[#0F1111]">Estimated Total</span>
             <span className="font-display text-2xl font-extrabold text-[#B12704] tabular-nums">
               {formatBDT(payableTotal)}
             </span>
@@ -545,7 +643,7 @@ export const CheckoutPage: React.FC = () => {
           <div className="flex items-start gap-2 text-xs text-[#565959]">
             <ShieldCheck className="w-4 h-4 text-[#007600] shrink-0 mt-0.5" />
             <span>
-              Prices, coupons, stock availability, and delivery totals are strictly verified before order confirmation.
+              Your order is submitted as <strong>Pending Manual Review</strong>. Displayed prices, coupons, stock, and delivery charges are estimates only until manually verified and confirmed by our team before dispatch.
             </span>
           </div>
         </aside>

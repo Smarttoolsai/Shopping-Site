@@ -22,7 +22,7 @@ import { ProductVisual } from '../components/ProductVisual';
 import { ProductCard } from '../components/ProductCard';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
-import { apiRequest } from '../utils/api';
+import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import { evaluateCoupon, type AppliedCoupon } from '../utils/coupons';
 
@@ -287,13 +287,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     setCouponLoading(true);
     setCouponError('');
     try {
-      const res = await apiRequest<{ valid: boolean; coupon?: AppliedCoupon; error?: string }>(
-        '/api/coupons/validate',
-        {
-          method: 'POST',
-          body: JSON.stringify({ code: codeToCheck, subtotal: lineSubtotal }),
-        }
-      );
+      const res = await lookupCouponByCode(codeToCheck, lineSubtotal);
       if (res.valid && res.coupon) {
         setCouponInfo(res.coupon);
         setCouponInput(res.coupon.code);
@@ -812,6 +806,11 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 <p className="font-bold text-[#0F1111]">Fast Delivery across Bangladesh</p>
                 <p className="mt-0.5">
                   Inside Dhaka: {product.deliveryEstimateDhaka} ({formatBDT(settings.deliveryChargeInsideDhaka)}) · Outside Dhaka: {product.deliveryEstimateOutside} ({formatBDT(settings.deliveryChargeOutsideDhaka)})
+                  {settings.deliveryRatesConfirmed === false && (
+                    <span className="block text-[11px] font-semibold text-amber-700 mt-0.5">
+                      Rates pending final confirmation with courier partner.
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -895,8 +894,15 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               <ul className="list-disc pl-5 space-y-1.5">
                 <li>Inside Dhaka City: {formatBDT(settings.deliveryChargeInsideDhaka)} ({product.deliveryEstimateDhaka})</li>
                 <li>Outside Dhaka: {formatBDT(settings.deliveryChargeOutsideDhaka)} ({product.deliveryEstimateOutside})</li>
-                <li>Free delivery applies automatically on orders of {formatBDT(settings.freeDeliveryThreshold)} or more.</li>
+                {settings.freeDeliveryEnabled !== false && settings.freeDeliveryThreshold > 0 && (
+                  <li>Free delivery applies automatically on orders of {formatBDT(settings.freeDeliveryThreshold)} or more.</li>
+                )}
               </ul>
+              {settings.deliveryRatesConfirmed === false && (
+                <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  Delivery charges and timelines shown above are provisional and pending final courier confirmation.
+                </p>
+              )}
             </div>
           )}
 

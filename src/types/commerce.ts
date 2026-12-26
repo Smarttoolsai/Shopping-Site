@@ -1,4 +1,5 @@
 export type OrderStatus =
+  | 'pending_manual_review'
   | 'Pending'
   | 'Confirmed'
   | 'Processing'
@@ -8,6 +9,7 @@ export type OrderStatus =
   | 'Returned';
 
 export const ORDER_STATUSES: OrderStatus[] = [
+  'pending_manual_review',
   'Pending',
   'Confirmed',
   'Processing',
@@ -49,6 +51,7 @@ export interface Category {
   subcategories: string[];
   featured: boolean;
   bannerSubtitle: string;
+  isArchived?: boolean;
 }
 
 export interface PublicProduct {
@@ -73,8 +76,18 @@ export interface PublicProduct {
   deliveryEstimateOutside: string;
   returnWindowDays: number;
   isSampleData: boolean;
+  isArchived?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductCostRecord {
+  id: string;
+  supplierCost: number;
+  applicableExpenses: number;
+  supplierSku?: string;
+  supplierSource: 'sample-local' | 'shopemart-pending';
+  updatedAt?: string;
 }
 
 export interface AdminProduct extends PublicProduct {
@@ -126,9 +139,16 @@ export interface StatusHistoryEntry {
   source: 'system' | 'admin' | 'supplier-api';
 }
 
+export type OrderPaymentStatus =
+  | 'unpaid_cod_pending'
+  | 'verified_cod'
+  | 'paid'
+  | 'refunded';
+
 export interface Order {
   id: string;
   orderNumber: string;
+  ownerId?: string;
   customerId?: string;
   customerName: string;
   mobile: string;
@@ -141,7 +161,21 @@ export interface Order {
   deliveryCharge: number;
   deliveryZone: 'inside-dhaka' | 'outside-dhaka';
   total: number;
+  estimatedSubtotal?: number;
+  estimatedDiscountAmount?: number;
+  estimatedDeliveryCharge?: number;
+  estimatedTotal?: number;
+  verifiedSubtotal?: number;
+  verifiedDiscountAmount?: number;
+  verifiedDeliveryCharge?: number;
+  verifiedTotal?: number;
+  pricingVerified?: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  stockDeductedManually?: boolean;
+  adminReviewNote?: string;
   paymentMethod: 'COD';
+  paymentStatus?: OrderPaymentStatus;
   status: OrderStatus;
   statusHistory: StatusHistoryEntry[];
   supplierSyncStatus: 'not_configured' | 'manual_required' | 'synced' | 'failed';
@@ -163,6 +197,7 @@ export interface CustomerProfile {
   fullName: string;
   mobile: string;
   email: string;
+  preferredLanguage?: 'en' | 'bn';
   savedAddresses: CustomerAddressBookEntry[];
   createdAt: string;
 }
@@ -176,6 +211,9 @@ export interface StoreSettings {
   deliveryChargeInsideDhaka: number;
   deliveryChargeOutsideDhaka: number;
   freeDeliveryThreshold: number;
+  freeDeliveryEnabled?: boolean;
+  deliveryRatesConfirmed?: boolean;
+  deliveryRatesNote?: string;
   defaultReturnDays: number;
   announcementText: string;
   showAnnouncementBar?: boolean;
@@ -200,6 +238,7 @@ export interface CouponItem {
   description: string;
   badgeText: string;
   isActive: boolean;
+  publicOnHomepage?: boolean;
   createdAt: string;
   updatedAt: string;
 }
