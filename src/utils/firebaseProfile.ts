@@ -27,11 +27,13 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
   const userPath = `users/${uid}`;
   const ref = doc(db, 'users', uid);
 
-  // Ensure the auth token is ready for Firestore security rules evaluation right after popup sign-in.
-  await user.getIdToken(false).catch(() => undefined);
+  // Ensure the auth token is ready for Firestore security rules evaluation right after popup/redirect sign-in.
+  const tokenResult = await user.getIdTokenResult(false).catch(() => null);
+  const tokenEmail =
+    typeof tokenResult?.claims?.email === 'string' ? tokenResult.claims.email : '';
 
   const safeDisplayName = sanitizeString(user.displayName || user.email?.split('@')[0], 120) || 'Customer';
-  const safeEmail = sanitizeString(user.email, 180);
+  const safeEmail = sanitizeString(tokenEmail || user.email, 180);
   if (!safeEmail) {
     throw new Error('Verified email address is required before syncing your profile.');
   }

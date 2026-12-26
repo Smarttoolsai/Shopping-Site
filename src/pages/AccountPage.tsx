@@ -25,6 +25,7 @@ import { formatOrderStatusLabel } from '../utils/validation';
 import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
+import { formatFirebaseAuthError } from '../utils/authErrors';
 import type { Order } from '../types/commerce';
 
 const GoogleMark: React.FC = () => (
@@ -59,6 +60,9 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     customerProfile,
     setCustomerSession,
     signInWithGoogle,
+    signInWithGoogleRedirect,
+    redirectAuthError,
+    clearRedirectAuthError,
     signInWithEmailPassword,
     registerWithEmailPassword,
     refreshFirebaseAuthUser,
@@ -114,6 +118,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
 
   const [form, setForm] = useState({ fullName: '', mobile: '', email: '', password: '' });
   const [authError, setAuthError] = useState<string | null>(null);
+  const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -160,8 +165,19 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     };
   }, [firebaseUser]);
 
+  useEffect(() => {
+    if (!redirectAuthError) return;
+    const formatted = formatFirebaseAuthError(redirectAuthError, lang, 'google');
+    if (!formatted.isCancelled) {
+      setAuthError(formatted.message);
+      setOfferRedirectFallback(formatted.offerRedirectFallback);
+    }
+    clearRedirectAuthError();
+  }, [redirectAuthError, lang, clearRedirectAuthError]);
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
+    setOfferRedirectFallback(false);
     setGoogleBusy(true);
     try {
       const profile = await signInWithGoogle();
@@ -173,62 +189,32 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
       );
       navigate('/account', { replace: true });
     } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code: string }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
-      }
-      const msg =
-        code === 'auth/popup-blocked'
-          ? lang === 'bn'
-            ? 'ব্রাউজার পপআপ ব্লক করেছে। অনুগ্রহ করে পপআপ Allow করে আবার চেষ্টা করুন।'
-            : 'Popup was blocked by the browser. Please allow popups and try again.'
-          : lang === 'bn'
-          ? 'Google লগইন সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
-          : 'Could not complete Google Sign-In. Please try again.';
-      setAuthError(msg);
+      console.error('Google Sign-In error:', err);
+      const formatted = formatFirebaseAuthError(err, lang, 'google');
+      if (formatted.isCancelled) return;
+      setAuthError(formatted.message);
+      setOfferRedirectFallback(formatted.offerRedirectFallback);
     } finally {
       setGoogleBusy(false);
     }
   };
 
-  const mapFirebaseAuthError = (err: unknown): string => {
-    const code =
-      err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
-    switch (code) {
-      case 'auth/operation-not-allowed':
-        return lang === 'bn'
-          ? 'Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন। এখন Google Sign-In চালু আছে।'
-          : 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Google Sign-In is ready to use.';
-      case 'auth/email-already-in-use':
-        return lang === 'bn'
-          ? 'এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। লগইন ট্যাব থেকে সাইন ইন করুন।'
-          : 'An account already exists with this email. Please sign in instead.';
-      case 'auth/invalid-credential':
-      case 'auth/wrong-password':
-      case 'auth/user-not-found':
-        return lang === 'bn'
-          ? 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।'
-          : 'Invalid email or password.';
-      case 'auth/weak-password':
-        return lang === 'bn'
-          ? 'কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।'
-          : 'Please choose a stronger password (minimum 6 characters).';
-      case 'auth/invalid-email':
-        return lang === 'bn'
-          ? 'সঠিক ইমেইল ঠিকানা লিখুন।'
-          : 'Please enter a valid email address.';
-      case 'auth/too-many-requests':
-        return lang === 'bn'
-          ? 'অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
-          : 'Too many attempts. Please wait a moment and try again.';
-      default:
-        return lang === 'bn'
-          ? 'অথেনটিকেশন সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
-          : 'Authentication failed. Please try again.';
+  const handleGoogleRedirectSignIn = async () => {
+    setAuthError(null);
+    setOfferRedirectFallback(false);
+    setGoogleBusy(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      console.error('Google Redirect Sign-In error:', err);
+      const formatted = formatFirebaseAuthError(err, lang, 'google');
+      setAuthError(formatted.message);
+      setGoogleBusy(false);
     }
+  };
+
+  const mapFirebaseAuthError = (err: unknown): string => {
+    return formatFirebaseAuthError(err, lang, 'email').message;
   };
 
   const handleAuth = async (e: React.FormEvent) => {
@@ -276,23 +262,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             : 'If a Firebase account exists for this email, a password reset link has been sent.',
       });
     } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code: string }).code)
-          : '';
-      const message =
-        code === 'auth/operation-not-allowed'
-          ? lang === 'bn'
-            ? 'Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন।'
-            : 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Google Sign-In remains active.'
-          : code === 'auth/invalid-email'
-          ? lang === 'bn'
-            ? 'অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা লিখুন।'
-            : 'Please enter a valid email address.'
-          : lang === 'bn'
-          ? 'রিসেট ইমেইল পাঠানো যায়নি। পরে আবার চেষ্টা করুন।'
-          : 'Could not send reset email right now. Please try again later.';
-      setResetStatus({ type: 'error', message });
+      const formatted = formatFirebaseAuthError(err, lang, 'reset');
+      setResetStatus({ type: 'error', message: formatted.message });
     } finally {
       setResetBusy(false);
     }
@@ -310,20 +281,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
         'success'
       );
     } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code: string }).code)
-          : '';
-      showToast(
-        code === 'auth/too-many-requests'
-          ? lang === 'bn'
-            ? 'অল্প কিছুক্ষণ পরে আবার চেষ্টা করুন।'
-            : 'Too many requests. Please wait a moment and try again.'
-          : lang === 'bn'
-          ? 'ভেরিফিকেশন ইমেইল পাঠানো যায়নি।'
-          : 'Could not send verification email right now.',
-        'error'
-      );
+      const formatted = formatFirebaseAuthError(err, lang, 'verify');
+      showToast(formatted.message, 'error');
     } finally {
       setVerifyBusy(false);
     }
@@ -545,9 +504,22 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             {authError && (
               <div
                 role="alert"
-                className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-1.5 text-[11px] sm:text-xs font-semibold leading-snug animate-fade-up"
+                className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 text-[11px] sm:text-xs font-semibold leading-snug space-y-1.5 animate-fade-up"
               >
-                {authError}
+                <p>{authError}</p>
+                {offerRedirectFallback && (
+                  <button
+                    type="button"
+                    data-testid="google-redirect-fallback-btn"
+                    disabled={googleBusy}
+                    onClick={() => void handleGoogleRedirectSignIn()}
+                    className="inline-flex items-center justify-center h-8 px-3 rounded-md bg-white border border-red-300 text-red-800 hover:bg-red-100 text-[11px] font-bold transition-colors disabled:opacity-60"
+                  >
+                    {lang === 'bn'
+                      ? 'রিডাইরেক্টের মাধ্যমে Google লগইন করুন'
+                      : 'Sign in with Google via redirect'}
+                  </button>
+                )}
               </div>
             )}
 

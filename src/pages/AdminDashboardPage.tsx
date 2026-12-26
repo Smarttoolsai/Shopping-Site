@@ -31,6 +31,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { AdminCouponsTab } from '../components/admin/AdminCouponsTab';
 import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
+import { formatFirebaseAuthError } from '../utils/authErrors';
 import {
   adminDeleteCategory,
   adminDeleteContact,
@@ -145,6 +146,9 @@ export const AdminDashboardPage: React.FC = () => {
     adminCheckLoading,
     recheckAdminStatus,
     signInWithGoogle,
+    signInWithGoogleRedirect,
+    redirectAuthError,
+    clearRedirectAuthError,
     signInWithEmailPassword,
     resendFirebaseEmailVerification,
     refreshFirebaseAuthUser,
@@ -159,6 +163,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('overview');
@@ -271,15 +276,44 @@ export const AdminDashboardPage: React.FC = () => {
     showToast('Firebase Auth UID copied to clipboard.', 'success');
   };
 
+  useEffect(() => {
+    if (!redirectAuthError) return;
+    const formatted = formatFirebaseAuthError(redirectAuthError, 'en', 'google');
+    if (!formatted.isCancelled) {
+      setAuthError(formatted.message);
+      setOfferRedirectFallback(formatted.offerRedirectFallback);
+    }
+    clearRedirectAuthError();
+  }, [redirectAuthError, clearRedirectAuthError]);
+
   const handleGoogleLogin = async () => {
     setAuthError(null);
+    setOfferRedirectFallback(false);
     setAuthBusy(true);
     try {
       await signInWithGoogle();
       await recheckAdminStatus();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      console.error('Admin Google sign-in error:', err);
+      const formatted = formatFirebaseAuthError(err, 'en', 'google');
+      if (formatted.isCancelled) return;
+      setAuthError(formatted.message);
+      setOfferRedirectFallback(formatted.offerRedirectFallback);
     } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleRedirectLogin = async () => {
+    setAuthError(null);
+    setOfferRedirectFallback(false);
+    setAuthBusy(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      console.error('Admin Google redirect sign-in error:', err);
+      const formatted = formatFirebaseAuthError(err, 'en', 'google');
+      setAuthError(formatted.message);
       setAuthBusy(false);
     }
   };
@@ -287,13 +321,16 @@ export const AdminDashboardPage: React.FC = () => {
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setOfferRedirectFallback(false);
     setAuthBusy(true);
     try {
       await signInWithEmailPassword(emailInput.trim(), passwordInput);
       setPasswordInput('');
       await recheckAdminStatus();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Email sign-in failed.');
+      console.error('Admin email sign-in error:', err);
+      const formatted = formatFirebaseAuthError(err, 'en', 'email');
+      setAuthError(formatted.message);
     } finally {
       setAuthBusy(false);
     }
@@ -609,8 +646,18 @@ export const AdminDashboardPage: React.FC = () => {
             </p>
 
             {authError && (
-              <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3.5 py-2.5 text-xs font-semibold">
-                {authError}
+              <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3.5 py-2.5 text-xs font-semibold space-y-2">
+                <p>{authError}</p>
+                {offerRedirectFallback && (
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleGoogleRedirectLogin()}
+                    className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-white border border-red-300 text-red-800 hover:bg-red-100 text-[11px] font-bold transition-colors disabled:opacity-50"
+                  >
+                    Sign in with Google via redirect
+                  </button>
+                )}
               </div>
             )}
 

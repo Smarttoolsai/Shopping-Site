@@ -3,6 +3,23 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
+const REQUIRED_FIREBASE_KEYS: Array<keyof typeof firebaseConfig> = [
+  'projectId',
+  'appId',
+  'apiKey',
+  'authDomain',
+  'firestoreDatabaseId',
+];
+
+const missingFirebaseKeys = REQUIRED_FIREBASE_KEYS.filter(
+  (key) => typeof firebaseConfig[key] !== 'string' || !firebaseConfig[key].trim()
+);
+if (missingFirebaseKeys.length > 0) {
+  console.error(
+    `[Firebase Config] Missing required field(s) in firebase-applet-config.json: ${missingFirebaseKeys.join(', ')}`
+  );
+}
+
 export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);

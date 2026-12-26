@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -142,6 +144,9 @@ interface StoreContextValue {
   customerProfile: CustomerProfile | null;
   setCustomerSession: (token: string | null, profile: CustomerProfile | null) => void;
   signInWithGoogle: () => Promise<CustomerProfile>;
+  signInWithGoogleRedirect: () => Promise<void>;
+  redirectAuthError: unknown;
+  clearRedirectAuthError: () => void;
   signInWithEmailPassword: (email: string, password: string) => Promise<User>;
   registerWithEmailPassword: (params: {
     fullName: string;
@@ -209,6 +214,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminAuthReason, setAdminAuthReason] = useState<AdminAuthReason>('signed_out');
   const [adminCheckLoading, setAdminCheckLoading] = useState(false);
+  const [redirectAuthError, setRedirectAuthError] = useState<unknown>(null);
   const [customerToken, setCustomerToken] = useState<string | null>(null);
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -485,6 +491,49 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [applyAccountLang]);
 
   useEffect(() => {
+    let active = true;
+    getRedirectResult(auth)
+      .then(async (credential) => {
+        if (!active || !credential?.user) return;
+        const user = credential.user;
+        setFirebaseUser(user);
+        setCustomerToken(null);
+        setRedirectAuthError(null);
+        if (user.emailVerified) {
+          try {
+            const profile = await syncFirebaseUserProfile(user);
+            if (!active || auth.currentUser?.uid !== user.uid) return;
+            setCustomerProfile(profile);
+            if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+              applyAccountLang(profile.preferredLanguage);
+            }
+          } catch (syncErr) {
+            console.error('Redirect sign-in succeeded but Firestore profile sync failed:', syncErr);
+            if (!active || auth.currentUser?.uid !== user.uid) return;
+            setCustomerProfile(buildFallbackProfile(user));
+          }
+          const adminStatus = await getAdminAuthorizationStatus();
+          if (active && auth.currentUser?.uid === user.uid) {
+            setIsAdmin(adminStatus.authorized);
+            setAdminAuthReason(adminStatus.reason);
+          }
+        } else {
+          setCustomerProfile(buildFallbackProfile(user));
+          setIsAdmin(false);
+          setAdminAuthReason('unverified');
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('Firebase redirect sign-in failed:', err);
+        setRedirectAuthError(err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyAccountLang]);
+
+  useEffect(() => {
     registerLanguageChangeListener((nextLang) => {
       const user = auth.currentUser;
       if (!user || !user.emailVerified) return;
@@ -501,20 +550,43 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCustomerProfile(profile);
   }, []);
 
+  const clearRedirectAuthError = useCallback(() => {
+    setRedirectAuthError(null);
+  }, []);
+
   const signInWithGoogle = useCallback(async (): Promise<CustomerProfile> => {
+    setRedirectAuthError(null);
     const credential = await signInWithPopup(auth, googleProvider);
     setFirebaseUser(credential.user);
     setCustomerToken(null);
-    const profile = await syncFirebaseUserProfile(credential.user);
-    setCustomerProfile(profile);
-    if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
-      applyAccountLang(profile.preferredLanguage);
+
+    let profile = buildFallbackProfile(credential.user);
+    if (credential.user.emailVerified) {
+      try {
+        profile = await syncFirebaseUserProfile(credential.user);
+        if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+          applyAccountLang(profile.preferredLanguage);
+        }
+      } catch (syncErr) {
+        // Keep the verified Auth session active instead of reporting Google Sign-In failure.
+        console.error('Google Sign-In succeeded but Firestore profile sync failed:', syncErr);
+      }
+      setCustomerProfile(profile);
+      const adminStatus = await getAdminAuthorizationStatus();
+      setIsAdmin(adminStatus.authorized);
+      setAdminAuthReason(adminStatus.reason);
+    } else {
+      setCustomerProfile(profile);
+      setIsAdmin(false);
+      setAdminAuthReason('unverified');
     }
-    const adminStatus = await getAdminAuthorizationStatus();
-    setIsAdmin(adminStatus.authorized);
-    setAdminAuthReason(adminStatus.reason);
     return profile;
   }, [applyAccountLang]);
+
+  const signInWithGoogleRedirect = useCallback(async (): Promise<void> => {
+    setRedirectAuthError(null);
+    await signInWithRedirect(auth, googleProvider);
+  }, []);
 
   const signInWithEmailPassword = useCallback(async (email: string, password: string): Promise<User> => {
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
@@ -691,6 +763,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     customerProfile,
     setCustomerSession,
     signInWithGoogle,
+    signInWithGoogleRedirect,
+    redirectAuthError,
+    clearRedirectAuthError,
     signInWithEmailPassword,
     registerWithEmailPassword,
     refreshFirebaseAuthUser,
