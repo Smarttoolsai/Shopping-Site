@@ -7,6 +7,7 @@ export interface CouponDefinition {
   description: string;
   badgeText: string;
   isActive?: boolean;
+  expiresAt?: string;
 }
 
 export interface AppliedCoupon {
@@ -75,6 +76,18 @@ export function evaluateCoupon(
         ? `অবৈধ বা নিষ্ক্রিয় কুপন কোড "${code}"।`
         : `Invalid or inactive coupon code "${code}".`,
     };
+  }
+
+  if (def.expiresAt) {
+    const expMs = Date.parse(def.expiresAt);
+    if (Number.isFinite(expMs) && Date.now() > expMs) {
+      return {
+        valid: false,
+        error: isBn
+          ? `কুপন কোড "${def.code}"-এর মেয়াদ শেষ হয়ে গেছে।`
+          : `Coupon code "${def.code}" has expired.`,
+      };
+    }
   }
 
   if (safeSubtotal < def.minSubtotal) {

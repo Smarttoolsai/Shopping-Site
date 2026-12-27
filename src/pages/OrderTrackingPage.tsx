@@ -15,6 +15,11 @@ import { buildWhatsAppUrl } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
 import { fetchCustomerOrders, subscribeCustomerOrders } from '../utils/firestoreDb';
 import { hasVerifiedPriceChange } from '../utils/orderWorkflow';
+import {
+  canCustomerCancelOrder,
+  canRequestOrderReturn,
+} from '../utils/orderLifecycle';
+import { isSecureCheckoutClientEnabled } from '../utils/secureCheckoutClient';
 import { formatOrderStatusLabel } from '../utils/validation';
 import type { Order, OrderStatus } from '../types/commerce';
 
@@ -44,6 +49,9 @@ export const OrderTrackingPage: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionReason, setActionReason] = useState('');
+  const [actionMode, setActionMode] = useState<'none' | 'cancel' | 'return'>('none');
 
   const applyOrderSelection = useCallback(
     (list: Order[]) => {
@@ -473,6 +481,169 @@ export const OrderTrackingPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
+
+                    {/* Customer Cancellation & Return Request Actions */}
+                    {(() => {
+                      const canCancel = canCustomerCancelOrder(selected.status);
+                      const returnCheck = canRequestOrderReturn(
+                        selected.status,
+                        selected.updatedAt,
+                        7
+                      );
+                      if (!canCancel && !returnCheck.eligible) return null;
+                      const v2Enabled = isSecureCheckoutClientEnabled();
+
+                      const handleSubmitAction = async (e: React.FormEvent) => {
+                        e.preventDefault();
+                        if (!firebaseUser || actionMode === 'none') return;
+                        if (!v2Enabled) {
+                          showToast(
+                            lang === 'bn'
+                              ? 'অনুগ্রহ করে WhatsApp-এ অর্ডার নম্বরসহ যোগাযোগ করুন।'
+                              : 'Please contact support via WhatsApp with your order number to complete this request.',
+                            'info'
+                          );
+                          return;
+                        }
+                        setActionBusy(true);
+                        try {
+                          const token = await firebaseUser.getIdToken();
+                          const endpoint =
+                            actionMode === 'cancel'
+                              ? '/api/v2/orders/cancel'
+                              : '/api/v2/orders/return';
+                          const res = await fetch(endpoint, {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({
+                              orderId: selected.id,
+                              reason: actionReason.trim() || (actionMode === 'cancel' ? 'Customer requested cancellation' : 'Customer requested return'),
+                              idempotencyKey: `${actionMode}_${selected.id}_${Date.now()}`,
+                            }),
+                          });
+                          const body = (await res.json().catch(() => null)) as {
+                            error?: { message?: string };
+                          } | null;
+                          if (!res.ok) {
+                            throw new Error(body?.error?.message || 'Could not submit request.');
+                          }
+                          showToast(
+                            actionMode === 'cancel'
+                              ? 'Cancellation request submitted.'
+                              : 'Return request submitted.',
+                            'success'
+                          );
+                          setActionMode('none');
+                          setActionReason('');
+                          await handleManualRefresh();
+                        } catch (err) {
+                          showToast(
+                            err instanceof Error ? err.message : 'Request failed.',
+                            'error'
+                          );
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      };
+
+                      return (
+                        <div className="pt-4 border-t border-[#F1F5F9] space-y-3">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {canCancel && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActionMode((m) => (m === 'cancel' ? 'none' : 'cancel'))
+                                }
+                                className="h-9 px-4 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-800 text-xs font-bold"
+                              >
+                                {lang === 'bn' ? 'অর্ডার বাতিলের অনুরোধ' : 'Request Cancellation'}
+                              </button>
+                            )}
+                            {returnCheck.eligible && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActionMode((m) => (m === 'return' ? 'none' : 'return'))
+                                }
+                                className="h-9 px-4 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold"
+                              >
+                                {lang === 'bn' ? 'রিটার্নের অনুরোধ' : 'Request Return'}
+                              </button>
+                            )}
+                          </div>
+                          {actionMode !== 'none' && (
+                            <form
+                              onSubmit={(e) => void handleSubmitAction(e)}
+                              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3 text-xs"
+                            >
+                              <p className="font-bold text-[#0F172A]">
+                                {actionMode === 'cancel'
+                                  ? lang === 'bn'
+                                    ? 'অর্ডার বাতিলের কারণ লিখুন'
+                                    : 'Reason for cancellation'
+                                  : lang === 'bn'
+                                    ? 'রিটার্নের কারণ লিখুন'
+                                    : 'Reason for return request'}
+                              </p>
+                              <textarea
+                                required
+                                rows={2}
+                                maxLength={300}
+                                value={actionReason}
+                                onChange={(e) => setActionReason(e.target.value)}
+                                placeholder={
+                                  lang === 'bn'
+                                    ? 'সংক্ষেপে কারণ লিখুন...'
+                                    : 'Briefly explain your request...'
+                                }
+                                className="w-full p-2.5 rounded-lg border border-[#CBD5E1] bg-white"
+                              />
+                              {!v2Enabled && (
+                                <p className="text-[11px] text-amber-800">
+                                  Self-service order cancellation/return API is currently disabled. Please send this request directly via WhatsApp.
+                                </p>
+                              )}
+                              <div className="flex flex-wrap items-center gap-2">
+                                {v2Enabled ? (
+                                  <button
+                                    type="submit"
+                                    disabled={actionBusy}
+                                    className="h-9 px-4 rounded-lg bg-[#131921] text-white font-bold disabled:opacity-60"
+                                  >
+                                    {actionBusy ? 'Submitting...' : 'Submit Request'}
+                                  </button>
+                                ) : (
+                                  <a
+                                    href={buildWhatsAppUrl(
+                                      `Assalamualaikum, BazarMart BD! Order ${selected.orderNumber} ${
+                                        actionMode === 'cancel' ? 'Cancellation' : 'Return'
+                                      } Request: ${actionReason || '(please assist)'}`
+                                    )}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="h-9 px-4 rounded-lg bg-[#25D366] text-white font-bold inline-flex items-center gap-1.5"
+                                  >
+                                    <SocialIcon id="whatsapp" className="w-3.5 h-3.5" />
+                                    <span>Send via WhatsApp</span>
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setActionMode('none')}
+                                  className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white font-semibold text-[#334155]"
+                                >
+                                  {t.common.cancel}
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <OrderReceiptsPanel
                       order={selected}

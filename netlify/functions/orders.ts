@@ -5,7 +5,9 @@ import {
   type AuthVerificationDeps,
   type VerifiedCallerIdentity,
 } from '../../server/backend/firebaseAdmin';
+import { tryCreateFirestoreCommerceRuntime } from '../../server/backend/runtimeDeps';
 import { validateCodOrderRequest } from '../../server/backend/validation';
+import { sanitizeCustomerOrderResponse } from '../../server/services/commerce/FirestoreTransactionAdapter';
 import type { OrderProcessingService } from '../../server/services/commerce/OrderProcessingService';
 import { createFunctionRunner, jsonResponse, readJsonBodyWithLimit } from './_shared/http';
 
@@ -13,6 +15,8 @@ export interface OrdersHandlerDeps {
   envProvider?: () => NodeJS.ProcessEnv;
   authDeps?: AuthVerificationDeps;
   orderService?: OrderProcessingService;
+  /** Disables automatic live Firestore Admin initialization (used in isolated unit tests). */
+  disableAutoRuntime?: boolean;
 }
 
 /**
@@ -25,6 +29,7 @@ export interface OrdersHandlerDeps {
  * - Client-supplied prices, discounts, totals, delivery fees, supplier costs,
  *   profit, ownerId, status, and paymentStatus are strictly rejected (400).
  * - Cash on Delivery only (amountDueNowPaisa = 0).
+ * - Response is sanitized to strip any internal-only financial/cost data.
  */
 export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
   return createFunctionRunner(
@@ -40,7 +45,17 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
         throw new UnauthorizedError('Authentication token is required to place an order.');
       }
 
-      if (!deps.authDeps || !deps.orderService) {
+      let authDeps = deps.authDeps;
+      let orderService = deps.orderService;
+      if ((!authDeps || !orderService) && !deps.disableAutoRuntime) {
+        const runtime = tryCreateFirestoreCommerceRuntime(config);
+        if (runtime) {
+          authDeps = authDeps ?? runtime.authDeps;
+          orderService = orderService ?? runtime.orderService;
+        }
+      }
+
+      if (!authDeps || !orderService) {
         return jsonResponse(
           501,
           {
@@ -56,18 +71,18 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
 
       const caller: VerifiedCallerIdentity = await verifyCallerIdentity(
         authHeader,
-        deps.authDeps,
+        authDeps,
         { requireVerifiedEmail: true }
       );
 
       const body = await readJsonBodyWithLimit(req);
       const validated = validateCodOrderRequest(body);
 
-      const result = await deps.orderService.createCodOrder(caller, validated);
+      const result = await orderService.createCodOrder(caller, validated);
       return jsonResponse(
         result.duplicatePrevented ? 200 : 201,
         {
-          order: result.order,
+          order: sanitizeCustomerOrderResponse(result.order),
           duplicatePrevented: result.duplicatePrevented,
           requestId,
         },

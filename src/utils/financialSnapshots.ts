@@ -291,7 +291,7 @@ export function calculateProfitLossSummary(
       continue;
     }
 
-    if (s.orderStatus === 'returned') {
+    if (s.orderStatus === 'returned' || s.orderStatus === 'refunded') {
       summary.returnedOrders += 1;
       summary.returnLossPaisa +=
         s.returnChargePaisa + (s.deliveryCostPaisa ?? 0);

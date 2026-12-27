@@ -143,6 +143,23 @@ export const OrderConfirmationPage: React.FC = () => {
               </span>
               <span className="tabular-nums">{formatBDT(lastCreatedOrder.total)}</span>
             </div>
+            <div
+              className="mt-2 p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] space-y-1 text-xs"
+              data-testid="confirmation-cod-breakdown"
+            >
+              <div className="flex justify-between text-[#166534] font-semibold">
+                <span>{lang === 'bn' ? 'এখন পরিশোধ করুন' : 'Pay now'}</span>
+                <span className="tabular-nums">৳0</span>
+              </div>
+              <div className="flex justify-between text-[#0F1111] font-bold">
+                <span>
+                  {lang === 'bn'
+                    ? 'ডেলিভারিতে পরিশোধ (ক্যাশ অন ডেলিভারি)'
+                    : 'Pay on delivery (COD)'}
+                </span>
+                <span className="tabular-nums">{formatBDT(lastCreatedOrder.total)}</span>
+              </div>
+            </div>
           </div>
         </div>
 

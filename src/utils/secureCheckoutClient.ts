@@ -10,6 +10,17 @@ export function isSecureCheckoutClientEnabled(): boolean {
   return String(import.meta.env.VITE_FF_SECURE_CHECKOUT_ENABLED || '').toLowerCase() === 'true';
 }
 
+/**
+ * Controls whether the legacy direct Firestore order-request intake stays available
+ * while secure server-side checkout is disabled. Defaults to `true` unless explicitly
+ * set to `'false'`. Never acts as a fallback when secure checkout is enabled and fails.
+ */
+export function isLegacyCheckoutClientEnabled(): boolean {
+  const raw = String(import.meta.env.VITE_FF_LEGACY_CHECKOUT_ENABLED ?? '').trim().toLowerCase();
+  if (raw === 'false' || raw === '0') return false;
+  return true;
+}
+
 export interface SecureCodOrderPayload {
   items: Array<{
     productId: string;

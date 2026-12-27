@@ -1,0 +1,1300 @@
+# BazarMart BD — Final Security Closure, Controlled Staging Preparation & Real Product Readiness
+
+You are the senior full-stack, Firebase, Netlify, security, QA and e-commerce architect responsible for completing BazarMart BD.
+
+The previous Final Blocker Closure report returned:
+
+**READY FOR CONTROLLED STAGING REVIEW — NOT PRODUCTION AUTHORIZED.**
+
+Your task is to resolve the remaining technical blockers and complete as much staging and real-product readiness work as possible in one uninterrupted batch.
+
+Do not stop after individual modules. Continue until all locally achievable implementation, integration, testing and staging preparation work is complete.
+
+---
+
+# 01. Project Context
+
+BazarMart BD is a Bangladesh-focused e-commerce platform using:
+
+- React 19
+- TypeScript
+- Vite
+- Tailwind CSS
+- Firebase Authentication
+- Named Cloud Firestore database
+- Firebase Admin SDK
+- Netlify Functions
+- Manual supplier fulfillment
+- Multi-supplier architecture
+- Secure COD checkout
+- Integer paisa financial calculations
+
+Preserve all existing working functionality.
+
+Preserve both admin authentication methods:
+
+- Existing Google administrator.
+- Manual email/password administrator.
+- UID-based `/admins/{uid}.enabled === true` authorization.
+
+Never introduce email-only administrator authorization.
+
+---
+
+# 02. Mandatory Business Policy
+
+The initial BazarMart BD business policy is:
+
+- 100% Cash on Delivery.
+- No mandatory advance delivery payment.
+- No online payment at launch.
+- No automatic supplier submission.
+- Manual supplier fulfillment initially.
+- Customer pays nothing when placing an ordinary COD order.
+- Customer pays product price plus applicable delivery charge when receiving the product.
+- Free delivery is disabled by default.
+- Delivery charges must be configurable by authorized administrators.
+- Supplier purchase cost must remain private.
+- Profit information must remain private.
+- External supplier integration remains optional.
+
+Example only:
+
+Product selling price: 750 BDT
+Delivery charge: 130 BDT
+Amount due now: 0 BDT
+Amount payable on delivery: 880 BDT
+
+Do not treat example delivery rates or supplier prices as confirmed real business data.
+
+---
+
+# 03. Independent Starting-State Verification
+
+Before editing:
+
+1. Inspect actual project files.
+2. Read the previous implementation.
+3. Verify package.json and package-lock.json.
+4. Verify all Firebase configuration files.
+5. Verify Netlify routing and function entry points.
+6. Verify current checkout implementation.
+7. Verify current product queries.
+8. Verify current proposed rules.
+9. Verify actual transaction adapter.
+10. Verify current feature flags.
+11. Verify admin authentication.
+12. Verify existing tests.
+
+Do not trust previous reports without checking source files.
+
+Produce an internal evidence-based starting-state inventory.
+
+---
+
+# 04. Critical Product Visibility Security Fix
+
+The previous emulator identified this critical issue:
+
+A draft product was denied during direct document retrieval but appeared in a public product query using:
+
+```text
+where('isArchived', '==', false)
+```
+
+The proposed rules contain legacy compatibility logic equivalent to:
+
+```text
+!('status' in resource.data) ||
+resource.data.status in ['active', 'out_of_stock']
+```
+
+Resolve the issue completely.
+
+Requirements:
+
+- Draft products must never appear in public queries.
+- Inactive products must never appear in public queries.
+- Archived products must never appear publicly.
+- Missing-status legacy products must follow an explicit, reviewed migration policy.
+- Active products may appear publicly.
+- Out-of-stock products may appear publicly only if the intended catalog policy allows them, but must not be purchasable.
+- Direct document retrieval and collection queries must behave consistently.
+- Public clients must not be able to bypass visibility through alternative queries.
+
+Review Firestore rules query semantics carefully.
+
+Do not merely modify the rules without aligning the actual application queries.
+
+Update every affected query, including:
+
+- Homepage.
+- Product listing.
+- Category pages.
+- Search.
+- Related products.
+- Product details.
+- Wishlist product hydration.
+- Public product subscriptions.
+- Any legacy helper.
+
+Implement a shared public product query policy where appropriate.
+
+Add explicit emulator tests reproducing the original vulnerability before confirming the fix.
+
+---
+
+# 05. Legacy Product Compatibility & Migration
+
+Audit existing product structures.
+
+Identify:
+
+- Missing status fields.
+- Missing isArchived fields.
+- Invalid product states.
+- Legacy SKU formats.
+- Legacy supplier cost locations.
+- Existing active product assumptions.
+
+Create a safe migration utility supporting:
+
+- Dry-run mode.
+- Read-only analysis.
+- Explicit proposed updates.
+- Per-record validation.
+- Duplicate detection.
+- Summary counts.
+- Backup/export guidance.
+- Idempotent execution.
+- Batch-size limits.
+- Failure reporting.
+- Rollback planning.
+
+The default must be DRY RUN.
+
+Do not automatically mark every unknown product active.
+
+Do not write to any live database.
+
+Provide a precise migration execution procedure for authorized staging and production environments.
+
+---
+
+# 06. Firestore Rules Hardening
+
+Audit all existing and proposed rule files.
+
+Focus on:
+
+- products
+- categories
+- orders
+- customers
+- admins
+- coupons
+- receipts
+- suppliers
+- productSupplierMappings
+- inventory
+- inventoryMovements
+- stockReservations
+- orderFinancialSnapshots
+- orderEvents
+- fulfillmentRecords
+- financialAdjustments
+- idempotencyRecords
+- couponUsage
+- returnRequests
+- contact messages
+
+Verify:
+
+- Ownership.
+- Authentication.
+- Admin enabled status.
+- Customer data isolation.
+- Public/private product fields.
+- Supplier cost privacy.
+- Server-owned financial fields.
+- Server-owned order totals.
+- Unauthorized status transitions.
+- Coupon abuse.
+- Client-side financial manipulation.
+- Unauthorized inventory changes.
+- Unauthorized refunds.
+- Unauthorized supplier operations.
+- Query-based data exposure.
+- Missing-field behavior.
+- Unexpected document fields.
+- Privilege escalation.
+
+Prefer minimal, explainable rules changes.
+
+Preserve a rollback-ready copy of the baseline rules.
+
+Do not publish rules.
+
+---
+
+# 07. Transactional Return System
+
+The previous report explicitly identified:
+
+`resolveReturnRequest` is not fully wrapped in the transaction adapter.
+
+Correct this.
+
+Implement an atomic transaction where the operation requires:
+
+- Return request validation.
+- Order state validation.
+- Authorization.
+- Deterministic adjustment identifiers.
+- Refund adjustment creation.
+- Return courier cost adjustment.
+- Inventory restoration when appropriate.
+- Financial snapshot updates.
+- Order event creation.
+- Return request resolution.
+- Idempotency protection.
+- Duplicate prevention.
+
+All transaction reads must occur before writes where required by Firestore.
+
+Prevent partial financial updates.
+
+Prevent duplicate refunds under concurrent requests.
+
+Add real Firestore Emulator concurrency tests.
+
+Required scenarios:
+
+1. Two simultaneous return approvals.
+2. Duplicate refund submission.
+3. Same idempotency key replay.
+4. Conflicting payload.
+5. Invalid order state.
+6. Unauthorized customer.
+7. Unauthorized admin.
+8. Missing financial snapshot.
+9. Missing inventory.
+10. Failure before commit.
+11. Transaction retry.
+12. Exactly-once financial adjustment behavior.
+
+---
+
+# 08. Inventory Reservation & Expiry
+
+Verify the complete inventory lifecycle:
+
+- Product creation.
+- Initial stock.
+- Stock adjustment.
+- Order reservation.
+- Duplicate request.
+- Concurrent order.
+- Cancellation.
+- Failed checkout.
+- Expired reservation.
+- Delivered order.
+- Return restock.
+- Manual fulfillment.
+
+Ensure:
+
+availableQty = onHandQty - reservedQty
+
+Never allow negative stock.
+
+Never oversell under concurrent requests.
+
+Audit reservation expiry cleanup.
+
+Implement or prepare an idempotent expiry-cleanup mechanism.
+
+Do not activate automated scheduled jobs in production.
+
+Test concurrent inventory behavior against the actual Firestore Emulator.
+
+---
+
+# 09. Coupon Atomicity
+
+Verify:
+
+- Active status.
+- Start date.
+- Expiry date.
+- Minimum order amount.
+- Maximum discount.
+- Global usage limit.
+- Per-customer limit.
+- Duplicate checkout.
+- Cancellation restoration.
+- Concurrent usage.
+- Invalid coupon.
+- Client tampering.
+
+Coupon reservation, consumption and restoration must remain consistent with order transactions.
+
+Add concurrency tests for limited-use coupons.
+
+---
+
+# 10. Runtime & Dependency Compatibility
+
+Audit the complete dependency tree.
+
+Previous findings:
+
+- Node 22 application runtime.
+- firebase-admin requires Node 22.
+- Some Firebase dependencies declare Node 24.12 or newer.
+- firebase-tools future Java requirement may change.
+
+Perform:
+
+- Node 22 clean installation.
+- Node 24 clean installation if supported.
+- Engine warning comparison.
+- Type checking under supported versions.
+- Unit tests.
+- Build tests.
+- Netlify function bundling.
+- Runtime smoke tests.
+- Firebase Admin initialization checks.
+- Dependency compatibility matrix.
+
+Select the safest runtime based on actual evidence and hosting compatibility.
+
+Do not blindly upgrade major dependencies.
+
+Do not claim Netlify runtime compatibility without actual supported configuration evidence.
+
+Keep package.json, package-lock.json, .nvmrc and Netlify configuration consistent with the selected runtime.
+
+---
+
+# 11. Reproducible Build & CI
+
+Verify from clean environments:
+
+- npm ci
+- npm test
+- TypeScript checking
+- Production build
+- Rules linting
+- Rules emulator suites
+- Firestore Admin transaction emulator suite
+- Function bundling
+- Security audit
+- Client secret scanning
+
+Review GitHub Actions configuration.
+
+Ensure the critical transaction emulator suite is not silently omitted from required CI.
+
+Use sequential emulator execution when necessary to prevent shared-state collisions.
+
+Document all required Java, Node and Firebase CLI versions.
+
+Do not fabricate Git commits or tags when .git is unavailable.
+
+Prepare a release manifest instead.
+
+---
+
+# 12. Named Firestore Database Integration
+
+Preserve the explicitly configured named Firestore database architecture.
+
+Verify:
+
+- Missing database configuration fails closed.
+- Default database is rejected unless explicitly permitted for isolated emulator tests.
+- Production configuration does not silently fall back.
+- Admin SDK initialization is singleton-safe.
+- Netlify Functions use the correct database configuration.
+- Health checks expose only safe configuration status.
+- Credentials never enter the client bundle.
+- Service account JSON is not committed.
+- Static private keys are not embedded.
+
+Add tests for incorrect database configuration.
+
+Do not connect to or modify production.
+
+---
+
+# 13. Netlify Runtime Integration
+
+Audit all actual Netlify Functions and routing.
+
+Verify:
+
+- Public health endpoint.
+- Pricing quote endpoint.
+- Secure COD order endpoint.
+- Cancellation endpoint.
+- Return endpoint.
+- Admin supplier status endpoint.
+
+Verify:
+
+- Correct route precedence.
+- SPA fallback does not intercept APIs.
+- HTTP method validation.
+- Request body limits.
+- Authentication ordering.
+- Authorization.
+- CORS allowlist.
+- Safe error responses.
+- Timeout handling.
+- Structured logs.
+- Request IDs.
+- No sensitive response fields.
+- Feature-disabled behavior.
+- No fallback to insecure checkout.
+
+Bundle and execute actual compiled handlers.
+
+Distinguish direct handler smoke tests from genuine deployed Netlify tests.
+
+Do not claim a live deployment unless one actually occurred.
+
+---
+
+# 14. Google & Manual Admin Authentication
+
+Preserve:
+
+- Google popup sign-in.
+- Google redirect fallback where supported.
+- Email/password sign-in.
+- Registration.
+- Password reset.
+- Logout.
+- Token refresh.
+- Session handling.
+- UID-based enabled admin authorization.
+
+Test emulator behavior for:
+
+- Enabled admin.
+- Disabled admin.
+- Ordinary customer.
+- Invalid token.
+- Expired token.
+- Missing token.
+- Wrong UID.
+- Missing admin document.
+
+Prepare a real-browser staging test checklist for Google OAuth.
+
+Do not claim real Google OAuth verification using only the Auth Emulator.
+
+Do not create or rotate credentials.
+
+---
+
+# 15. Real Product Management Readiness
+
+Complete the administrator product workflow.
+
+Support:
+
+- Draft.
+- Active.
+- Inactive.
+- Out of stock.
+- Archived.
+- Product title.
+- Description.
+- Category.
+- SKU.
+- Images.
+- Variants.
+- Selling price.
+- Purchase cost mapping.
+- Stock.
+- Supplier assignment.
+- Delivery classification.
+- Publication readiness.
+- Validation errors.
+
+Prevent:
+
+- Duplicate SKU.
+- Invalid selling price.
+- Negative stock.
+- Missing required fields.
+- Publishing incomplete products.
+- Accidental public draft visibility.
+- Supplier cost exposure.
+
+Prepare a real product onboarding dry run using synthetic fixtures only.
+
+Do not create fabricated real catalog records.
+
+---
+
+# 16. Supplier Management
+
+Preserve manual supplier functionality.
+
+Support:
+
+- Manual supplier.
+- ShopeMart placeholder.
+- DropbazarBD placeholder.
+- Supplier active/inactive status.
+- Product supplier mapping.
+- Supplier SKU.
+- Purchase cost.
+- Fulfillment reference.
+- Manual tracking information.
+- Supplier status.
+- Private administrator access.
+
+Keep external integrations disabled.
+
+Do not invent supplier API contracts.
+
+Do not call external supplier APIs.
+
+Do not create credentials.
+
+Ensure manual fulfillment can operate without a paid supplier API subscription.
+
+---
+
+# 17. Delivery Charge Policy
+
+Implement and verify:
+
+- Configurable inside-Dhaka charge.
+- Configurable outside-Dhaka charge.
+- Optional delivery zone architecture.
+- Positive-value validation for ordinary physical orders.
+- Explicit free-delivery enablement.
+- Explicit free-delivery threshold enablement.
+- No accidental free delivery when threshold is zero.
+- Safe failure when configuration is invalid.
+- Administrator-only configuration.
+- Server-trusted delivery calculations.
+
+Preserve the policy:
+
+Free delivery disabled initially.
+
+Advance delivery payment disabled.
+
+Online payment disabled.
+
+COD payable on delivery equals final order total.
+
+Do not mark illustrative delivery rates as confirmed real rates.
+
+---
+
+# 18. Secure COD Checkout
+
+Audit the complete checkout lifecycle.
+
+Server must calculate:
+
+- Product selling price.
+- Quantity.
+- Variant validity.
+- Coupon discount.
+- Delivery charge.
+- Final total.
+- Amount due now.
+- Amount due on delivery.
+
+Never trust client-submitted financial totals.
+
+Reject:
+
+- Tampered item prices.
+- Tampered delivery charges.
+- Tampered discounts.
+- Invalid product state.
+- Invalid variants.
+- Excessive quantities.
+- Insufficient inventory.
+- Invalid coupon.
+- Invalid address.
+- Duplicate conflicting requests.
+
+For ordinary COD:
+
+amountDueNowPaisa = 0
+
+codPayableOnDeliveryPaisa = totalPaisa
+
+No online payment integration.
+
+No advance delivery integration.
+
+No automatic supplier order submission.
+
+Preserve feature flag protection.
+
+Do not enable secure checkout in production.
+
+---
+
+# 19. Legacy Checkout Transition
+
+Audit legacy checkout separately.
+
+Identify:
+
+- Direct client Firestore writes.
+- Client-controlled pricing.
+- Client-controlled discounts.
+- Inventory weaknesses.
+- Order ownership.
+- Existing customer compatibility.
+- Migration dependencies.
+
+Prepare a safe transition to secure checkout.
+
+Requirements:
+
+- No silent fallback when secure checkout fails.
+- No accidental dual submission.
+- Clear feature flag behavior.
+- Rollback documentation.
+- Existing order readability preserved.
+- Existing customer accounts preserved.
+- Existing admin workflows preserved.
+
+Do not recommend re-enabling insecure checkout as a normal production rollback without explicitly documenting its security risks.
+
+Prepare safer rollback alternatives where possible.
+
+---
+
+# 20. Order Lifecycle
+
+Verify all supported states and transitions.
+
+Cover:
+
+- Pending.
+- Confirmed.
+- Processing.
+- Supplier processing.
+- Ready for shipment.
+- Shipped.
+- Delivered.
+- Cancelled.
+- Return requested.
+- Return approved.
+- Returned.
+- Refunded.
+
+Prevent unauthorized transitions.
+
+Prevent invalid backward transitions.
+
+Ensure timeline events are generated consistently.
+
+Ensure customer-visible events do not expose internal supplier or financial information.
+
+Add transition matrix tests.
+
+---
+
+# 21. Manual Fulfillment Workflow
+
+Complete the initial manual business workflow:
+
+1. Customer places COD order.
+2. Administrator reviews order.
+3. Administrator confirms order.
+4. Supplier purchase details are recorded privately.
+5. Supplier order reference is recorded.
+6. Courier information is recorded.
+7. Tracking identifier is recorded.
+8. Actual courier cost is recorded.
+9. Delivery status is updated.
+10. Delivered order is reflected in financial summaries.
+
+Do not automate supplier submission.
+
+Do not transmit supplier payloads externally.
+
+---
+
+# 22. Financial Ledger & Profit Accuracy
+
+Audit formulas independently.
+
+All monetary calculations must use integer paisa.
+
+Verify:
+
+- Gross merchandise revenue.
+- Discounts.
+- Customer delivery revenue.
+- Net merchandise revenue.
+- Supplier purchase cost.
+- Courier cost.
+- Delivery margin.
+- Product gross profit.
+- Net profit.
+- Refund adjustments.
+- Return delivery cost.
+- Missing purchase cost.
+- Missing courier cost.
+- Pending versus realized profit.
+
+Never fabricate missing cost as zero.
+
+Unknown cost must remain unknown.
+
+Never expose supplier cost or profit to customers.
+
+Test at least 15 financial scenarios, including:
+
+- Normal COD.
+- Multiple items.
+- Coupon discount.
+- Full discount.
+- Missing supplier cost.
+- Missing courier cost.
+- Delivery loss.
+- Cancellation.
+- Return.
+- Refund.
+- Duplicate refund.
+- Partial adjustment.
+- Large safe integer values.
+- Rounding boundaries.
+- Negative profit.
+
+Document the exact formula used.
+
+---
+
+# 23. Customer Experience
+
+Verify:
+
+- Homepage.
+- Product listing.
+- Product detail.
+- Search.
+- Cart.
+- Wishlist.
+- Checkout.
+- Login.
+- Registration.
+- Address management.
+- Order history.
+- Order details.
+- Cancellation request.
+- Return request.
+- Tracking.
+- Mobile navigation.
+- Back buttons.
+- Empty states.
+- Loading states.
+- Error states.
+- Authentication guards.
+
+Preserve existing UI design.
+
+Verify no Netlify badge overlaps critical mobile navigation.
+
+---
+
+# 24. Admin Experience
+
+Verify:
+
+- Overview.
+- Orders.
+- Products.
+- Categories.
+- Customers.
+- Coupons.
+- Inventory.
+- Suppliers.
+- Financial summaries.
+- Returns.
+- Settings.
+- Audit timeline.
+
+Ensure unauthorized customers cannot access administrator functionality.
+
+Ensure disabled administrators are denied.
+
+Ensure private data remains restricted.
+
+Ensure forms have validation and safe failure states.
+
+---
+
+# 25. Firestore Index Readiness
+
+Audit all actual application queries.
+
+Compare with firestore.indexes.json.
+
+Identify:
+
+- Required composite indexes.
+- Existing indexes.
+- Missing indexes.
+- Unused indexes.
+- Query ordering requirements.
+- Collection versus collection-group scope.
+
+Include product visibility query changes.
+
+Generate a proposed index update if necessary.
+
+Do not deploy indexes.
+
+Provide exact staging deployment instructions for later owner approval.
+
+---
+
+# 26. Security Regression Suite
+
+Test:
+
+- Unauthorized administrator access.
+- Customer cross-account access.
+- Product draft exposure.
+- Product list query bypass.
+- Supplier cost exposure.
+- Financial snapshot exposure.
+- Price tampering.
+- Delivery charge tampering.
+- Coupon tampering.
+- Inventory manipulation.
+- Duplicate orders.
+- Idempotency conflicts.
+- Unauthorized cancellation.
+- Unauthorized refund.
+- Invalid status transition.
+- Missing authentication.
+- Invalid token.
+- Oversized request.
+- Incorrect HTTP method.
+- Invalid origin.
+- Sensitive logging.
+- Client bundle secrets.
+- Default database fallback.
+- External supplier accidental activation.
+
+Add regression tests for every defect discovered during this batch.
+
+---
+
+# 27. Real Browser & Responsive Testing
+
+Use an actual browser where available.
+
+Test desktop and mobile viewports.
+
+Cover:
+
+- Homepage.
+- Product list.
+- Product detail.
+- Cart.
+- Checkout.
+- Login.
+- Account.
+- Orders.
+- Admin login.
+- Admin products.
+- Admin inventory.
+- Admin orders.
+
+Verify:
+
+- Navigation.
+- Back buttons.
+- Mobile bottom navigation.
+- No overlapping controls.
+- No console errors.
+- No horizontal overflow.
+- No exposed secrets.
+- No broken routes.
+
+Distinguish:
+
+- Unauthenticated browser tests.
+- Emulator-authenticated browser tests.
+- Real Google OAuth tests.
+- Live staging tests.
+
+Never merge these categories into one misleading success count.
+
+---
+
+# 28. Staging Environment Preparation
+
+Prepare a complete controlled staging deployment plan.
+
+Include:
+
+- Separate staging Netlify site.
+- Separate staging Firebase project or explicitly isolated staging database.
+- Named database configuration.
+- Keyless server authentication where supported.
+- Hosting runtime.
+- Environment variable names only.
+- Allowed origins.
+- Firebase authorized domains.
+- Rules release procedure.
+- Index release procedure.
+- Feature flag activation order.
+- Smoke test order.
+- Monitoring.
+- Rollback.
+
+Initial staging deployment configuration should keep sensitive features disabled.
+
+Do not deploy anything automatically.
+
+Do not use production as a substitute for staging.
+
+---
+
+# 29. Controlled Staging Acceptance Tests
+
+Prepare exact tests for:
+
+- Real Google login.
+- Manual administrator login.
+- Ordinary customer registration.
+- Disabled admin denial.
+- Product publication.
+- Draft product invisibility.
+- Manual supplier mapping.
+- Delivery charge configuration.
+- Secure COD order.
+- Duplicate order retry.
+- Concurrent stock reservation.
+- Coupon use.
+- Cancellation.
+- Return.
+- Refund adjustment.
+- Customer order history.
+- Administrator order timeline.
+- Private supplier cost protection.
+- Financial summary accuracy.
+
+Prepare fixtures and cleanup instructions.
+
+Do not execute against production.
+
+---
+
+# 30. Real Product Pilot Preparation
+
+Prepare an owner-operated pilot workflow for 1–3 genuine products.
+
+The owner must confirm:
+
+- Actual product name.
+- Actual supplier.
+- Actual supplier SKU.
+- Actual purchase cost.
+- Actual selling price.
+- Actual available stock.
+- Actual delivery charges.
+- Actual product images.
+- Actual fulfillment process.
+
+Create a readiness validator.
+
+The validator must detect incomplete product data.
+
+Do not invent any commercial data.
+
+Do not purchase inventory.
+
+Do not place a real supplier order.
+
+Do not publish real products without explicit authorization.
+
+---
+
+# 31. Feature Flag & Activation Matrix
+
+Verify all client and server flags.
+
+At minimum audit:
+
+- FF_SECURE_CHECKOUT_ENABLED
+- VITE_FF_SECURE_CHECKOUT_ENABLED
+- FF_INVENTORY_RESERVATION_ENABLED
+- FF_SUPPLIER_INTEGRATION_ENABLED
+- FF_MANUAL_FULFILLMENT_ENABLED
+- FF_LEGACY_CHECKOUT_ENABLED
+- VITE_FF_LEGACY_CHECKOUT_ENABLED
+- onlinePaymentEnabled
+- advanceDeliveryEnabled
+- autoSupplierSubmissionEnabled
+- freeDeliveryEnabled
+
+For each flag document:
+
+- Current value.
+- Scope.
+- Dependency.
+- Activation condition.
+- Security impact.
+- Rollback procedure.
+
+Do not flip production flags.
+
+---
+
+# 32. Monitoring & Incident Recovery
+
+Verify safe structured logging.
+
+Never log:
+
+- Passwords.
+- Tokens.
+- Authorization headers.
+- Customer addresses.
+- Phone numbers.
+- Supplier credentials.
+- Private financial data.
+- Service account secrets.
+
+Prepare incident procedures for:
+
+- Checkout outage.
+- Duplicate orders.
+- Inventory inconsistency.
+- Rules regression.
+- Unauthorized access.
+- Credential exposure.
+- Failed supplier fulfillment.
+- Incorrect delivery charges.
+- Refund duplication.
+- Netlify function failure.
+
+Provide realistic recovery instructions.
+
+---
+
+# 33. Full Automated Verification
+
+Run all available checks.
+
+At minimum:
+
+- Unit tests.
+- Integration tests.
+- Baseline rules emulator.
+- Proposed rules emulator.
+- Auth emulator.
+- Firestore Admin transaction emulator.
+- Concurrency tests.
+- Security regressions.
+- Financial tests.
+- Clean npm ci.
+- TypeScript.
+- Production build.
+- Rules lint.
+- Netlify function bundle.
+- Handler smoke tests.
+- Dependency audit.
+- Secret scan.
+- Browser tests.
+
+Report each command separately.
+
+Report exact pass/fail/skip counts.
+
+Do not claim success for tests not executed.
+
+Fix failures where reasonably possible and rerun.
+
+---
+
+# 34. Release Artifact Preparation
+
+Because the imported environment may not contain .git:
+
+Create a complete release manifest containing:
+
+- Added files.
+- Modified files.
+- Removed files.
+- Configuration changes.
+- Dependency changes.
+- Rules changes.
+- Index changes.
+- Test changes.
+- Feature flag changes.
+- Migration scripts.
+- Deployment instructions.
+- Rollback instructions.
+
+If Git becomes available, use real diffs and commit information.
+
+Never fabricate source-control evidence.
+
+---
+
+# 35. Mandatory Safety Boundaries
+
+Unless separately authorized by the owner:
+
+DO NOT:
+
+- Deploy to Netlify.
+- Publish Firestore rules.
+- Deploy Firestore indexes.
+- Write to production Firestore.
+- Modify production authentication.
+- Create production credentials.
+- Rotate credentials.
+- Connect real supplier APIs.
+- Submit supplier orders.
+- Enable online payment.
+- Enable advance delivery payment.
+- Enable automatic supplier submission.
+- Activate production secure checkout.
+- Disable production legacy checkout.
+- Create real catalog products.
+- Purchase inventory.
+- Place real customer orders.
+
+All implementation and testing must remain local, isolated or emulator-based.
+
+---
+
+# 36. Execution Strategy
+
+Do not divide this work into another sequence of tiny approval requests.
+
+Execute continuously.
+
+For each module:
+
+1. Inspect actual implementation.
+2. Identify defects.
+3. Implement the correction.
+4. Add regression tests.
+5. Run relevant tests.
+6. Fix failures.
+7. Continue to the next module.
+
+Prioritize the critical product visibility vulnerability and transactional return issue first.
+
+Then continue through the remaining modules.
+
+Do not stop merely because one external owner-side action is unavailable.
+
+Complete everything that can safely be completed locally.
+
+---
+
+# 37. Mandatory Final Report
+
+Return a comprehensive evidence-based report titled:
+
+**BazarMart BD — Final Security, Staging & Real Product Readiness Report**
+
+Include:
+
+## A. Executive Summary
+
+## B. Starting-State Verification
+
+## C. Critical Product Visibility Fix
+Show the original failing behavior and corrected emulator results.
+
+## D. Transactional Return Verification
+
+## E. Inventory & Coupon Concurrency Results
+
+## F. Firestore Rules Security Matrix
+
+## G. Named Database Verification
+
+## H. Runtime Compatibility Matrix
+
+## I. Clean Build & CI Results
+
+## J. Netlify Runtime Results
+
+## K. Authentication Results
+
+## L. Product Management Readiness
+
+## M. Supplier & Manual Fulfillment Readiness
+
+## N. Delivery & COD Verification
+
+## O. Financial Formula Audit
+
+## P. Customer Experience Results
+
+## Q. Administrator Experience Results
+
+## R. Firestore Index Review
+
+## S. Browser & Responsive Results
+
+## T. Security Regression Results
+
+## U. Staging Deployment Plan
+
+## V. Real Product Pilot Checklist
+
+## W. Feature Flag Matrix
+
+## X. Remaining External Blockers
+
+## Y. Exact Changed Files
+
+## Z. Exact Test Commands and Results
+
+## AA. Rollback Plan
+
+## AB. Owner Manual Actions
+
+## AC. Final Acceptance Decision
+
+Use one of these evidence-based decisions:
+
+- NOT READY
+- READY FOR LOCAL REVIEW
+- READY FOR CONTROLLED STAGING REVIEW
+- READY FOR STAGING DEPLOYMENT WITH OWNER APPROVAL
+- READY FOR CONTROLLED PRODUCTION PILOT WITH OWNER APPROVAL
+
+Do not select a stronger acceptance level than the evidence supports.
+
+End the report with explicit confirmation of:
+
+- Production database unchanged.
+- Live Firestore rules unchanged.
+- Netlify production unchanged.
+- External supplier APIs untouched.
+- Credentials unchanged.
+- Production feature flags unchanged.
+- Online payment disabled.
+- Advance delivery payment disabled.
+- Automatic supplier submission disabled.
+
+Begin the complete implementation and verification now.

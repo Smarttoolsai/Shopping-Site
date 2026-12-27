@@ -101,6 +101,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
     externalSku: string;
     supplierCostBdt: string;
     costOverrideBdt: string;
+    supplierStock: string;
     supplierActive: boolean;
     variantMappings: VariantSupplierMapping[];
   }>({
@@ -109,6 +110,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
     externalSku: '',
     supplierCostBdt: '0',
     costOverrideBdt: '',
+    supplierStock: '',
     supplierActive: true,
     variantMappings: [],
   });
@@ -254,6 +256,10 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
         existing && typeof existing.costOverridePaisa === 'number'
           ? String(paisaToBdt(existing.costOverridePaisa))
           : '',
+      supplierStock:
+        existing && typeof existing.supplierStock === 'number'
+          ? String(existing.supplierStock)
+          : '',
       supplierActive: existing ? existing.supplierActive : true,
       variantMappings: p.variants.map((v) => {
         const prev = existing?.variantMappings.find((vm) => vm.localVariantId === v.id);
@@ -279,6 +285,9 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
       const costOverridePaisa = mappingDraft.costOverrideBdt.trim()
         ? bdtToPaisa(Math.max(0, Number(mappingDraft.costOverrideBdt)))
         : undefined;
+      const supplierStock = mappingDraft.supplierStock.trim()
+        ? Math.max(0, Math.round(Number(mappingDraft.supplierStock)))
+        : undefined;
       const saved = await adminSaveProductSupplierMapping({
         localProductId: mappingProduct.id,
         primarySupplierId: mappingDraft.primarySupplierId,
@@ -286,6 +295,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
         externalSku: mappingDraft.externalSku.trim() || undefined,
         supplierCostPaisa,
         costOverridePaisa,
+        ...(supplierStock !== undefined ? { supplierStock } : {}),
         supplierActive: mappingDraft.supplierActive,
         variantMappings: mappingDraft.variantMappings,
       });
@@ -511,6 +521,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                       <th className="px-3.5 py-2.5 font-semibold">Primary Supplier</th>
                       <th className="px-3.5 py-2.5 font-semibold">External ID / SKU</th>
                       <th className="px-3.5 py-2.5 font-semibold">Private Cost</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Supplier Stock</th>
                       <th className="px-3.5 py-2.5 font-semibold">Sync State</th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">Action</th>
                     </tr>
@@ -546,6 +557,9 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                             <span className={costDisplay === 'Missing' ? 'text-amber-700' : 'text-[#0F172A]'}>
                               {costDisplay}
                             </span>
+                          </td>
+                          <td className="px-3.5 py-3 tabular-nums text-[#334155]">
+                            {typeof m?.supplierStock === 'number' ? m.supplierStock : '—'}
                           </td>
                           <td className="px-3.5 py-3">
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
@@ -827,6 +841,22 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                   }
                   placeholder="Leave blank to use base cost"
                   className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-[#334155] mb-1">
+                  Supplier Stock (optional manual snapshot)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={mappingDraft.supplierStock}
+                  onChange={(e) =>
+                    setMappingDraft((d) => ({ ...d, supplierStock: e.target.value }))
+                  }
+                  placeholder="Leave blank if unknown"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
                 />
               </div>
             </div>

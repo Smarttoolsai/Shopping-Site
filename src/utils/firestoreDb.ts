@@ -38,6 +38,10 @@ import {
   validateProductSupplierMapping,
   validateSupplierConfig,
 } from './supplierHelpers';
+import {
+  isPubliclyVisibleProduct,
+  PUBLIC_VISIBLE_PRODUCT_STATUSES,
+} from './productValidation';
 import { evaluateCoupon, type CouponEvaluationResult } from './coupons';
 import {
   buildDeterministicOrderId,
@@ -119,6 +123,14 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
     returnWindowDays: Number(d.returnWindowDays ?? 7),
     isSampleData: Boolean(d.isSampleData),
     isArchived: Boolean(d.isArchived),
+    ...(typeof d.status === 'string' &&
+    ['draft', 'active', 'inactive', 'out_of_stock', 'archived'].includes(d.status)
+      ? { status: d.status as PublicProduct['status'] }
+      : {}),
+    ...(typeof d.availability === 'string' &&
+    ['in_stock', 'low_stock', 'out_of_stock', 'manual_check'].includes(d.availability)
+      ? { availability: d.availability as PublicProduct['availability'] }
+      : {}),
     createdAt: toIso(d.createdAt),
     updatedAt: toIso(d.updatedAt),
   };
@@ -231,9 +243,16 @@ function mapOrderDoc(id: string, d: Record<string, unknown>): Order {
 
 export async function fetchPublicProducts(): Promise<PublicProduct[]> {
   try {
-    const q = query(collection(db, 'products'), where('isArchived', '==', false), limit(120));
+    const q = query(
+      collection(db, 'products'),
+      where('isArchived', '==', false),
+      where('status', 'in', [...PUBLIC_VISIBLE_PRODUCT_STATUSES]),
+      limit(120)
+    );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => mapProductDoc(d.id, d.data() as Record<string, unknown>));
+    return snap.docs
+      .map((d) => mapProductDoc(d.id, d.data() as Record<string, unknown>))
+      .filter((p) => isPubliclyVisibleProduct(p));
   } catch (err) {
     if (isPermissionDenied(err)) {
       return [];
@@ -589,6 +608,7 @@ export async function adminSaveProduct(input: {
   deliveryEstimateOutside?: string;
   returnWindowDays?: number;
   tags: PublicProduct['tags'];
+  status?: PublicProduct['status'];
   isArchived?: boolean;
 }): Promise<string> {
   const safeUrl = sanitizeImageUrl(input.imageUrl);
@@ -695,7 +715,11 @@ export async function adminSaveProduct(input: {
       Math.max(0, Math.round(Number(input.returnWindowDays ?? existingData?.returnWindowDays ?? 7)))
     ),
     isSampleData: existingData ? Boolean(existingData.isSampleData) : false,
-    isArchived: Boolean(input.isArchived),
+    isArchived: Boolean(input.isArchived) || input.status === 'archived',
+    status:
+      input.isArchived || input.status === 'archived'
+        ? 'archived'
+        : input.status || (Math.max(0, Math.round(Number(input.stock) || 0)) === 0 ? 'out_of_stock' : 'active'),
     createdAt: existingData?.createdAt || nowIso,
     updatedAt: serverTimestamp(),
   });
@@ -1303,7 +1327,7 @@ export async function adminSaveStoreSettings(settings: StoreSettings): Promise<v
     deliveryChargeInsideDhaka: Math.max(0, Math.round(Number(settings.deliveryChargeInsideDhaka) || 0)),
     deliveryChargeOutsideDhaka: Math.max(0, Math.round(Number(settings.deliveryChargeOutsideDhaka) || 0)),
     freeDeliveryThreshold: Math.max(0, Math.round(Number(settings.freeDeliveryThreshold) || 0)),
-    freeDeliveryEnabled: settings.freeDeliveryEnabled !== false,
+    freeDeliveryEnabled: Boolean(settings.freeDeliveryEnabled),
     deliveryRatesConfirmed: Boolean(settings.deliveryRatesConfirmed),
     defaultReturnDays: Math.max(0, Math.round(Number(settings.defaultReturnDays) || 7)),
     announcementText: clip(settings.announcementText || '', 240),
@@ -1527,6 +1551,8 @@ export async function adminSaveProductSupplierMapping(
     supplierCostPaisa: validated.supplierCostPaisa,
     costOverridePaisa: validated.costOverridePaisa,
     applicableExpensesPaisa: validated.applicableExpensesPaisa,
+    supplierStock: validated.supplierStock,
+    lastStockCheckedAt: validated.lastStockCheckedAt,
     variantMappings: validated.variantMappings,
     supplierActive: validated.supplierActive,
     autoSyncStock: false,

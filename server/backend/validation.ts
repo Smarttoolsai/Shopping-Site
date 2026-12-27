@@ -78,6 +78,16 @@ function validateItems(rawItems: unknown): ValidatedQuoteItemInput[] {
   }
   return rawItems.map((entry, idx) => {
     const item = asRecord(entry, `items[${idx}]`);
+    rejectForbiddenFields(item, [
+      'unitPrice',
+      'price',
+      'sellingPrice',
+      'compareAtPrice',
+      'lineTotal',
+      'supplierCost',
+      'profit',
+      'discount',
+    ]);
     const productId = typeof item.productId === 'string' ? item.productId.trim() : '';
     if (!isSafeDocumentId(productId)) {
       throw new ValidationError(`Invalid productId at items[${idx}].`);

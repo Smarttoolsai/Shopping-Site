@@ -309,4 +309,58 @@ export class InventoryService {
       return { inventory: next, movement };
     });
   }
+
+  /**
+   * Idempotent expiry-cleanup helper for an explicit bounded list of candidate
+   * reservation IDs. Does NOT start any scheduled job or full-collection scan.
+   */
+  async expireStaleReservations(params: {
+    reservationIds: string[];
+    actorId: string;
+    nowIso?: string;
+    maxBatchSize?: number;
+  }): Promise<{
+    checked: number;
+    expired: number;
+    skipped: number;
+    errors: Array<{ reservationId: string; message: string }>;
+  }> {
+    this.assertEnabled();
+    const limit = Math.max(1, Math.min(params.maxBatchSize ?? 100, 400));
+    const uniqueIds = [...new Set(params.reservationIds.filter(Boolean))].slice(0, limit);
+    const nowIso = params.nowIso || new Date().toISOString();
+
+    let expired = 0;
+    let skipped = 0;
+    const errors: Array<{ reservationId: string; message: string }> = [];
+
+    for (const reservationId of uniqueIds) {
+      try {
+        const res = await this.releaseReservation({
+          reservationId,
+          reason: 'Reservation expired before confirmation.',
+          actorId: params.actorId,
+          expired: true,
+          nowIso,
+        });
+        if (res.released) {
+          expired++;
+        } else {
+          skipped++;
+        }
+      } catch (err) {
+        errors.push({
+          reservationId,
+          message: err instanceof Error ? err.message : 'Unknown error releasing reservation',
+        });
+      }
+    }
+
+    return {
+      checked: uniqueIds.length,
+      expired,
+      skipped,
+      errors,
+    };
+  }
 }

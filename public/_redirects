@@ -1,1 +1,8 @@
+/.netlify/functions/* /.netlify/functions/:splat 200
+/api/v2/health /.netlify/functions/health 200
+/api/v2/pricing/quote /.netlify/functions/pricing-quote 200
+/api/v2/orders/cancel /.netlify/functions/orders-cancel 200
+/api/v2/orders/return /.netlify/functions/orders-return 200
+/api/v2/orders /.netlify/functions/orders 200
+/api/v2/admin/suppliers/status /.netlify/functions/admin-suppliers-status 200
 /* /index.html 200

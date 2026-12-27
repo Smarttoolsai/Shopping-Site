@@ -49,7 +49,7 @@ jobs:
           firebase --version
 
       - name: Run real Firestore Emulator security tests (isolated demo project)
-        run: npm run test:emulator
+        run: npm run test:emulator:all
 
       - name: Build production bundle
         run: npm run build

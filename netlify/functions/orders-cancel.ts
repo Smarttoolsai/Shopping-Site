@@ -4,6 +4,8 @@ import {
   verifyCallerIdentity,
   type AuthVerificationDeps,
 } from '../../server/backend/firebaseAdmin';
+import { tryCreateFirestoreCommerceRuntime } from '../../server/backend/runtimeDeps';
+import { sanitizeCustomerOrderResponse } from '../../server/services/commerce/FirestoreTransactionAdapter';
 import type { OrderProcessingService } from '../../server/services/commerce/OrderProcessingService';
 import { isSafeDocumentId } from '../../src/utils/validation';
 import { createFunctionRunner, jsonResponse, readJsonBodyWithLimit } from './_shared/http';
@@ -12,6 +14,7 @@ export interface OrderCancelHandlerDeps {
   envProvider?: () => NodeJS.ProcessEnv;
   authDeps?: AuthVerificationDeps;
   orderService?: OrderProcessingService;
+  disableAutoRuntime?: boolean;
 }
 
 /**
@@ -32,7 +35,17 @@ export function createOrdersCancelHandler(deps: OrderCancelHandlerDeps = {}) {
         throw new UnauthorizedError('Authentication token is required to cancel an order.');
       }
 
-      if (!deps.authDeps || !deps.orderService) {
+      let authDeps = deps.authDeps;
+      let orderService = deps.orderService;
+      if ((!authDeps || !orderService) && !deps.disableAutoRuntime) {
+        const runtime = tryCreateFirestoreCommerceRuntime(config);
+        if (runtime) {
+          authDeps = authDeps ?? runtime.authDeps;
+          orderService = orderService ?? runtime.orderService;
+        }
+      }
+
+      if (!authDeps || !orderService) {
         return jsonResponse(
           501,
           {
@@ -48,7 +61,7 @@ export function createOrdersCancelHandler(deps: OrderCancelHandlerDeps = {}) {
 
       const actor = await verifyCallerIdentity(
         authHeader,
-        deps.authDeps,
+        authDeps,
         { requireVerifiedEmail: false }
       );
       if (!actor.isAdmin && !actor.emailVerified) {
@@ -62,13 +75,13 @@ export function createOrdersCancelHandler(deps: OrderCancelHandlerDeps = {}) {
         throw new ValidationError('Invalid orderId.');
       }
 
-      const updated = await deps.orderService.transitionStatus({
+      const updated = await orderService.transitionStatus({
         actor,
         orderId,
         nextStatus: 'cancelled',
         customerNote: reason || 'Cancelled upon request.',
       });
-      return jsonResponse(200, { order: updated, requestId }, corsHeaders);
+      return jsonResponse(200, { order: sanitizeCustomerOrderResponse(updated), requestId }, corsHeaders);
     },
     deps.envProvider
   );

@@ -13,6 +13,7 @@ import healthHandler from './health';
 import { createPricingQuoteHandler } from './pricing-quote';
 import { createOrdersHandler } from './orders';
 import { createOrdersCancelHandler } from './orders-cancel';
+import { createOrdersReturnHandler } from './orders-return';
 import { createAdminSuppliersStatusHandler } from './admin-suppliers-status';
 
 const VALID_TOKEN = 't'.repeat(40);
@@ -174,7 +175,7 @@ describe('Netlify Functions (Web Request/Response security & behavior)', () => {
   });
 
   it('enforces 401 (no token), 415 (bad content-type), 413 (oversize), 400 (tampered total), and 501 (pending adapter)', async () => {
-    const ordersPending = createOrdersHandler({ envProvider: () => BASE_ENV });
+    const ordersPending = createOrdersHandler({ envProvider: () => BASE_ENV, disableAutoRuntime: true });
 
     // Missing token -> 401 before parsing
     const r401 = await ordersPending(
@@ -305,9 +306,29 @@ describe('Netlify Functions (Web Request/Response security & behavior)', () => {
     assert.equal(text.includes('stack'), false);
   });
 
-  it('pricing-quote and orders-cancel enforce auth and return expected codes without stack traces', async () => {
+  it('pricing-quote fails closed without verifier (401), succeeds with authDeps, and orders-cancel/return enforce auth', async () => {
+    const quoteNoVerifier = createPricingQuoteHandler({
+      envProvider: () => BASE_ENV,
+      disableAutoRuntime: true,
+      pricingService: new PricingService({
+        getProductById: async () => SAMPLE_PRODUCT,
+        getCouponByCode: async () => null,
+        getDeliveryConfig: async () => DEFAULT_DELIVERY_CHARGE_CONFIG,
+      }),
+    });
+    const qFailClosed = await quoteNoVerifier(
+      new Request('https://bazarmartbd.com/api/v2/pricing/quote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${VALID_TOKEN}` },
+        body: JSON.stringify({ items: [{ productId: 'prod_1', quantity: 1 }], deliveryZone: 'inside-dhaka' }),
+      })
+    );
+    assert.equal(qFailClosed.status, 401);
+
     const quote = createPricingQuoteHandler({
       envProvider: () => BASE_ENV,
+      disableAutoRuntime: true,
+      authDeps: makeAuthDeps({ emailVerified: true }),
       pricingService: new PricingService({
         getProductById: async () => SAMPLE_PRODUCT,
         getCouponByCode: async () => null,
@@ -335,6 +356,7 @@ describe('Netlify Functions (Web Request/Response security & behavior)', () => {
 
     const cancel = createOrdersCancelHandler({
       envProvider: () => BASE_ENV,
+      disableAutoRuntime: true,
       authDeps: makeAuthDeps({ emailVerified: false }),
       orderService: new OrderProcessingService(
         makeOrderRepo(),
@@ -354,5 +376,41 @@ describe('Netlify Functions (Web Request/Response security & behavior)', () => {
       })
     );
     assert.equal(c403.status, 403);
+
+    const retDisabled = createOrdersReturnHandler({
+      envProvider: () => DISABLED_ENV,
+      disableAutoRuntime: true,
+    });
+    const ret503 = await retDisabled(
+      new Request('https://bazarmartbd.com/api/v2/orders/return', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${VALID_TOKEN}` },
+        body: JSON.stringify({ orderId: 'ord_1', reason: 'Damaged item', idempotencyKey: 'ret_idem_001' }),
+      })
+    );
+    assert.equal(ret503.status, 503);
+
+    const retUnverified = createOrdersReturnHandler({
+      envProvider: () => BASE_ENV,
+      disableAutoRuntime: true,
+      authDeps: makeAuthDeps({ emailVerified: false }),
+      orderService: new OrderProcessingService(
+        makeOrderRepo(),
+        new PricingService({
+          getProductById: async () => SAMPLE_PRODUCT,
+          getCouponByCode: async () => null,
+          getDeliveryConfig: async () => DEFAULT_DELIVERY_CHARGE_CONFIG,
+        }),
+        { secureCheckoutEnabled: () => true }
+      ),
+    });
+    const ret403 = await retUnverified(
+      new Request('https://bazarmartbd.com/api/v2/orders/return', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${VALID_TOKEN}` },
+        body: JSON.stringify({ orderId: 'ord_1', reason: 'Damaged item', idempotencyKey: 'ret_idem_001' }),
+      })
+    );
+    assert.equal(ret403.status, 403);
   });
 });

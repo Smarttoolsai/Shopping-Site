@@ -1,0 +1,1134 @@
+# BazarMart BD — Combined Batch 05, 06 & 07
+
+## Master Objective
+
+Act as a senior full-stack engineer, Firebase security engineer, Netlify production architect, QA automation engineer and e-commerce operations architect.
+
+Inspect the existing BazarMart BD repository and Batch 01–04 implementation.
+
+Complete Batch 05, Batch 06 and Batch 07 continuously in one consolidated development cycle.
+
+Do not stop after individual modules. Do not repeatedly ask for approval for local implementation, debugging, testing, dependency installation or non-production gap closure.
+
+Finish as much as technically possible within the authorized local development environment and return one consolidated evidence-based report.
+
+Do not rebuild already working architecture without evidence of a defect.
+
+## Existing Context
+
+The project reportedly includes:
+
+- React 19
+- TypeScript
+- Vite
+- Tailwind CSS
+- Firebase Authentication
+- Named Firestore database
+- Netlify Functions
+- Manual and Google admin login
+- Multi-supplier architecture
+- Manual supplier workflow
+- Product management
+- Inventory architecture
+- Trusted pricing service
+- COD checkout architecture
+- Financial snapshots
+- Order lifecycle
+- Proposed Firestore security rules
+- Feature flags
+- 146 reported passing tests after Batch 04
+
+Treat all previous completion claims as unverified until supported by source code and current test evidence.
+
+---
+
+# BATCH 05 — PRODUCTION READINESS & GAP CLOSURE
+
+## 05.1 Independent Implementation Audit
+
+Trace actual source code and runtime behavior for:
+
+- Authentication.
+- Admin UID authorization.
+- Customer registration.
+- Product retrieval.
+- Product publication.
+- Supplier mappings.
+- Inventory.
+- Cart.
+- Wishlist.
+- Trusted pricing.
+- COD checkout.
+- Delivery calculation.
+- Coupon redemption.
+- Firestore transactions.
+- Idempotency.
+- Order creation.
+- Cancellation.
+- Returns.
+- Financial snapshots.
+- Netlify Functions.
+- Feature flags.
+
+Identify actual gaps, vulnerabilities and incomplete integrations.
+
+Fix confirmed defects rather than rewriting working modules.
+
+## 05.2 Runtime and Dependency Resolution
+
+Resolve:
+
+- Node engine compatibility.
+- npm lockfile consistency.
+- Deterministic npm ci.
+- Firebase package engine warnings.
+- Netlify Node runtime alignment.
+- Java runtime requirements.
+- Firebase Emulator compatibility.
+- Test runner consistency.
+- Dependency vulnerabilities.
+- Build warnings.
+- Function bundling compatibility.
+
+Record actual versions and commands.
+
+Never delete lockfiles merely to bypass errors.
+
+## 05.3 Firestore Security Emulator
+
+Run actual emulator tests using an isolated demo environment.
+
+Verify:
+
+- Enabled admin UID access.
+- Disabled admin denial.
+- Unauthorized user denial.
+- Customer order ownership.
+- Public active product reads.
+- Draft product denial.
+- Inactive product denial.
+- Archived product denial.
+- Supplier mapping privacy.
+- Supplier cost privacy.
+- Financial snapshot privacy.
+- Inventory write restrictions.
+- Coupon usage restrictions.
+- Idempotency record restrictions.
+- Return request restrictions.
+- Order event restrictions.
+- Server-only collection protection.
+
+Test both baseline and proposed rules separately.
+
+Do not publish rules.
+
+## 05.4 Real Transaction Adapter Testing
+
+Test FirestoreTransactionAdapter against an actual emulator.
+
+Verify:
+
+- Named database behavior.
+- Atomic order creation.
+- Atomic stock reservation.
+- Transaction retries.
+- Failure rollback.
+- Duplicate request handling.
+- Idempotency key reuse.
+- Payload mismatch rejection.
+- Concurrent stock requests.
+- Coupon usage concurrency.
+- Inventory release.
+- Cancellation consistency.
+- Financial snapshot consistency.
+
+Required concurrency scenarios:
+
+- Stock 3, concurrent demand 10.
+- Same order submitted multiple times.
+- Two customers competing for final item.
+- Two customers competing for final coupon.
+- Same idempotency key with different payload.
+
+Report actual results.
+
+## 05.5 Secure Checkout Verification
+
+Trace:
+
+Browser → Firebase Auth → Netlify Function → token verification → trusted Firestore retrieval → server pricing → delivery calculation → atomic transaction → order response.
+
+Verify:
+
+- Browser price is ignored or rejected.
+- Browser delivery charge is ignored or rejected.
+- Browser discount is ignored or rejected.
+- Inactive product rejected.
+- Draft product rejected.
+- Invalid variant rejected.
+- Expired coupon rejected.
+- Invalid stock rejected.
+- Invalid address rejected.
+- Duplicate order prevented.
+- No insecure legacy fallback.
+- Disabled feature returns safe error.
+- Customer cannot access another customer's order.
+
+Do not enable production secure checkout.
+
+## 05.6 Netlify Runtime Verification
+
+Test actual Netlify-compatible runtime, not just Express and esbuild.
+
+Verify:
+
+- Function discovery.
+- Handler exports.
+- Node runtime.
+- Module compatibility.
+- Shared imports.
+- Firebase Admin initialization.
+- Named database configuration.
+- Environment validation.
+- Authentication.
+- HTTP methods.
+- CORS.
+- OPTIONS handling.
+- Request size limits.
+- Safe errors.
+- Cold-start behavior where measurable.
+- API redirects.
+- SPA redirects.
+- Function packaging.
+
+Cover all existing API functions.
+
+## 05.7 Firebase Admin & IAM Preparation
+
+Document:
+
+- Required Firebase project configuration.
+- Required named database.
+- Service credential requirements.
+- Least-privilege IAM considerations.
+- Environment variable names only.
+- Missing credential behavior.
+- Local runtime requirements.
+- Netlify runtime requirements.
+- Credential rotation considerations.
+- Owner-side manual actions.
+
+Never expose, create or rotate production credentials.
+
+## 05.8 Security Regression
+
+Test and fix:
+
+- Price manipulation.
+- Delivery manipulation.
+- Coupon abuse.
+- Negative amounts.
+- Unsafe integers.
+- Stock overselling.
+- Duplicate orders.
+- Cross-user order access.
+- Admin bypass.
+- Disabled admin access.
+- Supplier cost leakage.
+- Credential leakage.
+- Malformed requests.
+- Oversized requests.
+- Invalid tokens.
+- Missing tokens.
+- Disabled endpoint access.
+- Stack trace leakage.
+- Client bundle secrets.
+
+Add regression tests for confirmed defects.
+
+## 05.9 Authenticated E2E Testing
+
+Use isolated test users and non-production data.
+
+Customer:
+
+- Registration.
+- Login.
+- Account.
+- Address.
+- Product browsing.
+- Search.
+- Product details.
+- Cart.
+- Wishlist.
+- Checkout.
+- Order confirmation.
+- Order history.
+- Cancellation.
+- Return request.
+
+Admin:
+
+- Manual login.
+- Google login where safely testable.
+- Enabled UID authorization.
+- Disabled UID denial.
+- Dashboard.
+- Product creation.
+- Product editing.
+- Publication.
+- Supplier mapping.
+- Inventory.
+- Order management.
+- Financial preview.
+
+Clearly distinguish mocked authentication from actual OAuth testing.
+
+## 05.10 Browser and Mobile Verification
+
+Test 320, 375, 390, 412, 768, 1024, 1280 and 1440 px.
+
+Verify:
+
+- Functional interactions.
+- Navigation.
+- Back buttons.
+- Search.
+- Filters.
+- Product gallery.
+- Cart.
+- Checkout.
+- COD summary.
+- Admin forms.
+- Inventory tables.
+- Supplier mapping.
+- Dialogs.
+- Overflow.
+- Loading states.
+- Empty states.
+- Error states.
+- Console errors.
+- Failed requests.
+
+---
+
+# BATCH 06 — REAL PRODUCT ONBOARDING & CONTROLLED DEPLOYMENT PREPARATION
+
+## 06.1 Complete Real Product Management
+
+Verify and complete:
+
+- Draft product creation.
+- Product editing.
+- Product publication.
+- Unpublication.
+- Archiving.
+- Out-of-stock state.
+- Multiple images.
+- Categories.
+- Search.
+- Pagination.
+- Variants.
+- SKU.
+- Duplicate SKU protection.
+- Selling price.
+- Compare-at price.
+- Description.
+- Stock.
+- Supplier mapping.
+- Product preview.
+- Publish-readiness validation.
+- Public active-only filtering.
+
+Ensure sample data remains development-only where appropriate.
+
+Do not create fabricated real products.
+
+## 06.2 Practical Product Onboarding Workflow
+
+Admin workflow must support:
+
+1. Create draft.
+2. Enter product title.
+3. Select category.
+4. Enter SKU.
+5. Enter description.
+6. Add images.
+7. Set selling price.
+8. Set optional compare-at price.
+9. Set private supplier cost.
+10. Select supplier.
+11. Enter supplier product reference.
+12. Enter supplier variant reference.
+13. Configure stock.
+14. Configure variants.
+15. Preview product.
+16. Preview estimated profit.
+17. Validate readiness.
+18. Publish.
+19. Verify public visibility.
+20. Unpublish or archive if necessary.
+
+Provide clear validation messages in existing UI style.
+
+## 06.3 Product Image Readiness
+
+Inspect actual image implementation.
+
+Verify:
+
+- URL validation.
+- Safe protocols.
+- Multiple image support.
+- Image ordering.
+- Broken-image fallback.
+- Responsive rendering.
+- Product card performance.
+- Product detail gallery.
+- Existing upload functionality.
+- Storage authorization if applicable.
+- File type and size validation if uploads exist.
+
+Do not upload production images.
+
+Do not invent unsupported storage features.
+
+## 06.4 Multi-Supplier Operations
+
+Complete manual supplier operations:
+
+- Supplier creation.
+- Supplier activation.
+- Supplier deactivation.
+- Product mapping.
+- Variant mapping.
+- Supplier purchase cost.
+- Supplier stock.
+- Manual stock update.
+- Supplier reference.
+- Manual fulfillment.
+- Supplier order reference.
+- Supplier notes.
+- Mapping status.
+- Integration readiness.
+
+Preserve Manual, ShopeMart and Dropbazar architecture.
+
+External APIs remain disabled unless separately authorized and officially documented.
+
+Never fabricate external API endpoints, credentials, products, prices or stock.
+
+## 06.5 Product Pricing and Profitability
+
+Use integer paisa.
+
+Verify:
+
+- Selling price.
+- Compare-at price.
+- Product subtotal.
+- Discount.
+- Supplier purchase cost.
+- Customer delivery charge.
+- Estimated courier cost.
+- Product gross profit.
+- Delivery margin.
+- Estimated net profit.
+- Realized profit.
+- Refund adjustments.
+- Return adjustments.
+- Missing cost behavior.
+- Historical financial snapshots.
+
+Keep private costs outside public responses.
+
+Do not treat missing cost as zero without an explicit business rule.
+
+## 06.6 COD and Delivery Configuration
+
+Preserve the approved business policy:
+
+- Cash on Delivery is the primary intended payment method.
+- Product price can be paid on delivery.
+- Delivery charge can be paid on delivery.
+- Advance delivery payment is not mandatory.
+- Online payment disabled.
+- Advance payment disabled by default.
+- Free delivery disabled by default.
+- Delivery charge configurable by admin.
+- Delivery charge calculated on server.
+- Customer pays zero at order time.
+- Customer pays full payable on delivery.
+
+Example only:
+
+Product: ৳750
+Delivery: ৳130
+Total: ৳880
+Pay now: ৳0
+Pay on delivery: ৳880
+
+Do not hardcode example courier prices as verified production rates.
+
+## 06.7 Inventory Readiness
+
+Verify:
+
+- Available stock.
+- Reserved stock.
+- Stock adjustments.
+- Inventory movement history.
+- Low-stock detection.
+- Out-of-stock transition.
+- Variant stock.
+- Supplier stock.
+- Reservation expiration if implemented.
+- Cancellation release.
+- Return handling.
+- Concurrency.
+- No negative stock.
+- No unauthorized inventory writes.
+
+## 06.8 Controlled Deployment Preparation
+
+Prepare a release plan without executing live deployment.
+
+Include:
+
+- Existing production backup checklist.
+- Firestore rules backup.
+- Named database confirmation.
+- Required indexes.
+- IAM prerequisites.
+- Environment variables by name only.
+- Netlify configuration.
+- Runtime version.
+- Function deployment dependencies.
+- Frontend deployment dependencies.
+- Rules deployment dependencies.
+- Feature flag sequence.
+- Product migration strategy.
+- Legacy checkout transition.
+- Health verification.
+- Rollback sequence.
+- Post-deployment monitoring.
+
+Do not deploy production.
+
+Do not deploy staging unless separately authorized.
+
+## 06.9 Existing Data Compatibility
+
+Verify compatibility with:
+
+- Existing customers.
+- Existing products.
+- Existing categories.
+- Existing orders.
+- Existing receipts.
+- Existing cart data.
+- Existing wishlist data.
+- Existing admin records.
+- Existing supplier mappings.
+- Legacy product statuses.
+- Legacy order statuses.
+
+Prepare idempotent migration or backfill scripts only if needed.
+
+Do not run against live data.
+
+Document rollback limitations for migrations.
+
+## 06.10 Firestore Rules Release Package
+
+Compare current local baseline and all proposed rules.
+
+Produce:
+
+- Exact behavioral diff.
+- New permissions.
+- Changed permissions.
+- Removed permissions.
+- Backward compatibility effects.
+- Required indexes.
+- Server-only collections.
+- Customer-visible collections.
+- Admin-only collections.
+- Test evidence.
+- Merge instructions.
+- Release sequence.
+- Rollback plan.
+
+Do not publish rules.
+
+---
+
+# BATCH 07 — REAL ORDER OPERATIONS & LAUNCH ACCEPTANCE
+
+## 07.1 Complete Order Lifecycle
+
+Verify all canonical states:
+
+- pending
+- confirmed
+- processing
+- packed
+- ready_for_dispatch
+- shipped
+- out_for_delivery
+- delivered
+- cancelled
+- returned
+- refunded
+- failed
+
+Implement or fix:
+
+- Valid transition guards.
+- Admin authorization.
+- Customer-visible labels.
+- Bengali and English labels.
+- Order timeline.
+- Internal notes.
+- Public timeline sanitization.
+- Cancellation reason.
+- Return reason.
+- Tracking information.
+- Supplier references.
+- Courier references.
+- Payment status.
+- Fulfillment status.
+- Financial status.
+- Legacy status compatibility.
+
+## 07.2 Manual Supplier Fulfillment
+
+Prepare the workflow:
+
+Customer places COD order → Admin reviews → Admin confirms → Supplier manually contacted → Supplier reference recorded → Courier reference recorded → Shipment updated → Delivery confirmed → Financial reconciliation.
+
+Implement:
+
+- Manual fulfillment record.
+- Supplier reference field.
+- Supplier order reference.
+- Courier tracking field.
+- Shipment status.
+- Admin notes.
+- Order event history.
+- Delivery confirmation.
+- Failed delivery handling.
+- Cancellation.
+- Return workflow.
+- Reconciliation state.
+
+No automatic external order submission.
+
+## 07.3 Customer Order Experience
+
+Verify:
+
+- Order confirmation page.
+- Order ID.
+- Product list.
+- Quantity.
+- Product subtotal.
+- Discount.
+- Delivery charge.
+- Total.
+- Payment method.
+- Pay now amount.
+- Pay on delivery amount.
+- Order status.
+- Tracking timeline.
+- Delivery address.
+- Cancellation eligibility.
+- Return request.
+- Order history.
+- Mobile layout.
+- Error recovery.
+
+## 07.4 Admin Order Operations
+
+Verify:
+
+- Search by order ID.
+- Search by customer.
+- Filter by status.
+- Filter by date.
+- Filter by payment method.
+- Order detail.
+- Financial breakdown.
+- Supplier information.
+- Fulfillment information.
+- Inventory information.
+- Tracking updates.
+- Status transitions.
+- Cancellation.
+- Return handling.
+- Refund handling.
+- Manual notes.
+- Audit timeline.
+
+## 07.5 Financial Reconciliation
+
+Separate:
+
+- Estimated profit.
+- Realized profit.
+- Pending revenue.
+- Delivered revenue.
+- Supplier payable.
+- Courier expense.
+- Delivery margin.
+- Discounts.
+- Refunds.
+- Return costs.
+- Cancellation costs.
+- Manual adjustments.
+
+Verify formulas using multiple cases.
+
+Include:
+
+- Single-item order.
+- Multi-item order.
+- Multi-supplier order.
+- Discounted order.
+- Delivery profit.
+- Delivery loss.
+- Missing supplier cost.
+- Missing courier cost.
+- Cancelled order.
+- Returned order.
+- Refunded order.
+- Partial refund if supported.
+
+Preserve historical snapshots.
+
+## 07.6 Returns and Cancellations
+
+Verify:
+
+- Allowed cancellation states.
+- Customer ownership.
+- Admin authorization.
+- Cancellation reason.
+- Inventory release.
+- Coupon consistency.
+- Financial adjustment.
+- Return request creation.
+- Return request review.
+- Return approval/rejection.
+- Refund state.
+- Return timeline.
+- Duplicate request prevention.
+- Retry behavior.
+
+Do not automatically mark refunds as completed without an actual authorized process.
+
+## 07.7 Launch Readiness Testing
+
+Run:
+
+- Unit tests.
+- Integration tests.
+- Firestore rules emulator tests.
+- Real transaction adapter tests.
+- Concurrency tests.
+- Idempotency tests.
+- Auth tests.
+- API tests.
+- Netlify runtime tests.
+- Authenticated browser tests.
+- Mobile tests.
+- Product onboarding tests.
+- Supplier mapping tests.
+- COD tests.
+- Delivery calculation tests.
+- Order lifecycle tests.
+- Financial tests.
+- Cancellation tests.
+- Return tests.
+- Security negative tests.
+- Client bundle secret scans.
+- Dependency audit.
+- Build.
+- Type check.
+- Lint.
+
+Report failures and skipped tests explicitly.
+
+## 07.8 Real-Order Pilot Preparation
+
+Prepare a controlled pilot plan, but do not execute live customer transactions.
+
+Pilot acceptance should include:
+
+- Small initial product catalog.
+- Confirmed supplier availability.
+- Confirmed product cost.
+- Confirmed delivery rates.
+- Verified product images.
+- Verified product descriptions.
+- Verified stock.
+- Verified manual fulfillment.
+- Verified COD calculation.
+- Verified customer contact process.
+- Verified cancellation policy.
+- Verified return policy.
+- Verified order tracking.
+- Verified reconciliation.
+- Verified rollback.
+- Owner approval before activation.
+
+Do not fabricate supplier availability or real courier rates.
+
+## 07.9 Production Acceptance Checklist
+
+Create acceptance gates:
+
+### Gate A — Code
+
+- Build passes.
+- Type check passes.
+- Lockfile reproducible.
+- Dependencies compatible.
+- Relevant lint passes.
+- Unit tests pass.
+
+### Gate B — Firestore
+
+- Emulator tests pass.
+- Named database verified.
+- Transaction adapter verified.
+- Rules verified.
+- Ownership verified.
+- Concurrency verified.
+- Idempotency verified.
+- Private data protected.
+
+### Gate C — Runtime
+
+- Netlify functions discovered.
+- Actual handlers run.
+- Authentication verified.
+- Environment validation verified.
+- Disabled flags enforced.
+- Enabled behavior tested in isolation.
+
+### Gate D — Real Product Readiness
+
+- Product onboarding works.
+- Supplier mapping works.
+- Stock works.
+- Private cost works.
+- Product publication works.
+- Public storefront filtering works.
+- Product images work.
+- Cart works.
+
+### Gate E — Real Order Readiness
+
+- COD totals correct.
+- Pay now zero.
+- Pay on delivery correct.
+- Order transaction atomic.
+- Duplicate order protection.
+- Stock reservation.
+- Customer order ownership.
+- Admin lifecycle.
+- Manual fulfillment.
+- Cancellation.
+- Return workflow.
+- Financial snapshots.
+
+### Gate F — Authenticated Browser
+
+- Customer E2E passes.
+- Admin E2E passes.
+- Unauthorized access denied.
+- Mobile interaction passes.
+- No critical browser errors.
+
+### Gate G — Deployment
+
+- Rules reviewed.
+- IAM prerequisites complete.
+- Indexes ready.
+- Environment configuration documented.
+- Staging plan ready.
+- Rollback ready.
+- Owner approval required.
+
+## 07.10 Rollback and Recovery
+
+Document recovery for:
+
+- Failed frontend deployment.
+- Failed function deployment.
+- Incorrect rules.
+- Checkout failure.
+- Inventory inconsistency.
+- Duplicate orders.
+- Coupon inconsistency.
+- Incorrect product publication.
+- Supplier mapping error.
+- Incorrect delivery configuration.
+- Financial calculation defect.
+- Feature flag activation error.
+- Legacy checkout transition failure.
+
+Distinguish reversible configuration changes from irreversible live data writes.
+
+---
+
+# CROSS-BATCH SECURITY REQUIREMENTS
+
+- No client-side trusted pricing.
+- No client-side trusted delivery charges.
+- No public supplier purchase cost.
+- No public financial snapshots.
+- No admin authorization based only on email.
+- Admin authorization must use verified identity and enabled UID record.
+- No secrets in client bundles.
+- No service-account credentials in source.
+- No insecure checkout fallback.
+- No unauthorized direct order writes.
+- No negative money.
+- No unsafe integer arithmetic.
+- No overselling.
+- No duplicate orders.
+- No automatic external supplier submission.
+- No false successful response.
+- No raw stack traces to clients.
+- No live changes.
+
+---
+
+# FEATURE FLAG POLICY
+
+Inspect actual flags and preserve safe defaults.
+
+Document exact names and server/client enforcement.
+
+Required intended policy:
+
+| Feature | Intended state before approval |
+|---|---|
+| Secure checkout | Disabled until verified |
+| Legacy checkout | Existing compatibility preserved; migration required |
+| Inventory reservation | Disabled until verified |
+| External supplier integration | Disabled |
+| Automatic supplier submission | Disabled |
+| Online payment | Disabled |
+| Advance delivery payment | Disabled |
+| Free delivery | Disabled by default |
+| COD | Intended primary method |
+
+Test flag behavior in isolated environments.
+
+Do not activate production flags.
+
+---
+
+# FINAL CONSOLIDATED REPORT
+
+Return a single detailed report covering all three batches.
+
+## Section A — Executive Summary
+
+- Overall result.
+- What was actually completed.
+- What was verified.
+- What remains blocked.
+- Whether production remains unchanged.
+
+## Section B — Batch 05 Matrix
+
+| Module | Status | Evidence | Remaining blocker |
+|---|---|---|---|
+
+## Section C — Batch 06 Matrix
+
+| Module | Status | Evidence | Remaining blocker |
+|---|---|---|---|
+
+## Section D — Batch 07 Matrix
+
+| Module | Status | Evidence | Remaining blocker |
+|---|---|---|---|
+
+Allowed statuses:
+
+- VERIFIED
+- IMPLEMENTED_NOT_VERIFIED
+- PARTIAL
+- BLOCKED
+- NOT_IMPLEMENTED
+
+## Section E — Exact File Changes
+
+List:
+
+- New files.
+- Modified files.
+- Deleted files.
+- Configuration changes.
+- Lockfile changes.
+- Rules changes.
+- Index changes.
+- Migration scripts.
+- Tests.
+
+If Git is unavailable, state that explicitly and use a reproducible file manifest where possible.
+
+## Section F — Verification Evidence
+
+Include exact commands, exit codes and results for:
+
+- Runtime versions.
+- npm ci.
+- Build.
+- Type check.
+- Lint.
+- Unit tests.
+- Integration tests.
+- Firestore emulator.
+- Baseline rules.
+- Proposed rules.
+- Transaction adapter.
+- Concurrency.
+- Idempotency.
+- Netlify runtime.
+- API endpoints.
+- Authenticated browser.
+- Mobile browser.
+- Dependency audit.
+- Secret scan.
+
+Do not count an unexecuted test as passed.
+
+## Section G — Real Product Onboarding
+
+Provide a practical owner-facing guide for adding the first real products through the existing admin dashboard.
+
+Include required fields, private fields, publication requirements and verification steps.
+
+## Section H — Real COD Order Workflow
+
+Explain the verified workflow from customer checkout through manual supplier fulfillment, courier tracking, delivery and financial reconciliation.
+
+Clearly distinguish implemented behavior from future operational steps.
+
+## Section I — Production Configuration
+
+List:
+
+- Required environment variable names only.
+- Required Firebase configuration.
+- Required named database.
+- Required IAM prerequisites.
+- Required indexes.
+- Required Netlify settings.
+- Required supplier configuration.
+- Owner-side manual actions.
+
+Never include credential values.
+
+## Section J — Deployment and Rollback
+
+Provide:
+
+- Exact dependency order.
+- Pre-deployment backup.
+- Staging preparation.
+- Rules release plan.
+- Functions release plan.
+- Frontend release plan.
+- Feature flag activation sequence.
+- Post-deployment verification.
+- Rollback procedure.
+- Stop conditions.
+
+Do not execute deployment.
+
+## Section K — Final Readiness
+
+Report:
+
+- Code readiness.
+- Security readiness.
+- Database readiness.
+- Product onboarding readiness.
+- COD readiness.
+- Manual supplier readiness.
+- External supplier readiness.
+- Operational readiness.
+- Production activation readiness.
+
+Use evidence-based ratings and explain every rating.
+
+## Section L — Remaining Blockers
+
+Separate:
+
+- Code blockers.
+- Environment blockers.
+- Firebase blockers.
+- IAM blockers.
+- External supplier blockers.
+- Owner actions.
+- Deployment approval requirements.
+
+## Section M — Acceptance Decision
+
+State exactly one of:
+
+- READY FOR CONTROLLED STAGING REVIEW
+- NOT READY — SPECIFIC BLOCKERS REMAIN
+- READY FOR PRODUCT ONBOARDING LOCALLY ONLY
+
+Explain the decision using actual evidence.
+
+# STRICT EXECUTION BOUNDARIES
+
+Authorized:
+
+- Local code inspection.
+- Local code modifications.
+- Local dependency installation.
+- Local emulator installation where permitted.
+- Isolated demo database tests.
+- Local test fixtures.
+- Local browser tests.
+- Local build and packaging.
+- Local proposed rules editing.
+- Local migration preparation.
+- Local deployment preparation.
+
+Not authorized:
+
+- Production deployment.
+- Netlify production deployment.
+- Unapproved staging deployment.
+- Live Firebase rules publication.
+- Production database writes.
+- Real customer data changes.
+- Real customer order activation.
+- Real supplier API calls.
+- Real supplier order submission.
+- Credential creation or rotation.
+- Secret disclosure.
+- Automatic production feature activation.
+- Fabricated product or supplier data.
+- Invented API documentation.
+- Removal of existing admin login methods.
+- Destructive migration.
+- Unnecessary architecture rewrite.
+
+Work continuously through all feasible modules, fix confirmed gaps, rerun affected tests, and return one consolidated report.
+
+Do not stop merely because one optional external dependency is unavailable. Complete all independent local work and report the exact remaining blocker.
+
+The final goal is to make BazarMart BD ready for controlled staging review, real product onboarding, manual COD fulfillment and eventual production launch, while preserving all existing working features and leaving live systems unchanged.

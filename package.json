@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
@@ -10,8 +13,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "lint:rules": "npx eslint firestore.rules PROPOSED_receipts_firestore.rules DRAFT_firestore.rules",
-    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/smartSearch.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts src/utils/commerceBatch.test.ts server/services/supplier/ShopeMartAdapter.test.ts server/services/supplier/SupplierRegistry.test.ts server/backend/backendBatch.test.ts netlify/functions/functions.test.ts",
+    "lint:rules": "npx eslint firestore.rules PROPOSED_receipts_firestore.rules PROPOSED_commerce_batch01_firestore.rules DRAFT_firestore.rules",
+    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/smartSearch.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts src/utils/commerceBatch.test.ts server/services/supplier/ShopeMartAdapter.test.ts server/services/supplier/SupplierRegistry.test.ts server/backend/backendBatch.test.ts server/backend/batch03Integration.test.ts server/backend/batch04Security.test.ts server/backend/batch05_07.test.ts netlify/functions/functions.test.ts",
     "test:emulator": "firebase emulators:exec --only firestore --project demo-bazarmart-bd \"npx tsx --test firestore.rules.emulator.test.ts\"",
     "test:emulator:all": "node scripts/run-emulator-suites.mjs"
   },

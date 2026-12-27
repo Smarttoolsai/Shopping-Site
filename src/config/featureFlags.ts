@@ -12,6 +12,7 @@ export interface CommerceFeatureFlags {
   supplierIntegrationEnabled: boolean;
   autoSupplierSubmissionEnabled: boolean;
   onlinePaymentEnabled: boolean;
+  advanceDeliveryEnabled: boolean;
   manualFulfillmentEnabled: boolean;
   legacyCheckoutEnabled: boolean;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_FEATURE_FLAGS: Readonly<CommerceFeatureFlags> = Object.free
   supplierIntegrationEnabled: false,
   autoSupplierSubmissionEnabled: false,
   onlinePaymentEnabled: false,
+  advanceDeliveryEnabled: false,
   manualFulfillmentEnabled: true,
   legacyCheckoutEnabled: true,
 });
@@ -36,8 +38,9 @@ function parseBoolEnv(value: string | undefined, fallback: boolean): boolean {
 
 /**
  * Resolve runtime feature flags from an explicit env map (server-only overrides).
- * Note: `autoSupplierSubmissionEnabled` and `onlinePaymentEnabled` are locked to false
- * in this batch regardless of accidental env toggles.
+ * Note: `autoSupplierSubmissionEnabled`, `onlinePaymentEnabled`, and
+ * `advanceDeliveryEnabled` are locked to false in this batch regardless of
+ * accidental env toggles.
  */
 export function resolveFeatureFlags(
   env: Record<string, string | undefined> = {}
@@ -59,6 +62,8 @@ export function resolveFeatureFlags(
     autoSupplierSubmissionEnabled: false,
     // Explicitly locked off; COD is the primary and only active payment method.
     onlinePaymentEnabled: false,
+    // Explicitly locked off; full product + delivery charge collected on delivery.
+    advanceDeliveryEnabled: false,
     manualFulfillmentEnabled: parseBoolEnv(
       env.FF_MANUAL_FULFILLMENT_ENABLED,
       DEFAULT_FEATURE_FLAGS.manualFulfillmentEnabled
@@ -118,6 +123,15 @@ export const FEATURE_FLAG_ACTIVATION_GUIDE: FeatureFlagActivationItem[] = [
     prerequisites: [
       'Select an authorized Bangladesh payment gateway and complete merchant onboarding.',
       'Implement signed webhook verification and refund reconciliation.',
+    ],
+  },
+  {
+    flag: 'advanceDeliveryEnabled',
+    defaultValue: false,
+    prerequisites: [
+      'Obtain explicit owner policy change approving optional advance delivery collection.',
+      'Enable onlinePaymentEnabled with verified payment reconciliation before charging anything upfront.',
+      'Publish updated /settings/store rules allowing advanceDeliveryEnabled.',
     ],
   },
 ];

@@ -425,6 +425,8 @@ export interface ProductSupplierMappingRecord {
   supplierCostPaisa: number;
   costOverridePaisa?: number;
   applicableExpensesPaisa?: number;
+  supplierStock?: number;
+  lastStockCheckedAt?: string;
   variantMappings: VariantSupplierMapping[];
   supplierActive: boolean;
   autoSyncStock: boolean;
@@ -438,7 +440,12 @@ export interface ProductSupplierMappingRecord {
 // MODULE 04: PRODUCT MANAGEMENT READINESS
 // ---------------------------------------------------------------------------
 
-export type ProductStatus = 'draft' | 'active' | 'archived';
+export type ProductStatus =
+  | 'draft'
+  | 'active'
+  | 'inactive'
+  | 'out_of_stock'
+  | 'archived';
 
 export type ProductAvailability =
   | 'in_stock'
@@ -559,11 +566,14 @@ export type CanonicalOrderStatus =
   | 'pending'
   | 'confirmed'
   | 'processing'
+  | 'packed'
   | 'ready_for_dispatch'
   | 'shipped'
+  | 'out_for_delivery'
   | 'delivered'
   | 'cancelled'
   | 'returned'
+  | 'refunded'
   | 'failed';
 
 export type FulfillmentStatus =

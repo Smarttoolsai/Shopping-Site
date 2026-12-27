@@ -12,11 +12,14 @@ export const CANONICAL_ORDER_STATUSES: CanonicalOrderStatus[] = [
   'pending',
   'confirmed',
   'processing',
+  'packed',
   'ready_for_dispatch',
   'shipped',
+  'out_for_delivery',
   'delivered',
   'cancelled',
   'returned',
+  'refunded',
   'failed',
 ];
 
@@ -35,11 +38,14 @@ const CANONICAL_TO_LEGACY_MAP: Record<CanonicalOrderStatus, OrderStatus> = {
   pending: 'pending_manual_review',
   confirmed: 'Confirmed',
   processing: 'Processing',
+  packed: 'Processing',
   ready_for_dispatch: 'Processing',
   shipped: 'Shipped',
+  out_for_delivery: 'Shipped',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
   returned: 'Returned',
+  refunded: 'Returned',
   failed: 'Cancelled',
 };
 
@@ -59,12 +65,15 @@ export function toLegacyCompatibleStatus(status: CanonicalOrderStatus): OrderSta
 export const CANONICAL_ORDER_TRANSITIONS: Record<CanonicalOrderStatus, CanonicalOrderStatus[]> = {
   pending: ['pending', 'confirmed', 'cancelled', 'failed'],
   confirmed: ['confirmed', 'processing', 'cancelled', 'failed'],
-  processing: ['processing', 'ready_for_dispatch', 'shipped', 'cancelled', 'failed'],
+  processing: ['processing', 'packed', 'ready_for_dispatch', 'shipped', 'cancelled', 'failed'],
+  packed: ['packed', 'ready_for_dispatch', 'shipped', 'cancelled', 'failed'],
   ready_for_dispatch: ['ready_for_dispatch', 'shipped', 'cancelled', 'failed'],
-  shipped: ['shipped', 'delivered', 'returned', 'failed'],
-  delivered: ['delivered', 'returned'],
-  cancelled: ['cancelled'],
-  returned: ['returned'],
+  shipped: ['shipped', 'out_for_delivery', 'delivered', 'returned', 'failed'],
+  out_for_delivery: ['out_for_delivery', 'delivered', 'returned', 'failed'],
+  delivered: ['delivered', 'returned', 'refunded'],
+  cancelled: ['cancelled', 'refunded'],
+  returned: ['returned', 'refunded'],
+  refunded: ['refunded'],
   failed: ['failed', 'cancelled'],
 };
 
@@ -156,11 +165,14 @@ export function formatCanonicalStatusLabel(
       case 'pending': return 'যাচাইয়ের অপেক্ষায়';
       case 'confirmed': return 'নিশ্চিত';
       case 'processing': return 'প্রস্তুত হচ্ছে';
+      case 'packed': return 'প্যাক করা হয়েছে';
       case 'ready_for_dispatch': return 'পাঠানোর জন্য প্রস্তুত';
       case 'shipped': return 'পাঠানো হয়েছে';
+      case 'out_for_delivery': return 'ডেলিভারির পথে';
       case 'delivered': return 'ডেলিভারি সম্পন্ন';
       case 'cancelled': return 'বাতিল';
       case 'returned': return 'ফেরত এসেছে';
+      case 'refunded': return 'রিফান্ড সম্পন্ন';
       case 'failed': return 'ব্যর্থ';
     }
   }
@@ -168,11 +180,14 @@ export function formatCanonicalStatusLabel(
     case 'pending': return 'Pending Review';
     case 'confirmed': return 'Confirmed';
     case 'processing': return 'Processing';
+    case 'packed': return 'Packed';
     case 'ready_for_dispatch': return 'Ready for Dispatch';
     case 'shipped': return 'Shipped';
+    case 'out_for_delivery': return 'Out for Delivery';
     case 'delivered': return 'Delivered';
     case 'cancelled': return 'Cancelled';
     case 'returned': return 'Returned';
+    case 'refunded': return 'Refunded';
     case 'failed': return 'Failed';
   }
 }

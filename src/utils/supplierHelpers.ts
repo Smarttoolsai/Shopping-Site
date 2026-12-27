@@ -280,6 +280,20 @@ export function validateProductSupplierMapping(
     };
   });
 
+  let supplierStock: number | undefined;
+  if (raw.supplierStock !== undefined && raw.supplierStock !== null && raw.supplierStock !== '') {
+    const parsedStock = Number(raw.supplierStock);
+    if (!Number.isInteger(parsedStock) || parsedStock < 0 || parsedStock > 1_000_000) {
+      throw new Error('Supplier stock must be an integer between 0 and 1,000,000.');
+    }
+    supplierStock = parsedStock;
+  }
+
+  const lastStockCheckedAt =
+    typeof raw.lastStockCheckedAt === 'string' && raw.lastStockCheckedAt.trim()
+      ? raw.lastStockCheckedAt.trim().slice(0, 40)
+      : undefined;
+
   const supplierActive = raw.supplierActive !== false;
   // Safe defaults: sync flags disabled unless explicitly turned on in a future live integration phase.
   const autoSyncStock = false;
@@ -301,6 +315,8 @@ export function validateProductSupplierMapping(
     supplierCostPaisa,
     costOverridePaisa,
     applicableExpensesPaisa,
+    ...(supplierStock !== undefined ? { supplierStock } : {}),
+    ...(lastStockCheckedAt ? { lastStockCheckedAt } : {}),
     variantMappings,
     supplierActive,
     autoSyncStock,
@@ -364,7 +380,8 @@ export interface ProductReadinessValidation {
  */
 export function validateProductReadiness(
   product: Partial<AdminProduct>,
-  knownCategorySlugs?: string[]
+  knownCategorySlugs?: string[],
+  existingSkus?: string[]
 ): ProductReadinessValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -379,9 +396,27 @@ export function validateProductReadiness(
     errors.push('Selling price must be greater than zero.');
   }
 
+  if (
+    typeof product.originalPrice === 'number' &&
+    product.originalPrice > 0 &&
+    Number.isFinite(sellingPrice) &&
+    product.originalPrice < sellingPrice
+  ) {
+    errors.push('Compare-at (original) price cannot be lower than selling price.');
+  }
+
   const stock = Number(product.stock ?? 0);
   if (!Number.isInteger(stock) || stock < 0) {
     errors.push('Stock quantity must be a non-negative integer.');
+  }
+
+  const normalizedSku = String(product.sku || '').trim().toUpperCase();
+  if (
+    normalizedSku &&
+    Array.isArray(existingSkus) &&
+    existingSkus.some((s) => String(s || '').trim().toUpperCase() === normalizedSku)
+  ) {
+    errors.push(`Duplicate SKU "${normalizedSku}" already exists.`);
   }
 
   const categorySlug = String(product.categorySlug || '').trim();
@@ -427,11 +462,15 @@ export function validateProductReadiness(
     warnings.push('Sample/demo product — replace or archive before live marketing.');
   }
 
-  const isArchived = Boolean(product.isArchived);
+  const isArchived = Boolean(product.isArchived) || product.status === 'archived';
   const status: ProductStatus = isArchived
     ? 'archived'
-    : errors.length > 0
+    : product.status === 'inactive'
+    ? 'inactive'
+    : product.status === 'draft' || errors.length > 0
     ? 'draft'
+    : Math.max(0, Math.round(stock)) === 0
+    ? 'out_of_stock'
     : 'active';
 
   return {

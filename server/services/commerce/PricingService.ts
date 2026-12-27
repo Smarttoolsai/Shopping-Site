@@ -46,7 +46,14 @@ export class PricingService {
 
     for (const rawItem of req.items) {
       const product = await this.provider.getProductById(rawItem.productId);
-      if (!product || product.isArchived || product.status === 'draft' || product.status === 'archived') {
+      if (
+        !product ||
+        product.isArchived ||
+        product.status === 'draft' ||
+        product.status === 'inactive' ||
+        product.status === 'out_of_stock' ||
+        product.status === 'archived'
+      ) {
         throw new ValidationError(`Product "${rawItem.productId}" is unavailable for ordering.`);
       }
       if (!Number.isFinite(product.sellingPrice) || product.sellingPrice <= 0) {

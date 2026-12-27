@@ -59,7 +59,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   deliveryChargeInsideDhaka: 70,
   deliveryChargeOutsideDhaka: 130,
   freeDeliveryThreshold: 5000,
-  freeDeliveryEnabled: true,
+  freeDeliveryEnabled: false,
   deliveryRatesConfirmed: false,
   deliveryRatesNote: 'Placeholder rates pending final confirmation with ShopeMart / courier partners.',
   defaultReturnDays: 7,

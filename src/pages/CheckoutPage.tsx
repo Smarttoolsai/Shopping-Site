@@ -32,6 +32,7 @@ import { AddressAutocomplete } from '../components/AddressAutocomplete';
 import type { ParsedBangladeshAddress } from '../utils/addressParser';
 import { toCustomerSafeError } from '../utils/authErrors';
 import {
+  isLegacyCheckoutClientEnabled,
   isSecureCheckoutClientEnabled,
   submitSecureCodOrderRequest,
 } from '../utils/secureCheckoutClient';
@@ -68,7 +69,11 @@ export const CheckoutPage: React.FC = () => {
     return cart.map((item) => {
       const live = prodMap.get(item.productId);
       if (!live) return { ...item, livePriceChanged: false, liveAvailable: true, liveStock: item.maxStock };
-      const unavailable = Boolean(live.isArchived) || live.stock <= 0;
+      const unavailable =
+        Boolean(live.isArchived) ||
+        live.status === 'draft' ||
+        live.status === 'inactive' ||
+        live.stock <= 0;
       const clampedQty = unavailable ? item.quantity : Math.min(item.quantity, live.stock);
       return {
         ...item,
@@ -368,6 +373,12 @@ export const CheckoutPage: React.FC = () => {
         );
         order = result.order;
         duplicatePrevented = result.duplicatePrevented;
+      } else if (!isLegacyCheckoutClientEnabled()) {
+        throw new Error(
+          lang === 'bn'
+            ? 'চেকআউট সাময়িকভাবে বন্ধ আছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।'
+            : 'Checkout is temporarily unavailable while maintenance is in progress. Your cart has been saved.'
+        );
       } else {
         const result = await submitCustomerOrderRequest({
           ownerId: firebaseUser.uid,
@@ -903,10 +914,17 @@ export const CheckoutPage: React.FC = () => {
 
               <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-3 text-sm text-[#065F46]">
                 <CheckCircle2 className="w-5 h-5 text-[#007600] shrink-0" />
-                <span>
-                  {t.checkout.codLabel} · {t.cart.estTotal}:{' '}
-                  <strong className="tabular-nums">{formatBDT(payableTotal)}</strong>
-                </span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span className="font-semibold">{t.checkout.codLabel}</span>
+                  <span>
+                    {lang === 'bn' ? 'এখন পরিশোধ:' : 'Pay now:'}{' '}
+                    <strong className="tabular-nums">{formatBDT(0)}</strong>
+                  </span>
+                  <span>
+                    {lang === 'bn' ? 'ডেলিভারিতে পরিশোধ:' : 'Pay on delivery:'}{' '}
+                    <strong className="tabular-nums">{formatBDT(payableTotal)}</strong>
+                  </span>
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3">
@@ -1037,11 +1055,30 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-between items-baseline border-t border-[#D5D9D9] pt-4">
-            <span className="font-bold text-[#0F1111]">{t.cart.estTotal}</span>
-            <span className="font-display text-2xl font-extrabold text-[#B12704] tabular-nums">
-              {formatBDT(payableTotal)}
-            </span>
+          <div className="border-t border-[#D5D9D9] pt-4 space-y-2">
+            <div className="flex justify-between items-baseline">
+              <span className="font-bold text-[#0F1111]">
+                {lang === 'bn' ? 'মোট অর্ডার মূল্য' : 'Total order amount'}
+              </span>
+              <span className="font-display text-2xl font-extrabold text-[#B12704] tabular-nums">
+                {formatBDT(payableTotal)}
+              </span>
+            </div>
+            <div
+              data-testid="checkout-cod-breakdown"
+              className="rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] px-3.5 py-2.5 space-y-1 text-xs"
+            >
+              <div className="flex justify-between items-center text-[#166534]">
+                <span className="font-semibold">{lang === 'bn' ? 'এখন পরিশোধ' : 'Pay now'}</span>
+                <span className="font-extrabold tabular-nums">{formatBDT(0)}</span>
+              </div>
+              <div className="flex justify-between items-center text-[#0F172A]">
+                <span className="font-semibold">
+                  {lang === 'bn' ? 'ডেলিভারিতে পরিশোধ (COD)' : 'Pay on delivery (COD)'}
+                </span>
+                <span className="font-extrabold tabular-nums">{formatBDT(payableTotal)}</span>
+              </div>
+            </div>
           </div>
 
           <div className="flex items-start gap-2 text-xs text-[#565959] leading-relaxed">

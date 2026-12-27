@@ -203,6 +203,7 @@ service cloud.firestore {
         (!('returnWindowDays' in data) || isNonNegNumber(data.returnWindowDays, 365)) &&
         isNonNegNumber(data.stock, 1000000) &&
         data.isArchived is bool &&
+        (!('status' in data) || data.status in ['draft', 'active', 'inactive', 'out_of_stock', 'archived']) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
         (!('images' in data) || (
           data.images is list &&
@@ -467,7 +468,7 @@ service cloud.firestore {
               'deliveryChargeInsideDhaka', 'deliveryChargeOutsideDhaka', 'freeDeliveryThreshold',
               'freeDeliveryEnabled', 'deliveryRatesConfirmed', 'defaultReturnDays',
               'announcementText', 'showAnnouncementBar', 'showCouponsOnHomepage', 'showBlogOnHomepage',
-              'codEnabled', 'supportPhoneDisplay', 'supportWhatsAppDisplay', 'supportEmailDisplay',
+              'codEnabled', 'advanceDeliveryEnabled', 'supportPhoneDisplay', 'supportWhatsAppDisplay', 'supportEmailDisplay',
               'isPhoneConfigured', 'isWhatsAppConfigured', 'isEmailVerified', 'updatedAt'
             ]) &&
             !('deliveryRatesNote' in data) &&
@@ -483,7 +484,8 @@ service cloud.firestore {
             (!('showCouponsOnHomepage' in data) || data.showCouponsOnHomepage is bool) &&
             (!('showBlogOnHomepage' in data) || data.showBlogOnHomepage is bool) &&
             (!('showAnnouncementBar' in data) || data.showAnnouncementBar is bool) &&
-            (!('codEnabled' in data) || data.codEnabled is bool))
+            (!('codEnabled' in data) || data.codEnabled is bool) &&
+            (!('advanceDeliveryEnabled' in data) || data.advanceDeliveryEnabled is bool))
         );
     }
 
@@ -680,8 +682,14 @@ service cloud.firestore {
     // 3. PUBLIC CATALOG PRODUCTS (/products/{productId})
     // -----------------------------------------------------------------------
     match /products/{productId} {
-      allow get: if isValidId(productId) && (existing().isArchived == false || isAdmin());
-      allow list: if resource.data.isArchived == false || isAdmin();
+      allow get: if isValidId(productId) && (
+        isAdmin() ||
+        (existing().isArchived == false && existing().status in ['active', 'out_of_stock'])
+      );
+      allow list: if isAdmin() || (
+        resource.data.isArchived == false &&
+        resource.data.status in ['active', 'out_of_stock']
+      );
       allow create, update: if isAdmin() && isValidId(productId) && isValidProduct(incoming(), productId);
       allow delete: if isAdmin() && isValidId(productId);
     }
@@ -867,6 +875,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           "localProductId", "primarySupplierId", "externalProductId", "externalSku",
           "supplierCostPaisa", "costOverridePaisa", "applicableExpensesPaisa",
+          "supplierStock", "lastStockCheckedAt",
           "variantMappings", "supplierActive", "autoSyncStock", "autoSyncPrice",
           "syncStatus", "updatedBy", "updatedAt"
         ]) &&
@@ -877,6 +886,8 @@ service cloud.firestore {
         isNonNegNumber(data.supplierCostPaisa, 1000000000) &&
         (!("costOverridePaisa" in data) || isNonNegNumber(data.costOverridePaisa, 1000000000)) &&
         (!("applicableExpensesPaisa" in data) || isNonNegNumber(data.applicableExpensesPaisa, 100000000)) &&
+        (!("supplierStock" in data) || isNonNegNumber(data.supplierStock, 1000000)) &&
+        (!("lastStockCheckedAt" in data) || (data.lastStockCheckedAt is string && data.lastStockCheckedAt.size() <= 40)) &&
         (!("variantMappings" in data) || (data.variantMappings is list && data.variantMappings.size() <= 24)) &&
         data.supplierActive is bool &&
         data.autoSyncStock == false &&
@@ -1019,6 +1030,29 @@ service cloud.firestore {
     // 21. IDEMPOTENCY RECORDS (/idempotencyRecords/{idempotencyKey}) — strictly server-only
     match /idempotencyRecords/{idempotencyKey} {
       allow read, write: if false;
+    }
+
+    // 22. COUPON USAGE COUNTERS (/couponUsage/{code}) — admin read, strictly server-only write
+    match /couponUsage/{code} {
+      allow get: if isAdmin() && code.matches('^[A-Z0-9_-]{2,32}$');
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 23. RETURN REQUESTS (/returnRequests/{returnId}) — owner read via order ownership, server-only write
+    match /returnRequests/{returnId} {
+      allow get: if isValidId(returnId) && (
+        isAdmin() ||
+        (isVerified() &&
+          exists(/databases/$(database)/documents/orders/$(existing().orderId)) &&
+          get(/databases/$(database)/documents/orders/$(existing().orderId)).data.ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/orders/$(resource.data.orderId)) &&
+        get(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.ownerId == request.auth.uid
+      );
+      allow create, update, delete: if false;
     }
 
     // -----------------------------------------------------------------------

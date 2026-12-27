@@ -42,11 +42,18 @@ import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
 import { AdminAnalyticsPanel } from '../components/admin/AdminAnalyticsPanel';
 import { AdminAppearanceTab } from '../components/admin/AdminAppearanceTab';
 import { AdminSuppliersTab } from '../components/admin/AdminSuppliersTab';
+import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { ImageUploadButton } from '../components/admin/ImageUploadButton';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
 import { validateProductReadiness } from '../utils/supplierHelpers';
+import {
+  calculateProductProfitPreviewPaisa,
+  findDuplicateSkus,
+  validateProductForPublish,
+} from '../utils/productValidation';
+import { DEFAULT_FEATURE_FLAGS } from '../config/featureFlags';
 import { buildOrderFinancialSnapshot } from '../utils/financialSnapshots';
 import { bdtToPaisa, formatPaisaAsBDT } from '../utils/money';
 import { toCanonicalOrderStatus } from '../utils/orderLifecycle';
@@ -161,6 +168,7 @@ const EMPTY_PROD_FORM = {
   deliveryEstimateOutside: '',
   returnWindowDays: '7',
   tags: ['new'] as string[],
+  status: 'active' as 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived',
   isArchived: false,
 };
 
@@ -255,7 +263,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
 
   const [custSearch, setCustSearch] = useState('');
-  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{
     type: 'product' | 'category' | 'order' | 'contact';
@@ -515,6 +522,35 @@ export const AdminDashboardPage: React.FC = () => {
           ? undefined
           : Math.min(365, Math.max(0, Math.round(Number(prodForm.returnWindowDays) || 0)));
 
+      const publishCheck = validateProductForPublish(
+        {
+          id: prodForm.id || undefined,
+          name: prodForm.name,
+          sku: prodForm.sku || undefined,
+          categorySlug: prodForm.categorySlug,
+          sellingPrice: Number(prodForm.sellingPrice),
+          originalPrice: prodForm.originalPrice ? Number(prodForm.originalPrice) : undefined,
+          supplierCost: Number(prodForm.supplierCost || 0),
+          applicableExpenses: Number(prodForm.applicableExpenses || 0),
+          stock: Number(prodForm.stock || 0),
+          description: prodForm.description,
+          images: cleanedImages,
+          variants: cleanedVariants,
+          status: prodForm.isArchived ? 'archived' : prodForm.status,
+          isArchived: prodForm.isArchived,
+        },
+        products,
+        { excludeProductId: prodForm.id || undefined, requireImageForPublish: true }
+      );
+      const wantsPublic =
+        !prodForm.isArchived &&
+        (prodForm.status === 'active' || prodForm.status === 'out_of_stock');
+      if (wantsPublic && !publishCheck.canPublish) {
+        showToast(publishCheck.blockingErrors[0] || 'Resolve publish readiness errors first.', 'error');
+        setProdBusy(false);
+        return;
+      }
+
       await adminSaveProduct({
         id: prodForm.id || undefined,
         name: prodForm.name,
@@ -538,7 +574,8 @@ export const AdminDashboardPage: React.FC = () => {
         deliveryEstimateOutside: prodForm.deliveryEstimateOutside.trim() || undefined,
         returnWindowDays: parsedReturnDays,
         tags: prodForm.tags as PublicProduct['tags'],
-        isArchived: prodForm.isArchived,
+        status: prodForm.isArchived ? 'archived' : prodForm.status,
+        isArchived: prodForm.isArchived || prodForm.status === 'archived',
       });
       showToast(
         prodForm.id
@@ -603,6 +640,7 @@ export const AdminDashboardPage: React.FC = () => {
       deliveryEstimateOutside: p.deliveryEstimateOutside || '',
       returnWindowDays: String(p.returnWindowDays ?? 7),
       tags: [...p.tags],
+      status: p.isArchived ? 'archived' : p.status || (p.stock <= 0 ? 'out_of_stock' : 'active'),
       isArchived: Boolean(p.isArchived),
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1492,7 +1530,6 @@ export const AdminDashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setLowStockOnly(true);
                       setTab('inventory');
                     }}
                     className="h-10 px-4 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-800"
@@ -2026,16 +2063,133 @@ export const AdminDashboardPage: React.FC = () => {
                         </label>
                       );
                     })}
-                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 cursor-pointer ml-auto">
-                      <input
-                        type="checkbox"
-                        checked={prodForm.isArchived}
-                        onChange={(e) => setProdForm((p) => ({ ...p, isArchived: e.target.checked }))}
-                        className="accent-amber-600"
-                      />
-                      <span>{lang === 'bn' ? 'আর্কাইভ (স্টোরফ্রন্টে লুকানো)' : 'Archived (hidden from storefront)'}</span>
-                    </label>
+                    <select
+                      aria-label="Product status"
+                      value={prodForm.isArchived ? 'archived' : prodForm.status}
+                      onChange={(e) => {
+                        const next = e.target.value as 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived';
+                        setProdForm((p) => ({
+                          ...p,
+                          status: next,
+                          isArchived: next === 'archived',
+                        }));
+                      }}
+                      className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold ml-auto"
+                    >
+                      <option value="active">Status: Active (Public)</option>
+                      <option value="draft">Status: Draft (Hidden)</option>
+                      <option value="inactive">Status: Inactive (Hidden)</option>
+                      <option value="out_of_stock">Status: Out of Stock</option>
+                      <option value="archived">Status: Archived (Hidden)</option>
+                    </select>
                   </div>
+
+                  {/* Private Profitability Preview & Publish Readiness Checklist */}
+                  {(() => {
+                    const preview = calculateProductProfitPreviewPaisa({
+                      sellingPriceBdt: Number(prodForm.sellingPrice || 0),
+                      originalPriceBdt: prodForm.originalPrice ? Number(prodForm.originalPrice) : null,
+                      supplierCostBdt: prodForm.supplierCost ? Number(prodForm.supplierCost) : null,
+                      applicableExpensesBdt: prodForm.applicableExpenses ? Number(prodForm.applicableExpenses) : 0,
+                    });
+                    const publishCheck = validateProductForPublish(
+                      {
+                        id: prodForm.id || undefined,
+                        name: prodForm.name,
+                        sku: prodForm.sku || undefined,
+                        categorySlug: prodForm.categorySlug,
+                        sellingPrice: Number(prodForm.sellingPrice || 0),
+                        originalPrice: prodForm.originalPrice ? Number(prodForm.originalPrice) : undefined,
+                        supplierCost: Number(prodForm.supplierCost || 0),
+                        applicableExpenses: Number(prodForm.applicableExpenses || 0),
+                        stock: Number(prodForm.stock || 0),
+                        description: prodForm.description,
+                        images: prodForm.images.filter((i) => i.url.trim()),
+                        variants: prodForm.variants,
+                        status: prodForm.isArchived ? 'archived' : prodForm.status,
+                        isArchived: prodForm.isArchived,
+                      },
+                      products,
+                      { excludeProductId: prodForm.id || undefined, requireImageForPublish: true }
+                    );
+                    const duplicateSkus = findDuplicateSkus(products);
+                    return (
+                      <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-[#0F172A]">
+                            Private Profitability Preview (Admin-Only · Integer Paisa)
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              publishCheck.canPublish
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {publishCheck.canPublish ? 'Ready to Publish' : 'Draft Only — Fix Items Below'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
+                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
+                            <span className="text-[10px] text-[#64748B] block">Selling</span>
+                            <span className="font-bold text-[#0F172A]">
+                              {formatPaisaAsBDT(preview.sellingPricePaisa)}
+                              {preview.discountPercent !== null ? ` (-${preview.discountPercent}%)` : ''}
+                            </span>
+                          </div>
+                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
+                            <span className="text-[10px] text-[#64748B] block">Cost + Expenses</span>
+                            <span className="font-bold text-[#334155]">
+                              {preview.totalKnownCostPaisa !== null
+                                ? formatPaisaAsBDT(preview.totalKnownCostPaisa)
+                                : 'Missing Cost'}
+                            </span>
+                          </div>
+                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
+                            <span className="text-[10px] text-[#64748B] block">Est. Unit Profit</span>
+                            <span
+                              className={`font-bold ${
+                                preview.estimatedProfitPaisa === null
+                                  ? 'text-amber-700'
+                                  : preview.estimatedProfitPaisa >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-red-600'
+                              }`}
+                            >
+                              {preview.estimatedProfitPaisa !== null
+                                ? formatPaisaAsBDT(preview.estimatedProfitPaisa)
+                                : '—'}
+                            </span>
+                          </div>
+                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
+                            <span className="text-[10px] text-[#64748B] block">Margin</span>
+                            <span className="font-bold text-[#0F172A]">
+                              {preview.marginPercent !== null ? `${preview.marginPercent}%` : '—'}
+                            </span>
+                          </div>
+                        </div>
+                        {(publishCheck.blockingErrors.length > 0 || publishCheck.warnings.length > 0 || duplicateSkus.size > 0) && (
+                          <div className="space-y-1">
+                            {publishCheck.blockingErrors.map((err, i) => (
+                              <p key={`err-${i}`} className="text-[11px] font-semibold text-red-700">
+                                • {err}
+                              </p>
+                            ))}
+                            {publishCheck.warnings.map((w, i) => (
+                              <p key={`warn-${i}`} className="text-[11px] text-amber-800">
+                                • {w}
+                              </p>
+                            ))}
+                            {duplicateSkus.size > 0 && (
+                              <p className="text-[11px] text-red-700">
+                                • Existing catalog has duplicate SKU(s): {[...duplicateSkus.keys()].join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <button type="submit" disabled={prodBusy || !prodImageUrlValid} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
                   {prodBusy
@@ -2843,41 +2997,12 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'inventory' && (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-base font-bold text-[#0F172A]">Manual Inventory Levels</h2>
-                  <p className="text-xs text-[#64748B]">
-                    On Spark/Starter Tier, stock is never auto-deducted at checkout. Adjust quantities here after verifying an order.
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
-                  <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} className="accent-[#1D4ED8]" />
-                  <span>Show Low Stock only (&lt;= 5)</span>
-                </label>
-              </div>
-              <div className="divide-y divide-[#F1F5F9]">
-                {products
-                  .filter((p) => !lowStockOnly || (!p.isArchived && p.stock <= 5))
-                  .map((p) => (
-                    <div key={p.id} className="py-3 flex items-center justify-between text-sm">
-                      <div>
-                        <p className="font-medium text-[#0F172A]">
-                          {p.name} {p.isArchived && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 ml-1">Archived</span>}
-                        </p>
-                        <p className="text-xs text-[#64748B] font-mono">{p.sku}</p>
-                      </div>
-                      <div className="inline-flex items-center gap-2">
-                        <button type="button" onClick={() => void handleQuickStock(p, p.stock - 1)} className="w-7 h-7 rounded border border-[#CBD5E1] text-xs">-</button>
-                        <span className={`w-16 text-center text-xs font-bold tabular-nums ${p.stock <= 5 ? 'text-amber-700' : 'text-[#0F766E]'}`}>
-                          {p.stock} units
-                        </span>
-                        <button type="button" onClick={() => void handleQuickStock(p, p.stock + 1)} className="w-7 h-7 rounded border border-[#CBD5E1] text-xs">+</button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
+            <AdminInventoryTab
+              products={products}
+              lang={lang}
+              onUpdateStock={handleQuickStock}
+              showToast={showToast}
+            />
           )}
 
           {tab === 'supplier' && (
@@ -3070,11 +3195,11 @@ export const AdminDashboardPage: React.FC = () => {
                   <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={settingsForm.freeDeliveryEnabled !== false}
+                      checked={Boolean(settingsForm.freeDeliveryEnabled)}
                       onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryEnabled: e.target.checked }))}
                       className="w-4 h-4 accent-[#1D4ED8]"
                     />
-                    <span>{lang === 'bn' ? 'ফ্রি ডেলিভারি সুবিধা চালু করুন' : 'Enable Free Delivery Threshold'}</span>
+                    <span>{lang === 'bn' ? 'ফ্রি ডেলিভারি সুবিধা চালু করুন' : 'Enable Free Delivery Threshold (disabled by default)'}</span>
                   </label>
                   <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
                     <input
@@ -3122,6 +3247,30 @@ export const AdminDashboardPage: React.FC = () => {
                     <input type="checkbox" checked={settingsForm.showBlogOnHomepage !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showBlogOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
                     <span>{lang === 'bn' ? 'হোমপেজে ব্লগ ও আপডেট দেখান' : 'Show Blog & Latest Updates on Homepage'}</span>
                   </label>
+                </div>
+
+                {/* Read-only Payment & Production Feature-Flag Readiness */}
+                <div className="sm:col-span-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2 text-xs">
+                  <p className="font-bold text-[#0F172A]">
+                    Payment &amp; Checkout Readiness Flags (Server-Controlled)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {[
+                      { label: 'Cash on Delivery (COD)', value: settingsForm.codEnabled !== false ? 'Enabled' : 'Disabled', ok: settingsForm.codEnabled !== false },
+                      { label: 'Advance Delivery Charge', value: DEFAULT_FEATURE_FLAGS.advanceDeliveryEnabled ? 'Enabled' : 'Disabled (Pay ৳0 now)', ok: !DEFAULT_FEATURE_FLAGS.advanceDeliveryEnabled },
+                      { label: 'Online Payment Gateway', value: DEFAULT_FEATURE_FLAGS.onlinePaymentEnabled ? 'Enabled' : 'Disabled', ok: !DEFAULT_FEATURE_FLAGS.onlinePaymentEnabled },
+                      { label: 'Secure Checkout v2', value: DEFAULT_FEATURE_FLAGS.secureCheckoutEnabled ? 'Enabled' : 'Off (Default Safe)', ok: true },
+                      { label: 'Inventory Reservation', value: DEFAULT_FEATURE_FLAGS.inventoryReservationEnabled ? 'Enabled' : 'Off (Default Safe)', ok: true },
+                      { label: 'Auto Supplier Submit', value: DEFAULT_FEATURE_FLAGS.autoSupplierSubmissionEnabled ? 'Enabled' : 'Locked Off', ok: !DEFAULT_FEATURE_FLAGS.autoSupplierSubmissionEnabled },
+                    ].map((row) => (
+                      <div key={row.label} className="bg-white border border-[#E2E8F0] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="text-[#475569]">{row.label}</span>
+                        <span className={`font-bold whitespace-nowrap ${row.ok ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          {row.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
               <button type="submit" disabled={savingSettings} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">

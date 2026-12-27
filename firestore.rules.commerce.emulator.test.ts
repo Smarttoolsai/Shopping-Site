@@ -16,6 +16,8 @@ import {
   serverTimestamp,
   collection,
   getDocs,
+  query,
+  where,
 } from 'firebase/firestore';
 
 const PROJECT_ID = 'demo-bazarmart-bd';
@@ -110,6 +112,21 @@ beforeEach(async () => {
     await setDoc(doc(db, 'idempotencyRecords', 'idem_1'), {
       key: 'idem_1',
       scope: 'order',
+    });
+
+    await setDoc(doc(db, 'couponUsage', 'SAVE10'), {
+      code: 'SAVE10',
+      usedCount: 2,
+      updatedAt: '2026-12-27T00:00:00.000Z',
+    });
+
+    await setDoc(doc(db, 'returnRequests', 'ret_alice_1'), {
+      id: 'ret_alice_1',
+      orderId: 'ord_alice',
+      requestedBy: 'alice',
+      reason: 'Size mismatch',
+      status: 'requested',
+      refundStatus: 'pending_manual',
     });
   });
 });
@@ -488,5 +505,177 @@ describe('PROPOSED_commerce_batch01_firestore.rules — Emulator Security Tests'
     await assertFails(deleteDoc(doc(adminDb, 'orderFinancialSnapshots', 'ord_alice')));
     await assertFails(deleteDoc(doc(adminDb, 'orderEvents', 'evt_customer')));
     await assertFails(deleteDoc(doc(adminDb, 'idempotencyRecords', 'idem_1')));
+  });
+
+  it('protects /couponUsage (admin read, server-only write) and /returnRequests (owner read via order, server-only write)', async () => {
+    const aliceDb = testEnv.authenticatedContext('alice', { email_verified: true }).firestore();
+    const bobDb = testEnv.authenticatedContext('bob', { email_verified: true }).firestore();
+    const adminDb = testEnv.authenticatedContext('google_admin', { email_verified: true }).firestore();
+
+    // couponUsage: admin reads, non-admin denied, all client writes denied
+    await assertSucceeds(getDoc(doc(adminDb, 'couponUsage', 'SAVE10')));
+    await assertFails(getDoc(doc(aliceDb, 'couponUsage', 'SAVE10')));
+    await assertFails(setDoc(doc(adminDb, 'couponUsage', 'SAVE10'), { code: 'SAVE10', usedCount: 0 }));
+    await assertFails(setDoc(doc(aliceDb, 'couponUsage', 'SAVE10'), { code: 'SAVE10', usedCount: 0 }));
+
+    // returnRequests: owner Alice & admin read, Bob denied, all client writes denied
+    await assertSucceeds(getDoc(doc(aliceDb, 'returnRequests', 'ret_alice_1')));
+    await assertSucceeds(getDoc(doc(adminDb, 'returnRequests', 'ret_alice_1')));
+    await assertFails(getDoc(doc(bobDb, 'returnRequests', 'ret_alice_1')));
+    await assertFails(setDoc(doc(aliceDb, 'returnRequests', 'ret_new'), { orderId: 'ord_alice' }));
+    await assertFails(updateDoc(doc(adminDb, 'returnRequests', 'ret_alice_1'), { status: 'approved' }));
+  });
+
+  it('enforces Batch 04 proposed product status visibility, supplierStock, and advanceDeliveryEnabled rules', async () => {
+    const guestDb = testEnv.unauthenticatedContext().firestore();
+    const adminDb = testEnv.authenticatedContext('google_admin', { email_verified: true }).firestore();
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'products', 'prod_active'), {
+        id: 'prod_active',
+        name: 'Active Item',
+        sku: 'ACT-1',
+        category: 'Home',
+        sellingPrice: 500,
+        stock: 10,
+        isArchived: false,
+        status: 'active',
+      });
+      await setDoc(doc(db, 'products', 'prod_draft'), {
+        id: 'prod_draft',
+        name: 'Draft Item',
+        sku: 'DRF-1',
+        category: 'Home',
+        sellingPrice: 500,
+        stock: 10,
+        isArchived: false,
+        status: 'draft',
+      });
+      await setDoc(doc(db, 'products', 'prod_inactive'), {
+        id: 'prod_inactive',
+        name: 'Inactive Item',
+        sku: 'INA-1',
+        category: 'Home',
+        sellingPrice: 500,
+        stock: 10,
+        isArchived: false,
+        status: 'inactive',
+      });
+      await setDoc(doc(db, 'products', 'prod_archived'), {
+        id: 'prod_archived',
+        name: 'Archived Item',
+        sku: 'ARC-1',
+        category: 'Home',
+        sellingPrice: 500,
+        stock: 0,
+        isArchived: true,
+        status: 'archived',
+      });
+    });
+
+    await assertSucceeds(getDoc(doc(guestDb, 'products', 'prod_active')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'prod_draft')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'prod_inactive')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'prod_archived')));
+    await assertSucceeds(getDoc(doc(adminDb, 'products', 'prod_draft')));
+    await assertSucceeds(getDoc(doc(adminDb, 'products', 'prod_inactive')));
+    await assertSucceeds(getDoc(doc(adminDb, 'products', 'prod_archived')));
+
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'productSupplierMappings', 'prod_active'), {
+        localProductId: 'prod_active',
+        primarySupplierId: 'manual',
+        supplierCostPaisa: 30000,
+        supplierStock: 25,
+        lastStockCheckedAt: '2026-12-27T00:00:00.000Z',
+        supplierActive: true,
+        autoSyncStock: false,
+        autoSyncPrice: false,
+        syncStatus: 'manual',
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      setDoc(doc(adminDb, 'productSupplierMappings', 'prod_active'), {
+        localProductId: 'prod_active',
+        primarySupplierId: 'manual',
+        supplierCostPaisa: 30000,
+        supplierStock: -5,
+        supplierActive: true,
+        autoSyncStock: false,
+        autoSyncPrice: false,
+        syncStatus: 'manual',
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'settings', 'store'), {
+        deliveryChargeInsideDhaka: 70,
+        deliveryChargeOutsideDhaka: 130,
+        freeDeliveryThreshold: 2000,
+        freeDeliveryEnabled: false,
+        advanceDeliveryEnabled: false,
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      setDoc(doc(adminDb, 'settings', 'store'), {
+        deliveryChargeInsideDhaka: 70,
+        deliveryChargeOutsideDhaka: 130,
+        freeDeliveryThreshold: 2000,
+        freeDeliveryEnabled: false,
+        advanceDeliveryEnabled: 'false',
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it('prevents product visibility bypass via list queries (draft/inactive/archived/missing-status fail closed)', async () => {
+    const guestDb = testEnv.unauthenticatedContext().firestore();
+    const custDb = testEnv.authenticatedContext('alice', { email_verified: true }).firestore();
+    const adminDb = testEnv.authenticatedContext('google_admin', { email_verified: true }).firestore();
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const base = { category: 'Home', sellingPrice: 500, stock: 5 };
+      await setDoc(doc(db, 'products', 'vis_active'), { ...base, id: 'vis_active', name: 'Active', sku: 'V-1', isArchived: false, status: 'active' });
+      await setDoc(doc(db, 'products', 'vis_oos'), { ...base, id: 'vis_oos', name: 'OOS', sku: 'V-2', stock: 0, isArchived: false, status: 'out_of_stock' });
+      await setDoc(doc(db, 'products', 'vis_draft'), { ...base, id: 'vis_draft', name: 'Draft', sku: 'V-3', isArchived: false, status: 'draft' });
+      await setDoc(doc(db, 'products', 'vis_inactive'), { ...base, id: 'vis_inactive', name: 'Inactive', sku: 'V-4', isArchived: false, status: 'inactive' });
+      await setDoc(doc(db, 'products', 'vis_archived'), { ...base, id: 'vis_archived', name: 'Archived', sku: 'V-5', isArchived: true, status: 'active' });
+      await setDoc(doc(db, 'products', 'vis_missing_status'), { ...base, id: 'vis_missing_status', name: 'Legacy No Status', sku: 'V-6', isArchived: false });
+    });
+
+    // Direct gets: only active & out_of_stock allowed publicly
+    await assertSucceeds(getDoc(doc(guestDb, 'products', 'vis_active')));
+    await assertSucceeds(getDoc(doc(guestDb, 'products', 'vis_oos')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'vis_draft')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'vis_inactive')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'vis_archived')));
+    await assertFails(getDoc(doc(guestDb, 'products', 'vis_missing_status')));
+
+    // Old bypass query (isArchived == false alone) MUST fail closed for non-admins
+    await assertFails(getDocs(query(collection(guestDb, 'products'), where('isArchived', '==', false))));
+    await assertFails(getDocs(query(collection(custDb, 'products'), where('isArchived', '==', false))));
+
+    // Hardened shared query returns ONLY active & out_of_stock docs
+    const pubSnap = await assertSucceeds(
+      getDocs(
+        query(
+          collection(guestDb, 'products'),
+          where('isArchived', '==', false),
+          where('status', 'in', ['active', 'out_of_stock'])
+        )
+      )
+    );
+    const ids = pubSnap.docs.map((d) => d.id).sort();
+    assert.deepEqual(ids, ['vis_active', 'vis_oos']);
+
+    // Unfiltered list denied publicly, allowed for admin
+    await assertFails(getDocs(collection(guestDb, 'products')));
+    const admSnap = await assertSucceeds(getDocs(collection(adminDb, 'products')));
+    assert.ok(admSnap.size >= 6);
   });
 });
