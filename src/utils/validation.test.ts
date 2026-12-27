@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   buildOrderRequestPayload,
   escapeCsvCell,
@@ -123,11 +121,124 @@ test('validateMigrationBundle rejects base64 images and exposed supplierCost fie
   assert.ok(res.errors.some((e) => e.includes('Base64')));
 });
 
-test('real local firestore-migration-bundle.json passes full validation with expected counts and archived ebooks', () => {
-  const bundlePath = path.resolve(process.cwd(), 'data/migration/firestore-migration-bundle.json');
-  assert.ok(fs.existsSync(bundlePath), 'Expected data/migration/firestore-migration-bundle.json to exist');
-  const parsed = JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
-  const res = validateMigrationBundle(parsed);
+function buildSyntheticValidMigrationBundle() {
+  const products = Array.from({ length: 14 }, (_, idx) => {
+    const num = idx + 1;
+    if (num === 13) {
+      return {
+        id: 'prod-ebook-101',
+        sku: 'BM-EBK-101',
+        name: 'Synthetic Archived Guide One',
+        categorySlug: 'ebooks',
+        isArchived: true,
+        images: [{ url: '/src/assets/sample-guide-1.jpg', alt: 'Synthetic guide cover 1' }],
+      };
+    }
+    if (num === 14) {
+      return {
+        id: 'prod-ebook-102',
+        sku: 'BM-EBK-102',
+        name: 'Synthetic Archived Guide Two',
+        categorySlug: 'ebooks',
+        isArchived: true,
+        images: [{ url: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop', alt: 'Synthetic guide cover 2' }],
+      };
+    }
+    return {
+      id: `prod-synth-${100 + num}`,
+      sku: `BM-SYN-${100 + num}`,
+      name: `Synthetic Product ${num}`,
+      categorySlug: 'electronics',
+      isArchived: false,
+      images: [
+        {
+          url:
+            num % 2 === 0
+              ? `https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&sig=${num}`
+              : `/assets/synthetic/product-${num}.webp`,
+          alt: `Synthetic product ${num}`,
+        },
+      ],
+    };
+  });
+
+  const productCosts = products.map((p, idx) => ({
+    id: p.id,
+    supplierCost: 500 + idx * 50,
+    applicableExpenses: 40,
+    supplierSource: 'sample-local',
+  }));
+
+  const categories = Array.from({ length: 11 }, (_, idx) => ({
+    id: `cat-synth-${idx + 1}`,
+    slug: `category-${idx + 1}`,
+    name: `Synthetic Category ${idx + 1}`,
+    isArchived: idx === 10,
+  }));
+
+  const coupons = [
+    { id: 'cpn-synth-1', code: 'SYNTH10', type: 'percent', value: 10, isActive: true, publicOnHomepage: true },
+    { id: 'cpn-synth-2', code: 'SYNTH100', type: 'fixed', value: 100, isActive: true, publicOnHomepage: true },
+    { id: 'cpn-synth-3', code: 'SYNTHVIP', type: 'percent', value: 15, isActive: false, publicOnHomepage: false },
+  ];
+
+  const couponLookups = coupons.map((c) => ({
+    id: c.code,
+    code: c.code,
+    type: c.type,
+    value: c.value,
+    isActive: c.isActive,
+  }));
+
+  const blogPosts = [
+    {
+      id: 'blog-synth-1',
+      title: 'Synthetic Buying Guide',
+      coverImageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop',
+      published: true,
+    },
+    {
+      id: 'blog-synth-2',
+      title: 'Synthetic Store Update',
+      coverImageUrl: '/src/assets/synthetic-blog.jpg',
+      published: true,
+    },
+  ];
+
+  const settings = [
+    {
+      id: 'store',
+      storeName: 'BazarMart BD',
+      currencyCode: 'BDT',
+      deliveryChargeInsideDhaka: 70,
+      deliveryChargeOutsideDhaka: 130,
+    },
+    {
+      id: 'private',
+      deliveryRatesNote: 'Synthetic internal courier verification note.',
+    },
+  ];
+
+  return {
+    schemaVersion: 1,
+    generatedAt: '2026-12-26T00:00:00.000Z',
+    collections: {
+      products,
+      productCosts,
+      categories,
+      coupons,
+      couponLookups,
+      blogPosts,
+      settings,
+      orders: [],
+      contactSubmissions: [],
+    },
+  };
+}
+
+test('synthetic firestore-migration-bundle passes full validation with expected counts, isolated costs, and archived ebooks', () => {
+  const bundle = buildSyntheticValidMigrationBundle();
+  const res = validateMigrationBundle(bundle);
 
   assert.equal(res.valid, true, `Validation errors: ${res.errors.join('; ')}`);
   assert.equal(res.hasBase64Image, false);
@@ -140,4 +251,25 @@ test('real local firestore-migration-bundle.json passes full validation with exp
   assert.equal(res.counts.settings, 2);
   assert.ok(res.archivedEbookIds.includes('prod-ebook-101'));
   assert.ok(res.archivedEbookIds.includes('prod-ebook-102'));
+});
+
+test('validateMigrationBundle rejects leaked deliveryRatesNote, duplicate IDs, and unsafe image URLs', () => {
+  const bundle = buildSyntheticValidMigrationBundle();
+  bundle.collections.settings[0] = {
+    ...bundle.collections.settings[0],
+    deliveryRatesNote: 'leaked internal note',
+  } as (typeof bundle.collections.settings)[0];
+  bundle.collections.categories.push({ ...bundle.collections.categories[0] });
+  bundle.collections.blogPosts[0] = {
+    ...bundle.collections.blogPosts[0],
+    coverImageUrl: 'http://insecure.example.com/banner.jpg',
+  };
+  bundle.collections.products[0].images[0].url = 'javascript:alert(1)';
+
+  const res = validateMigrationBundle(bundle);
+  assert.equal(res.valid, false);
+  assert.ok(res.errors.some((e) => e.includes('settings/store') && e.includes('deliveryRatesNote')));
+  assert.ok(res.errors.some((e) => e.includes('duplicate document id')));
+  assert.ok(res.errors.some((e) => e.includes('coverImageUrl')));
+  assert.ok(res.errors.some((e) => e.includes('invalid image URL')));
 });

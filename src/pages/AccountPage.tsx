@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   Globe,
@@ -19,6 +21,7 @@ import {
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandLogo } from '../components/BrandLogo';
+import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { Copy } from 'lucide-react';
 import { fetchCustomerOrders } from '../utils/firestoreDb';
 import { formatOrderStatusLabel } from '../utils/validation';
@@ -73,9 +76,14 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     resendFirebaseEmailVerification,
     logoutCustomer,
     navigate,
+    searchParams,
     showToast,
   } = useStore();
   const { lang, toggleLang, t } = useLanguage();
+
+  const rawNext = searchParams.get('next') || '';
+  const SAFE_NEXT_PATHS = new Set(['/checkout', '/cart', '/track-order', '/account', '/wishlist']);
+  const postAuthTarget = SAFE_NEXT_PATHS.has(rawNext) ? rawNext : '/account';
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>(initialMode);
   const [resetMode, setResetMode] = useState(false);
@@ -122,6 +130,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(false);
   const [mobileInput, setMobileInput] = useState('');
   const [savingMobile, setSavingMobile] = useState(false);
@@ -187,7 +196,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           : `Welcome, ${profile.fullName}!`,
         'success'
       );
-      navigate('/account', { replace: true });
+      navigate(postAuthTarget, { replace: true });
     } catch (err) {
       console.error('Google Sign-In error:', err);
       const formatted = formatFirebaseAuthError(err, lang, 'google');
@@ -239,7 +248,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           'success'
         );
       }
-      navigate('/account', { replace: true });
+      navigate(postAuthTarget, { replace: true });
     } catch (err) {
       setAuthError(mapFirebaseAuthError(err));
     } finally {
@@ -1015,35 +1024,96 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             </div>
           ) : (
             <div className="divide-y divide-[#E5E7EB]">
-              {orders.map((order) => (
-                <div key={order.id} className="py-4 flex flex-wrap items-center justify-between gap-4 text-sm">
-                  <div>
-                    <p className="font-mono font-bold text-[#131921]">{order.orderNumber}</p>
-                    <p className="text-xs text-[#565959]">
-                      {new Date(order.createdAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB')} ·{' '}
-                      {lang === 'bn' ? `${order.items.length}টি পণ্য` : `${order.items.length} item(s)`} ·{' '}
-                      <span className="font-semibold text-[#007185]">
-                        {formatOrderStatusLabel(order.status, lang)}
-                      </span>
-                      {order.pricingVerified === false && (
-                        <span className="ml-1.5 text-[10px] font-bold text-amber-700">
-                          {lang === 'bn' ? '(যাচাই সাপেক্ষে)' : '(Estimate pending review)'}
-                        </span>
-                      )}
-                    </p>
+              {orders.map((order) => {
+                const isExpanded = expandedOrderId === order.id;
+                const displayTotal = order.pricingVerified
+                  ? order.verifiedTotal ?? order.total
+                  : order.total;
+                const accountLang = customerProfile?.preferredLanguage === 'en' ? 'en' : 'bn';
+                return (
+                  <div key={order.id} className="py-4 space-y-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <p className="font-mono font-bold text-[#131921]">{order.orderNumber}</p>
+                        <p className="text-xs text-[#565959]">
+                          {new Date(order.createdAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB')} ·{' '}
+                          {lang === 'bn' ? `${order.items.length}টি পণ্য` : `${order.items.length} item(s)`} ·{' '}
+                          <span className="font-semibold text-[#007185]">
+                            {formatOrderStatusLabel(order.status, lang)}
+                          </span>
+                          {order.pricingVerified === false && (
+                            <span className="ml-1.5 text-[10px] font-bold text-amber-700">
+                              {lang === 'bn' ? '(যাচাই সাপেক্ষে)' : '(Estimate pending review)'}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-bold text-[#B12704] tabular-nums">{formatBDT(displayTotal)}</span>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                          aria-expanded={isExpanded}
+                          className="h-8 px-2.5 rounded-lg border border-[#D5D9D9] hover:border-[#007185] text-xs font-bold text-[#131921] inline-flex items-center gap-1"
+                        >
+                          <span>{lang === 'bn' ? 'বিস্তারিত ও রশিদ' : 'Details & Receipts'}</span>
+                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/track-order?order=${encodeURIComponent(order.orderNumber)}`)}
+                          className="text-xs font-bold text-[#007185] hover:underline"
+                        >
+                          {t.nav.trackOrder}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="pt-3 border-t border-[#F1F5F9] space-y-3 animate-fade-up">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs bg-[#F8FAFC] rounded-xl border border-[#E5E7EB] p-3.5">
+                          <div className="space-y-1">
+                            <p className="font-bold text-[#131921]">
+                              {lang === 'bn' ? 'পণ্যসমূহ' : 'Items'}
+                            </p>
+                            <ul className="space-y-1 text-[#374151]">
+                              {order.items.map((it, idx) => (
+                                <li key={`${it.productId}-${idx}`} className="flex justify-between gap-2">
+                                  <span>
+                                    {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity}
+                                  </span>
+                                  <span className="font-semibold tabular-nums shrink-0">
+                                    {formatBDT(it.lineTotal)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          <div className="space-y-1 text-[#374151]">
+                            <p className="font-bold text-[#131921]">
+                              {lang === 'bn' ? 'ডেলিভারি ঠিকানা' : 'Delivery Address'}
+                            </p>
+                            <p>
+                              {order.address.fullAddress}, {order.address.upazila}, {order.address.district},{' '}
+                              {order.address.division}
+                            </p>
+                            <p className="pt-1 text-[#565959]">
+                              {lang === 'bn' ? 'পেমেন্ট:' : 'Payment:'} Cash on Delivery (COD)
+                            </p>
+                          </div>
+                        </div>
+
+                        <OrderReceiptsPanel
+                          order={order}
+                          uiLang={lang}
+                          preferredAccountLang={accountLang}
+                          onToast={showToast}
+                        />
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-4">
-                    <span className="font-bold text-[#B12704] tabular-nums">{formatBDT(order.total)}</span>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/track-order?order=${encodeURIComponent(order.orderNumber)}`)}
-                      className="text-xs font-bold text-[#007185] hover:underline"
-                    >
-                      {t.nav.trackOrder}
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

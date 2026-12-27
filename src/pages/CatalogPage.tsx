@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Filter, Search, SlidersHorizontal, X } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -27,6 +27,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
   const [sortBy, setSortBy] = useState<ProductSortOption>('featured');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    setLocalQuery(initialQuery);
+    setPage(1);
+  }, [initialQuery, initialTag, mode, categorySlug, queryParamCat]);
 
   const effectiveCatSlug =
     mode === 'category' ? categorySlug || '' : mode === 'search' ? queryParamCat : '';
@@ -138,7 +143,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] mb-2">
                     <span>{cat.parentGroup}</span>
-                    <span className="tabular-nums">{count} {count === 1 ? 'item' : 'items'}</span>
+                    <span className="tabular-nums">
+                      {lang === 'bn' ? `${count}টি পণ্য` : `${count} ${count === 1 ? 'item' : 'items'}`}
+                    </span>
                   </div>
                   <h2 className="font-display text-lg font-bold text-[#0F172A] mb-1.5">
                     {cat.name}
@@ -157,7 +164,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                   onClick={() => navigate(`/category/${cat.slug}`)}
                   className="self-start text-sm font-semibold text-[#1D4ED8] hover:underline"
                 >
-                  Browse {cat.name}
+                  {lang === 'bn' ? `${cat.name} দেখুন` : `Browse ${cat.name}`}
                 </button>
               </div>
             );
@@ -215,7 +222,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                 setLocalQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Filter products..."
+              placeholder={lang === 'bn' ? 'পণ্য ফিল্টার করুন...' : 'Filter products...'}
               className="bg-transparent text-sm text-[#0F172A] focus:outline-none w-44 sm:w-52"
             />
             {localQuery && (
@@ -236,7 +243,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
             className="lg:hidden h-10 px-3.5 rounded-lg border border-[#CBD5E1] text-sm font-medium text-[#0F172A] flex items-center gap-2"
           >
             <SlidersHorizontal className="w-4 h-4" />
-            <span>Filters</span>
+            <span>{lang === 'bn' ? 'ফিল্টার' : 'Filters'}</span>
           </button>
 
           <label htmlFor="catalog-sort" className="sr-only">
@@ -268,7 +275,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
               <Filter className="w-4 h-4 text-[#1D4ED8]" />
-              <span>Filters</span>
+              <span>{lang === 'bn' ? 'ফিল্টার' : 'Filters'}</span>
             </h2>
             <button
               type="button"
@@ -319,7 +326,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="min-price" className="text-[11px] text-[#64748B] block mb-1">
-                  Min (৳)
+                  {lang === 'bn' ? 'সর্বনিম্ন (৳)' : 'Min (৳)'}
                 </label>
                 <input
                   id="min-price"
@@ -336,7 +343,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               </div>
               <div>
                 <label htmlFor="max-price" className="text-[11px] text-[#64748B] block mb-1">
-                  Max (৳)
+                  {lang === 'bn' ? 'সর্বোচ্চ (৳)' : 'Max (৳)'}
                 </label>
                 <input
                   id="max-price"
@@ -347,7 +354,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                     setMaxPrice(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Any"
+                  placeholder={lang === 'bn' ? 'যেকোনো' : 'Any'}
                   className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] text-sm tabular-nums"
                 />
               </div>
@@ -426,18 +433,18 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F172A] disabled:opacity-40"
                   >
-                    Previous
+                    {lang === 'bn' ? 'পূর্ববর্তী' : 'Previous'}
                   </button>
                   <span className="text-sm text-[#475569] px-3 tabular-nums">
-                    Page {safePage} of {totalPages}
+                    {lang === 'bn' ? `পৃষ্ঠা ${safePage} / ${totalPages}` : `Page ${safePage} of ${totalPages}`}
                   </span>
                   <button
                     type="button"
                     disabled={safePage >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F172A] disabled:opacity-40"
+                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F1111] disabled:opacity-40"
                   >
-                    Next
+                    {lang === 'bn' ? 'পরবর্তী' : 'Next'}
                   </button>
                 </div>
               )}

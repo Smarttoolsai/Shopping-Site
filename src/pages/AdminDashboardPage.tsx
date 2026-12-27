@@ -32,7 +32,10 @@ import { BrandLogo } from '../components/BrandLogo';
 import { AdminCouponsTab } from '../components/admin/AdminCouponsTab';
 import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
+import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError } from '../utils/authErrors';
+import { adminEnsureReceiptForOrder, adminFetchAllReceiptsMap } from '../utils/receiptDb';
+import { canIssueReceipt } from '../utils/receiptEngine';
 import {
   adminDeleteCategory,
   adminDeleteContact,
@@ -63,6 +66,7 @@ import {
 import {
   ORDER_STATUSES,
   type AdminProduct,
+  type OrderReceipt,
   type BlogPost,
   type Category,
   type ContactSubmission,
@@ -196,6 +200,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [orderDrafts, setOrderDrafts] = useState<Record<string, OrderDraft>>({});
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
+  const [receiptsByOrderId, setReceiptsByOrderId] = useState<Record<string, OrderReceipt[]>>({});
+  const [receiptsRulesPending, setReceiptsRulesPending] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatGroup, setNewCatGroup] = useState('General');
@@ -218,7 +224,7 @@ export const AdminDashboardPage: React.FC = () => {
     setDataLoading(true);
     setLoadError(null);
     try {
-      const [prods, cats, ords, cpns, posts, custs, msgs, cfg, privateNote] = await Promise.all([
+      const [prods, cats, ords, cpns, posts, custs, msgs, cfg, privateNote, receiptsRes] = await Promise.all([
         adminFetchAllProducts(),
         adminFetchAllCategories(),
         adminFetchAllOrders(),
@@ -228,6 +234,7 @@ export const AdminDashboardPage: React.FC = () => {
         adminFetchContacts(),
         fetchPublicStoreSettings(),
         adminFetchPrivateSettingsNote(),
+        adminFetchAllReceiptsMap(),
       ]);
       setProducts(prods);
       setCategories(cats);
@@ -236,6 +243,8 @@ export const AdminDashboardPage: React.FC = () => {
       setBlogPosts(posts);
       setCustomers(custs);
       setContacts(msgs);
+      setReceiptsByOrderId(receiptsRes.byOrderId);
+      setReceiptsRulesPending(receiptsRes.rulesPending);
       const baseCfg = cfg || publicSettingsRef.current;
       setSettingsForm({
         ...baseCfg,
@@ -527,10 +536,57 @@ export const AdminDashboardPage: React.FC = () => {
             ? ' (স্টক পুনরায় ফেরত দেওয়া হয়েছে)'
             : ' (stock released atomically)'
           : '';
+      const updatedOrderForReceipt: Order = {
+        ...order,
+        status: draft.status,
+        pricingVerified: draft.pricingVerified,
+        subtotal: vSub,
+        deliveryCharge: vDel,
+        discountAmount: vDisc,
+        total: vTot,
+        verifiedSubtotal: vSub,
+        verifiedDeliveryCharge: vDel,
+        verifiedDiscountAmount: vDisc,
+        verifiedTotal: vTot,
+        paymentStatus: draft.paymentStatus,
+        stockDeductedManually: res.stockAdjusted === 'deduct' ? true : res.stockAdjusted === 'release' ? false : draft.stockDeductedManually,
+        updatedAt: new Date().toISOString(),
+        statusHistory: [
+          ...(order.statusHistory || []),
+          {
+            status: draft.status,
+            timestamp: new Date().toISOString(),
+            note: draft.adminReviewNote || 'Updated by store admin.',
+            source: 'admin',
+          },
+        ],
+      };
+
+      let receiptSuffix = '';
+      if (canIssueReceipt(draft.status, 'confirmation')) {
+        try {
+          const confirmRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'confirmation');
+          if (confirmRes.created) {
+            receiptSuffix = lang === 'bn' ? ' · কনফার্মেশন রশিদ তৈরি হয়েছে' : ' · Confirmation receipt created';
+          }
+          if (canIssueReceipt(draft.status, 'delivery')) {
+            const delivRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'delivery');
+            if (delivRes.created) {
+              receiptSuffix = lang === 'bn' ? ' · চূড়ান্ত ডেলিভারি রশিদ তৈরি হয়েছে' : ' · Final delivery receipt created';
+            }
+          }
+          if (confirmRes.rulesPending) {
+            setReceiptsRulesPending(true);
+          }
+        } catch {
+          // Receipt generation failure should not roll back a successful order review save
+        }
+      }
+
       showToast(
         lang === 'bn'
-          ? `${order.orderNumber}-এর তথ্য সংরক্ষিত হয়েছে${stockSuffix}।`
-          : `Saved verification & status for ${order.orderNumber}${stockSuffix}.`,
+          ? `${order.orderNumber}-এর তথ্য সংরক্ষিত হয়েছে${stockSuffix}${receiptSuffix}।`
+          : `Saved verification & status for ${order.orderNumber}${stockSuffix}${receiptSuffix}.`,
         'success'
       );
       await loadAdminData();
@@ -550,6 +606,10 @@ export const AdminDashboardPage: React.FC = () => {
     const vDel = Math.max(0, Math.round(Number(draft.verifiedDeliveryCharge) || 0));
     const vDisc = Math.max(0, Math.round(Number(draft.verifiedDiscountAmount) || 0));
     const vTot = Math.max(0, vSub + vDel - vDisc);
+    const nextPaymentStatus: OrderPaymentStatus =
+      nextStatus === 'Confirmed' && draft.paymentStatus === 'unpaid_cod_pending'
+        ? 'verified_cod'
+        : draft.paymentStatus;
     setOrderBusyId(order.id);
     try {
       const res = await adminUpdateOrderReview(order, {
@@ -559,7 +619,7 @@ export const AdminDashboardPage: React.FC = () => {
         verifiedDeliveryCharge: vDel,
         verifiedDiscountAmount: vDisc,
         verifiedTotal: vTot,
-        paymentStatus: nextStatus === 'Confirmed' ? 'verified_cod' : draft.paymentStatus,
+        paymentStatus: nextPaymentStatus,
         stockDeductedManually: draft.stockDeductedManually,
         adminReviewNote:
           draft.adminReviewNote.trim() ||
@@ -578,8 +638,51 @@ export const AdminDashboardPage: React.FC = () => {
             ? ' স্টক ফেরত দেওয়া হয়েছে।'
             : ' Stock released back to inventory.'
           : '';
+
+      let receiptNote = '';
+      if (nextStatus === 'Confirmed') {
+        try {
+          const updatedOrderForReceipt: Order = {
+            ...order,
+            status: 'Confirmed',
+            pricingVerified: true,
+            subtotal: vSub,
+            deliveryCharge: vDel,
+            discountAmount: vDisc,
+            total: vTot,
+            verifiedSubtotal: vSub,
+            verifiedDeliveryCharge: vDel,
+            verifiedDiscountAmount: vDisc,
+            verifiedTotal: vTot,
+            paymentStatus: nextPaymentStatus,
+            updatedAt: new Date().toISOString(),
+            statusHistory: [
+              ...(order.statusHistory || []),
+              {
+                status: 'Confirmed',
+                timestamp: new Date().toISOString(),
+                note: draft.adminReviewNote.trim() || 'Order confirmed after manual review.',
+                source: 'admin',
+              },
+            ],
+          };
+          const recRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'confirmation');
+          if (recRes.created) {
+            receiptNote = lang === 'bn' ? ' কনফার্মেশন রশিদ তৈরি হয়েছে।' : ' Confirmation receipt created.';
+          } else if (recRes.rulesPending) {
+            setReceiptsRulesPending(true);
+            receiptNote =
+              lang === 'bn'
+                ? ' রশিদ দেখার জন্য প্রস্তুত (প্রস্তাবিত নিয়ম ডিপ্লয় হলে স্থায়ীভাবে সংরক্ষিত হবে)।'
+                : ' Receipt preview ready (deploy proposed rules to persist snapshot).';
+          }
+        } catch {
+          // Do not block order confirmation toast if receipt check fails
+        }
+      }
+
       showToast(
-        `${order.orderNumber} → ${formatOrderStatusLabel(nextStatus, lang)}.${stockNote}`,
+        `${order.orderNumber} → ${formatOrderStatusLabel(nextStatus, lang)}.${stockNote}${receiptNote}`,
         'success'
       );
       await loadAdminData();
@@ -1570,6 +1673,15 @@ export const AdminDashboardPage: React.FC = () => {
                                     {lang === 'bn' ? 'স্টক কাটা হয়েছে' : 'Stock Deducted'}
                                   </span>
                                 )}
+                                {canIssueReceipt(order.status, 'delivery') ? (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                    {lang === 'bn' ? 'ডেলিভারি রশিদ প্রস্তুত' : 'Delivery Receipt Ready'}
+                                  </span>
+                                ) : canIssueReceipt(order.status, 'confirmation') ? (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                                    {lang === 'bn' ? 'কনফার্মেশন রশিদ প্রস্তুত' : 'Confirmation Receipt Ready'}
+                                  </span>
+                                ) : null}
                               </div>
                               <p className="text-xs text-[#64748B] mt-0.5">
                                 {order.customerName} · {order.mobile} · {order.address.district}
@@ -1815,6 +1927,19 @@ export const AdminDashboardPage: React.FC = () => {
                                   </button>
                                 </div>
                               </div>
+
+                              <OrderReceiptsPanel
+                                order={order}
+                                uiLang={lang}
+                                isAdmin
+                                preloadedReceipts={
+                                  receiptsByOrderId[order.id] && receiptsByOrderId[order.id].length > 0
+                                    ? receiptsByOrderId[order.id]
+                                    : undefined
+                                }
+                                preloadedRulesPending={receiptsRulesPending}
+                                onToast={showToast}
+                              />
                             </div>
                           )}
                         </div>

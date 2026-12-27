@@ -185,6 +185,62 @@ export interface Order {
   updatedAt: string;
 }
 
+export type ReceiptStage = 'confirmation' | 'delivery';
+
+export type ReceiptLanguage = 'bn' | 'en';
+
+export interface ReceiptIssuerInfo {
+  brandName: string;
+  tagline: string;
+  address: string;
+  phoneDisplay: string;
+  whatsappDisplay: string;
+  emailDisplay: string;
+  website: string;
+  logoPath: string;
+}
+
+export interface ReceiptItemSnapshot {
+  productId: string;
+  sku: string;
+  name: string;
+  variantLabel?: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface OrderReceipt {
+  id: string;
+  receiptNumber: string;
+  orderId: string;
+  orderNumber: string;
+  ownerId: string;
+  stage: ReceiptStage;
+  language: ReceiptLanguage;
+  issuer: ReceiptIssuerInfo;
+  customerName: string;
+  customerMobile: string;
+  customerEmail?: string;
+  deliveryAddress: DeliveryAddress;
+  deliveryZone: 'inside-dhaka' | 'outside-dhaka';
+  items: ReceiptItemSnapshot[];
+  subtotal: number;
+  couponCode?: string;
+  discountAmount: number;
+  deliveryCharge: number;
+  total: number;
+  paymentMethod: 'COD';
+  paymentStatus: OrderPaymentStatus;
+  orderStatus: OrderStatus;
+  pricingVerified: boolean;
+  orderDate: string;
+  confirmedAt?: string;
+  deliveredAt?: string;
+  issuedAt: string;
+  version: number;
+}
+
 export interface CustomerAddressBookEntry extends DeliveryAddress {
   id: string;
   label: string;

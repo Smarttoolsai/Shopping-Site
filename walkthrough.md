@@ -32,3 +32,11 @@ This review covers the final production readiness and self-repair pass on **Baza
 - **Address length clamping & Bangladesh parsing**: Automated unit tests verified `composeDeliveryAddress` stays within the 300 / 240 character caps enforced by Firestore rules and that `parseBangladeshPlaceAddress` correctly maps urban Dhaka, legacy English spellings (`Chittagong`→`Chattogram`, `Comilla`→`Cumilla`, `Bogra`→`Bogura`, `Jessore`→`Jashore`), Bangla rural landmark addresses, and empty-component fallbacks.
 - **Order workflow & supplier safety**: Automated unit tests verified status transitions, deterministic idempotent order IDs, cart signatures, stock deduction/release logic, and that the ShopeMart adapter never fakes live API success when unconfigured.
 - **Known local-only test fixture gap**: `src/utils/validation.test.ts:126` expects `data/migration/firestore-migration-bundle.json`, which is intentionally excluded by `.gitignore` (`data/migration/`). That fixture can be regenerated locally with `node scripts/export-firestore-migration.mjs` and checked with `node scripts/validate-migration-bundle.mjs`.
+
+## Master Audit Follow-Up (Verified)
+
+- **Dynamic coupon re-evaluation & read reduction**: `lookupCouponByCode` in `src/utils/firestoreDb.ts` now returns the `CouponItem` definition (`couponDef`). `CartPage.tsx`, `CheckoutPage.tsx`, and `ProductDetailPage.tsx` cache it once per code and re-evaluate locally via `evaluateCoupon` in `useMemo`, fixing stale percentage/min-subtotal discounts and eliminating redundant Firestore reads on quantity changes.
+- **Route code splitting**: `src/App.tsx` now lazy-loads `AdminDashboardPage` (173K chunk), `BlogPage` (21K), `ContactPage` (13K), and `InfoPolicyPage` (7.4K) with a bilingual `Suspense` fallback.
+- **Checkout login redirect & safe allowlist**: `CheckoutPage.tsx` passes `/login?next=/checkout` and `AccountPage.tsx` validates `next` against a strict internal route allowlist.
+- **Search, tracking, CSS URL, and rate-limiter hardening**: Fixed `OrderTrackingPage.tsx` filtered selection, `CatalogPage.tsx` URL query/pagination sync, `HomePage.tsx` duplicate hero config and reduced-motion pause, `ProductDetailPage.tsx` quoted zoom lens URL and bilingual labels, and `server/security.ts` bounded pruning for expired rate-limit buckets.
+

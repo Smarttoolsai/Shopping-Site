@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { StoreProvider, useStore } from './context/StoreContext';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -16,10 +16,37 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { AccountPage } from './pages/AccountPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { ContactPage } from './pages/ContactPage';
-import { BlogPage } from './pages/BlogPage';
-import { InfoPolicyPage, type InfoPageKind } from './pages/InfoPolicyPage';
+import type { InfoPageKind } from './pages/InfoPolicyPage';
+
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
+const BlogPage = lazy(() =>
+  import('./pages/BlogPage').then((m) => ({ default: m.BlogPage }))
+);
+const InfoPolicyPage = lazy(() =>
+  import('./pages/InfoPolicyPage').then((m) => ({ default: m.InfoPolicyPage }))
+);
+
+const RouteLoadingFallback: React.FC = () => {
+  const { lang } = useLanguage();
+  return (
+    <div className="min-h-[50vh] flex items-center justify-center px-4 py-16">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div
+          aria-hidden="true"
+          className="w-8 h-8 rounded-full border-2 border-[#D5D9D9] border-t-[#FA8900] animate-spin"
+        />
+        <p className="text-sm font-medium text-[#565959]">
+          {lang === 'bn' ? 'পেজ লোড হচ্ছে...' : 'Loading page...'}
+        </p>
+      </div>
+    </div>
+  );
+};
 
 const INFO_ROUTES = new Set<InfoPageKind>([
   'about',
@@ -102,7 +129,9 @@ const AppRouter: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111]">
       <Header />
-      <div className="flex-1">{page}</div>
+      <div className="flex-1">
+        <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
+      </div>
       <Footer />
       {!clean.startsWith('/product/') &&
         clean !== '/cart' &&

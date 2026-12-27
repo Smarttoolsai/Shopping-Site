@@ -110,6 +110,11 @@ export function createRateLimiter(bucketName: string, maxRequests: number, windo
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${bucketName}:${ip}`;
     const now = Date.now();
+    if (rateBuckets.size > 5000) {
+      for (const [bucketKey, bucket] of rateBuckets.entries()) {
+        if (bucket.resetAt <= now) rateBuckets.delete(bucketKey);
+      }
+    }
     const existing = rateBuckets.get(key);
     if (!existing || existing.resetAt <= now) {
       rateBuckets.set(key, { count: 1, resetAt: now + windowMs });

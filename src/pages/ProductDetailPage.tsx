@@ -25,7 +25,8 @@ import { SocialIcon } from '../components/SocialIcons';
 import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
-import type { AppliedCoupon } from '../utils/coupons';
+import { evaluateCoupon } from '../utils/coupons';
+import type { CouponItem } from '../types/commerce';
 
 function getTouchDistance(touches: React.TouchList): number {
   const dx = touches[0].clientX - touches[1].clientX;
@@ -75,11 +76,11 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'description' | 'specs' | 'delivery' | 'returns'>('description');
 
-  // Coupon state on PDP
+  // Coupon state on PDP (caches definition per code to avoid Firestore reads on every qty click)
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState('');
-  const [couponInfo, setCouponInfo] = useState<AppliedCoupon | null>(null);
+  const [couponDef, setCouponDef] = useState<CouponItem | null>(null);
 
   // Gesture refs for pinch, pan, swipe & double-tap
   const touchStartX = useRef<number | null>(null);
@@ -99,34 +100,50 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     }
   }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Re-evaluate persisted coupon against live Firestore whenever product or quantity changes
+  // Fetch coupon definition once per applied code; re-evaluate locally on product/qty/language changes
   useEffect(() => {
     if (!product) return;
-    if (!appliedCouponCode) {
-      setCouponInfo(null);
+    const code = (appliedCouponCode || '').trim().toUpperCase();
+    if (!code) {
+      setCouponDef(null);
       return;
     }
+    setCouponInput(code);
+    if (couponDef && couponDef.code.toUpperCase() === code) return;
     let cancelled = false;
-    setCouponInput(appliedCouponCode);
-    void lookupCouponByCode(appliedCouponCode, product.sellingPrice * quantity, lang)
+    void lookupCouponByCode(code, product.sellingPrice * quantity, lang)
       .then((evalResult) => {
         if (cancelled) return;
-        if (evalResult.valid && evalResult.coupon) {
-          setCouponInfo(evalResult.coupon);
-          setCouponError('');
+        if (evalResult.couponDef) {
+          setCouponDef(evalResult.couponDef);
+          setCouponError(evalResult.valid ? '' : evalResult.error || '');
         } else {
-          setCouponInfo(null);
+          setCouponDef(null);
           setCouponError(evalResult.error || '');
         }
       })
       .catch(() => {
         if (cancelled) return;
-        setCouponInfo(null);
+        setCouponDef(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [appliedCouponCode, product, quantity, lang]);
+  }, [appliedCouponCode, product, quantity, lang, couponDef]);
+
+  const couponEval = useMemo(() => {
+    if (!product) return null;
+    const code = (appliedCouponCode || '').trim().toUpperCase();
+    if (!code || !couponDef || couponDef.code.toUpperCase() !== code) return null;
+    return evaluateCoupon(code, product.sellingPrice * quantity, [couponDef], lang);
+  }, [appliedCouponCode, couponDef, product, quantity, lang]);
+
+  const couponInfo = couponEval?.valid && couponEval.coupon ? couponEval.coupon : null;
+  const displayedCouponError = couponEval
+    ? couponEval.valid
+      ? ''
+      : couponEval.error || ''
+    : couponError;
 
   useEffect(() => {
     if (!fullscreenOpen) return;
@@ -301,8 +318,8 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     setCouponError('');
     try {
       const res = await lookupCouponByCode(codeToCheck, lineSubtotal, lang);
-      if (res.valid && res.coupon) {
-        setCouponInfo(res.coupon);
+      if (res.valid && res.coupon && res.couponDef) {
+        setCouponDef(res.couponDef);
         setCouponInput(res.coupon.code);
         setAppliedCouponCode(res.coupon.code);
         showToast(
@@ -310,7 +327,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           'success'
         );
       } else {
-        setCouponInfo(null);
+        setCouponDef(res.couponDef ?? null);
         setCouponError(res.error || t.common.invalidCoupon);
       }
     } catch (err) {
@@ -318,7 +335,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
         err && typeof err === 'object' && 'message' in err
           ? String((err as { message: string }).message)
           : t.common.couponCheckFailed;
-      setCouponInfo(null);
+      setCouponDef(null);
       setCouponError(msg);
     } finally {
       setCouponLoading(false);
@@ -360,7 +377,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="text-xs text-[#565959] mb-4 flex flex-wrap items-center gap-1.5">
         <button type="button" onClick={() => navigate('/')} className="hover:text-[#007185] hover:underline">
-          Home
+          {t.nav.home}
         </button>
         <span>/</span>
         <button
@@ -432,7 +449,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                   style={{
                     left: `clamp(0px, calc(${hoverLens.x}% - 88px), calc(100% - 176px))`,
                     top: `clamp(0px, calc(${hoverLens.y}% - 88px), calc(100% - 176px))`,
-                    backgroundImage: `url(${activeImage.url})`,
+                    backgroundImage: `url("${activeImage.url.replace(/"/g, '%22').replace(/\\/g, '%5C')}")`,
                     backgroundSize: '260%',
                     backgroundPosition: `${hoverLens.x}% ${hoverLens.y}%`,
                     backgroundRepeat: 'no-repeat',
@@ -473,7 +490,11 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
               <p className="text-xs text-[#565959]">
                 {zoomLevel > 1
-                  ? 'Drag to pan · Double-tap to reset'
+                  ? lang === 'bn'
+                    ? 'সরাতে ড্র্যাগ করুন · রিসেট করতে ডাবল-ট্যাপ করুন'
+                    : 'Drag to pan · Double-tap to reset'
+                  : lang === 'bn'
+                  ? 'জুম ইন/আউট করতে পিঞ্চ বা ডাবল-ট্যাপ করুন'
                   : 'Pinch or double-tap to zoom in/out'}
               </p>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -508,7 +529,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                     onClick={resetZoom}
                     className="h-8 px-2 rounded-lg border border-[#D5D9D9] text-xs font-semibold text-[#007185] hover:bg-[#F3F4F6] btn-press"
                   >
-                    Reset
+                    {lang === 'bn' ? 'রিসেট' : 'Reset'}
                   </button>
                 )}
                 <button
@@ -518,7 +539,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                   className="h-8 px-2.5 rounded-lg border border-[#D5D9D9] flex items-center gap-1.5 text-xs font-semibold text-[#0F1111] hover:border-[#FF9900] hover:text-[#B45309] btn-press"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Fullscreen</span>
+                  <span className="hidden sm:inline">{lang === 'bn' ? 'ফুলস্ক্রিন' : 'Fullscreen'}</span>
                 </button>
               </div>
             </div>
@@ -556,12 +577,12 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               {product.tags.includes('bestseller') && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF9900] text-[#131921] text-[10px] font-extrabold uppercase tracking-wide">
                   <Flame className="w-3 h-3" />
-                  Hot Seller
+                  {t.common.hotSeller}
                 </span>
               )}
               {product.tags.includes('deal') && (
                 <span className="px-2 py-0.5 rounded bg-[#CC0C39] text-white text-[10px] font-extrabold uppercase tracking-wide">
-                  Limited Deal
+                  {t.common.topDeal}
                 </span>
               )}
               <span className="text-xs text-[#565959]">
@@ -592,12 +613,14 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             </div>
             {saveAmount > 0 && (
               <p className="text-xs font-bold text-[#007600] tabular-nums">
-                You save {formatBDT(saveAmount)} on every unit
+                {lang === 'bn'
+                  ? `প্রতি ইউনিটে সাশ্রয় ${formatBDT(saveAmount)}`
+                  : `You save ${formatBDT(saveAmount)} on every unit`}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">
-                Cash on Delivery Available
+                {lang === 'bn' ? 'ক্যাশ অন ডেলিভারি সুবিধা' : 'Cash on Delivery Available'}
               </span>
               {inStock ? (
                 <span className="text-xs font-bold text-[#007600]">
@@ -616,7 +639,14 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           {product.variants.length > 0 && (
             <div className="pt-1 space-y-2">
               <p className="text-xs font-bold text-[#0F1111]">
-                {product.variants[0].type === 'size' ? 'Select Size' : 'Select Option'}:{' '}
+                {product.variants[0].type === 'size'
+                  ? lang === 'bn'
+                    ? 'সাইজ নির্বাচন করুন'
+                    : 'Select Size'
+                  : lang === 'bn'
+                  ? 'অপশন নির্বাচন করুন'
+                  : 'Select Option'}
+                :{' '}
                 <span className="font-medium text-[#565959]">{selectedVariant?.label}</span>
               </p>
               <div className="flex flex-wrap gap-2">
@@ -678,7 +708,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               </button>
             </div>
             <span className="text-xs text-[#565959] tabular-nums">
-              Subtotal: <strong className="text-[#0F1111]">{formatBDT(lineSubtotal)}</strong>
+              {t.cart.subtotal}: <strong className="text-[#0F1111]">{formatBDT(lineSubtotal)}</strong>
             </span>
           </div>
 
@@ -687,20 +717,20 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-extrabold text-[#92400E] flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5 text-[#FA8900]" />
-                <span>Apply Coupon Code</span>
+                <span>{t.cart.haveCoupon}</span>
               </p>
-              {couponInfo && (
+              {(couponInfo || appliedCouponCode) && (
                 <button
                   type="button"
                   onClick={() => {
                     clearCoupon();
                     setCouponInput('');
-                    setCouponInfo(null);
+                    setCouponDef(null);
                     setCouponError('');
                   }}
                   className="text-[11px] font-bold text-[#CC0C39] hover:underline"
                 >
-                  Remove
+                  {t.common.remove}
                 </button>
               )}
             </div>
@@ -719,7 +749,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                     void handleApplyCoupon();
                   }
                 }}
-                placeholder="Enter promo code"
+                placeholder={t.cart.couponPlaceholder}
                 className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold text-[#0F1111] placeholder:font-sans placeholder:font-normal placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
               />
               <button
@@ -729,17 +759,21 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 onClick={() => void handleApplyCoupon()}
                 className="h-9 px-4 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-xs font-bold whitespace-nowrap disabled:opacity-60 btn-press"
               >
-                {couponLoading ? 'Checking...' : 'Apply'}
+                {couponLoading ? (lang === 'bn' ? 'যাচাই...' : 'Checking...') : t.common.apply}
               </button>
             </div>
-            {couponError && <p className="text-[11px] font-semibold text-[#CC0C39]">{couponError}</p>}
+            {displayedCouponError && <p className="text-[11px] font-semibold text-[#CC0C39]">{displayedCouponError}</p>}
             {couponInfo && (
               <div className="flex items-center justify-between gap-2 text-xs text-[#007600] font-bold bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1.5">
                 <span className="flex items-center gap-1">
                   <Check className="w-3.5 h-3.5" />
-                  <span>{couponInfo.code} applied (-{formatBDT(couponInfo.discountAmount)})</span>
+                  <span>
+                    {couponInfo.code} (-{formatBDT(couponInfo.discountAmount)})
+                  </span>
                 </span>
-                <span className="tabular-nums">Total: {formatBDT(discountedPreview)}</span>
+                <span className="tabular-nums">
+                  {lang === 'bn' ? 'মোট:' : 'Total:'} {formatBDT(discountedPreview)}
+                </span>
               </div>
             )}
             {settings.showCouponsOnHomepage === true && coupons.length > 0 && (
@@ -798,7 +832,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 className="h-10 px-4 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
                 <Phone className="w-3.5 h-3.5 shrink-0" />
-                <span>Call {SITE_CONFIG.contact.phoneDisplay}</span>
+                <span>{lang === 'bn' ? `কল ${SITE_CONFIG.contact.phoneDisplay}` : `Call ${SITE_CONFIG.contact.phoneDisplay}`}</span>
               </a>
             </div>
 
@@ -808,7 +842,15 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               className="w-full h-9 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-xs font-semibold text-[#374151] hover:text-[#0F1111] flex items-center justify-center gap-2 transition-colors btn-press"
             >
               <Heart className="w-3.5 h-3.5" fill={wished ? '#CC0C39' : 'none'} color={wished ? '#CC0C39' : 'currentColor'} />
-              <span>{wished ? 'Saved to Wishlist' : 'Add to Wishlist'}</span>
+              <span>
+                {wished
+                  ? lang === 'bn'
+                    ? 'উইশলিস্টে সংরক্ষিত'
+                    : 'Saved to Wishlist'
+                  : lang === 'bn'
+                  ? 'উইশলিস্টে রাখুন'
+                  : 'Add to Wishlist'}
+              </span>
             </button>
           </div>
 
@@ -817,7 +859,9 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             <div className="flex items-start gap-2.5">
               <Truck className="w-4 h-4 text-[#007185] shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-[#0F1111]">Fast Delivery across Bangladesh</p>
+                <p className="font-bold text-[#0F1111]">
+                  {lang === 'bn' ? 'সারাদেশে দ্রুত ডেলিভারি' : 'Fast Delivery across Bangladesh'}
+                </p>
                 <p className="mt-0.5">
                   Inside Dhaka: {product.deliveryEstimateDhaka} ({formatBDT(settings.deliveryChargeInsideDhaka)}) · Outside Dhaka: {product.deliveryEstimateOutside} ({formatBDT(settings.deliveryChargeOutsideDhaka)})
                   {settings.deliveryRatesConfirmed === false && (
@@ -872,7 +916,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               <p>{product.description}</p>
               <div>
                 <h2 className="font-display text-base font-bold text-[#0F1111] mb-2">
-                  Key Highlights
+                  {lang === 'bn' ? 'প্রধান বৈশিষ্ট্য' : 'Key Highlights'}
                 </h2>
                 <ul className="list-disc pl-5 space-y-1.5">
                   {product.features.map((feat) => (

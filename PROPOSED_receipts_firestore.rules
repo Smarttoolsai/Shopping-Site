@@ -1,0 +1,161 @@
+// PROPOSED FIRESTORE RULES FOR SMART DIGITAL RECEIPT SYSTEM (/receipts/{receiptId})
+// STATUS: PROPOSED ONLY — NOT DEPLOYED AND LIVE firestore.rules IS UNMODIFIED.
+// Review carefully, diff against firestore.rules, validate with ESLint and emulator tests,
+// then manually merge & deploy only after confirming approval.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isValidReceiptAddress(addr) {
+      return addr is map &&
+        addr.keys().hasAll(['division', 'district', 'upazila', 'fullAddress']) &&
+        addr.keys().hasOnly(['division', 'district', 'upazila', 'fullAddress', 'instructions']) &&
+        addr.division is string && addr.division.size() >= 2 && addr.division.size() <= 60 &&
+        addr.district is string && addr.district.size() >= 2 && addr.district.size() <= 60 &&
+        addr.upazila is string && addr.upazila.size() >= 1 && addr.upazila.size() <= 80 &&
+        addr.fullAddress is string && addr.fullAddress.size() >= 3 && addr.fullAddress.size() <= 300 &&
+        (!('instructions' in addr) || (addr.instructions is string && addr.instructions.size() <= 240));
+    }
+
+    function isValidReceiptIssuer(issuer) {
+      return issuer is map &&
+        issuer.keys().hasAll([
+          'brandName', 'tagline', 'address', 'phoneDisplay',
+          'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
+        ]) &&
+        issuer.keys().hasOnly([
+          'brandName', 'tagline', 'address', 'phoneDisplay',
+          'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
+        ]) &&
+        issuer.brandName is string && issuer.brandName.size() <= 80 &&
+        issuer.tagline is string && issuer.tagline.size() <= 120 &&
+        issuer.address is string && issuer.address.size() <= 240 &&
+        issuer.phoneDisplay is string && issuer.phoneDisplay.size() <= 40 &&
+        issuer.whatsappDisplay is string && issuer.whatsappDisplay.size() <= 40 &&
+        issuer.emailDisplay is string && issuer.emailDisplay.size() <= 180 &&
+        issuer.website is string && issuer.website.size() <= 160 &&
+        issuer.logoPath is string && issuer.logoPath.size() <= 240;
+    }
+
+    function isValidReceiptItem(item) {
+      return item is map &&
+        item.keys().hasAll(['productId', 'sku', 'name', 'quantity', 'unitPrice', 'lineTotal']) &&
+        item.keys().hasOnly(['productId', 'sku', 'name', 'variantLabel', 'quantity', 'unitPrice', 'lineTotal']) &&
+        item.productId is string && isValidId(item.productId) &&
+        item.sku is string && item.sku.size() <= 64 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 200 &&
+        (!('variantLabel' in item) || (item.variantLabel is string && item.variantLabel.size() <= 80)) &&
+        item.quantity is number && item.quantity >= 1 && item.quantity <= 999 &&
+        isNonNegNumber(item.unitPrice, 10000000) &&
+        isNonNegNumber(item.lineTotal, 100000000);
+    }
+
+    // Validation Blueprint: OrderReceipt (immutable confirmation & final delivery snapshots)
+    function isValidReceiptCreate(data, receiptId) {
+      return data.keys().hasAll([
+          'id', 'receiptNumber', 'orderId', 'orderNumber', 'ownerId',
+          'stage', 'language', 'issuer', 'customerName', 'customerMobile',
+          'deliveryAddress', 'deliveryZone', 'items', 'subtotal',
+          'discountAmount', 'deliveryCharge', 'total', 'paymentMethod',
+          'paymentStatus', 'orderStatus', 'pricingVerified', 'orderDate',
+          'issuedAt', 'version', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'receiptNumber', 'orderId', 'orderNumber', 'ownerId',
+          'stage', 'language', 'issuer', 'customerName', 'customerMobile',
+          'customerEmail', 'deliveryAddress', 'deliveryZone', 'items',
+          'subtotal', 'couponCode', 'discountAmount', 'deliveryCharge',
+          'total', 'paymentMethod', 'paymentStatus', 'orderStatus',
+          'pricingVerified', 'orderDate', 'confirmedAt', 'deliveredAt',
+          'issuedAt', 'version', 'createdAt'
+        ]) &&
+        data.id is string && isValidId(data.id) && data.id == receiptId &&
+        data.receiptNumber is string && data.receiptNumber.size() >= 6 && data.receiptNumber.size() <= 64 &&
+        data.orderId is string && isValidId(data.orderId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.stage in ['confirmation', 'delivery'] &&
+        data.id == 'rcpt_' + data.orderId + '_' + data.stage &&
+        data.language in ['bn', 'en'] &&
+        isValidReceiptIssuer(data.issuer) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        data.customerMobile is string && data.customerMobile.size() >= 6 && data.customerMobile.size() <= 24 &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 180)) &&
+        isValidReceiptAddress(data.deliveryAddress) &&
+        data.deliveryZone in ['inside-dhaka', 'outside-dhaka'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && isValidReceiptItem(data.items[0]) &&
+        isNonNegNumber(data.subtotal, 100000000) &&
+        (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() >= 2 && data.couponCode.size() <= 32)) &&
+        isNonNegNumber(data.discountAmount, 100000000) &&
+        isNonNegNumber(data.deliveryCharge, 100000) &&
+        isNonNegNumber(data.total, 100000000) &&
+        data.paymentMethod == 'COD' &&
+        data.paymentStatus in ['unpaid_cod_pending', 'verified_cod', 'paid', 'refunded'] &&
+        ((data.stage == 'confirmation' && data.orderStatus in ['Confirmed', 'Processing', 'Shipped', 'Delivered']) ||
+          (data.stage == 'delivery' && data.orderStatus == 'Delivered')) &&
+        data.pricingVerified is bool &&
+        data.orderDate is string && data.orderDate.size() <= 40 &&
+        (!('confirmedAt' in data) || (data.confirmedAt is string && data.confirmedAt.size() <= 40)) &&
+        (!('deliveredAt' in data) || (data.deliveredAt is string && data.deliveredAt.size() <= 40)) &&
+        data.issuedAt is string && data.issuedAt.size() <= 40 &&
+        data.version is number && data.version == 1 &&
+        data.createdAt == request.time;
+    }
+
+    // -----------------------------------------------------------------------
+    // PROPOSED: 11. DIGITAL RECEIPTS (/receipts/{receiptId})
+    // - Strictly immutable snapshots (create-only by enabled admins).
+    // - Owner can only read their own verified receipts; admins can read all.
+    // - No public URLs, no customer edits, no accidental overwrites or deletes.
+    // -----------------------------------------------------------------------
+    match /receipts/{receiptId} {
+      allow get: if isValidId(receiptId) &&
+        (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(receiptId) &&
+        !exists(/databases/$(database)/documents/receipts/$(receiptId)) &&
+        isValidReceiptCreate(incoming(), receiptId) &&
+        exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+        get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.ownerId == incoming().ownerId;
+      allow update, delete: if false;
+    }
+  }
+}

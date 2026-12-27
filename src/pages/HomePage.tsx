@@ -21,47 +21,7 @@ import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
 
-const HERO_SLIDES = [
-  {
-    id: 'fashion',
-    eyebrow: 'Fashion & Apparel · Everyday Essentials',
-    headline: 'Refined style built for Bangladesh.',
-    subtitle:
-      'Discover breathable linen shirts, tailored trousers, and cotton-silk scarves designed for warm-weather comfort and effortless layering.',
-    ctaLabel: 'Shop Fashion',
-    ctaTo: '/category/fashion',
-    secondaryLabel: "Today's Deals",
-    secondaryTo: '/search?tag=deal',
-    image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
-    imageAlt: 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
-  },
-  {
-    id: 'electronics',
-    eyebrow: 'Electronics & Technology · Audio & Gear',
-    headline: 'Clean sound & dependable daily tech.',
-    subtitle:
-      'Browse wireless studio headphones, fast-charging accessories, and everyday workspace hardware with clear BDT pricing.',
-    ctaLabel: 'Shop Electronics',
-    ctaTo: '/category/electronics',
-    secondaryLabel: "Today's Deals",
-    secondaryTo: '/search?tag=deal',
-    image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
-    imageAlt: 'Matte black wireless over-ear headphones and compact charging case',
-  },
-  {
-    id: 'home-living',
-    eyebrow: 'Home & Living · Calm Functional Spaces',
-    headline: 'Thoughtful essentials for your home.',
-    subtitle:
-      'Elevate daily rituals with matte ceramic pour-over sets, insulated travel tumblers, and solid natural oak serving trays.',
-    ctaLabel: 'Shop Home & Living',
-    ctaTo: '/category/home-living',
-    secondaryLabel: 'New Arrivals',
-    secondaryTo: '/search?tag=new',
-    image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
-    imageAlt: 'Matte slate ceramic pour-over coffee set and steel tumbler on natural oak tray',
-  },
-];
+const HERO_SLIDE_COUNT = 3;
 
 export const HomePage: React.FC = () => {
   const {
@@ -89,7 +49,10 @@ export const HomePage: React.FC = () => {
       secondaryLabel: t.nav.todaysDeals,
       secondaryTo: '/search?tag=deal',
       image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
-      imageAlt: 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
+      imageAlt:
+        lang === 'bn'
+          ? 'অফ-হোয়াইট কটন ট্রাউজারের সাথে রয়্যাল নেভি লিনেন শার্ট'
+          : 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
     },
     {
       id: 'electronics',
@@ -101,7 +64,10 @@ export const HomePage: React.FC = () => {
       secondaryLabel: t.nav.todaysDeals,
       secondaryTo: '/search?tag=deal',
       image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
-      imageAlt: 'Matte black wireless over-ear headphones and compact charging case',
+      imageAlt:
+        lang === 'bn'
+          ? 'ম্যাট ব্ল্যাক ওয়্যারলেস ওভার-ইয়ার হেডফোন এবং চার্জিং কেস'
+          : 'Matte black wireless over-ear headphones and compact charging case',
     },
     {
       id: 'home-living',
@@ -113,7 +79,10 @@ export const HomePage: React.FC = () => {
       secondaryLabel: t.nav.newArrivals,
       secondaryTo: '/search?tag=new',
       image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
-      imageAlt: 'Matte slate ceramic pour-over coffee set and steel tumbler on natural oak tray',
+      imageAlt:
+        lang === 'bn'
+          ? 'ন্যাচারাল ওক ট্রে-তে ম্যাট স্লেট সিরামিক কফি সেট এবং স্টিল টাম্বলার'
+          : 'Matte slate ceramic pour-over coffee set and steel tumbler on natural oak tray',
     },
   ];
 
@@ -165,8 +134,13 @@ export const HomePage: React.FC = () => {
   );
 
   useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
     const id = window.setInterval(() => {
-      setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+      if (document.hidden) return;
+      setHeroIdx((prev) => (prev + 1) % HERO_SLIDE_COUNT);
     }, 6500);
     return () => window.clearInterval(id);
   }, []);
@@ -196,6 +170,7 @@ export const HomePage: React.FC = () => {
               key={activeSlide.id}
               src={activeSlide.image}
               alt={activeSlide.imageAlt}
+              decoding="async"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover object-center lg:object-right transition-opacity duration-500"
             />
@@ -241,7 +216,7 @@ export const HomePage: React.FC = () => {
             <button
               type="button"
               aria-label="Previous slide"
-              onClick={() => setHeroIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
+              onClick={() => setHeroIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)}
               className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -249,14 +224,14 @@ export const HomePage: React.FC = () => {
             <button
               type="button"
               aria-label="Next slide"
-              onClick={() => setHeroIdx((i) => (i + 1) % HERO_SLIDES.length)}
+              onClick={() => setHeroIdx((i) => (i + 1) % heroSlides.length)}
               className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
 
             <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-              {HERO_SLIDES.map((s, idx) => (
+              {heroSlides.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"

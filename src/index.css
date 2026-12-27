@@ -207,3 +207,55 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body.receipt-print-active {
+    background: #FFFFFF !important;
+  }
+
+  body.receipt-print-active > *:not(.receipt-modal-root) {
+    display: none !important;
+  }
+
+  body.receipt-print-active #root > *:not(.receipt-modal-root) {
+    display: none !important;
+  }
+
+  body.receipt-print-active .receipt-no-print {
+    display: none !important;
+  }
+
+  body.receipt-print-active .receipt-modal-root {
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  body.receipt-print-active .receipt-print-scroll {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.receipt-print-active .receipt-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  body.receipt-print-active [data-pdf-block="true"] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+

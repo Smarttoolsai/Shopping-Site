@@ -14,7 +14,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
 import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateCartTotals, formatBDT } from '../utils/commerce';
-import type { AppliedCoupon } from '../utils/coupons';
+import { evaluateCoupon } from '../utils/coupons';
+import type { CouponItem } from '../types/commerce';
 
 export const CartPage: React.FC = () => {
   const {
@@ -38,7 +39,7 @@ export const CartPage: React.FC = () => {
   );
 
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
-  const [resolvedCoupon, setResolvedCoupon] = useState<AppliedCoupon | null>(null);
+  const [resolvedCouponDef, setResolvedCouponDef] = useState<CouponItem | null>(null);
   const [couponError, setCouponError] = useState('');
   const [checkingCoupon, setCheckingCoupon] = useState(false);
 
@@ -64,41 +65,48 @@ export const CartPage: React.FC = () => {
   const zone = deliveryLabel === 'Dhaka City' ? 'inside-dhaka' : 'outside-dhaka';
   const totals = calculateCartTotals(liveCart, zone, settings);
 
-  // Re-validate applied coupon against live Firestore `couponLookups/{code}` — no hardcoded fallback.
+  // Fetch coupon definition once per applied code; re-evaluate locally whenever subtotal or language changes.
   useEffect(() => {
     let active = true;
     const code = (appliedCouponCode || '').trim().toUpperCase();
     if (!code) {
-      setResolvedCoupon(null);
+      setResolvedCouponDef(null);
       return;
     }
-    if (resolvedCoupon && resolvedCoupon.code === code) return;
+    if (resolvedCouponDef && resolvedCouponDef.code.toUpperCase() === code) return;
     lookupCouponByCode(code, totals.subtotal, lang)
       .then((res) => {
         if (!active) return;
-        if (res.valid && res.coupon) {
-          setResolvedCoupon(res.coupon);
-          setCouponError('');
+        if (res.couponDef) {
+          setResolvedCouponDef(res.couponDef);
+          setCouponError(res.valid ? '' : res.error || t.common.invalidCoupon);
         } else {
-          setResolvedCoupon(null);
+          setResolvedCouponDef(null);
           setCouponError(res.error || t.common.invalidCoupon);
         }
       })
       .catch(() => {
-        if (active) setResolvedCoupon(null);
+        if (active) setResolvedCouponDef(null);
       });
     return () => {
       active = false;
     };
-  }, [appliedCouponCode, totals.subtotal, lang, t.common.invalidCoupon, resolvedCoupon]);
+  }, [appliedCouponCode, totals.subtotal, lang, t.common.invalidCoupon, resolvedCouponDef]);
 
-  const activeCoupon =
-    resolvedCoupon && appliedCouponCode && resolvedCoupon.code === appliedCouponCode
-      ? {
-          ...resolvedCoupon,
-          discountAmount: Math.min(resolvedCoupon.discountAmount, totals.subtotal),
-        }
-      : null;
+  const couponEval = useMemo(() => {
+    const code = (appliedCouponCode || '').trim().toUpperCase();
+    if (!code || !resolvedCouponDef || resolvedCouponDef.code.toUpperCase() !== code) {
+      return null;
+    }
+    return evaluateCoupon(code, totals.subtotal, [resolvedCouponDef], lang);
+  }, [appliedCouponCode, resolvedCouponDef, totals.subtotal, lang]);
+
+  const activeCoupon = couponEval?.valid && couponEval.coupon ? couponEval.coupon : null;
+  const displayedCouponError = couponEval
+    ? couponEval.valid
+      ? ''
+      : couponEval.error || ''
+    : couponError;
   const grandTotal = Math.max(0, totals.total - (activeCoupon?.discountAmount || 0));
 
   const handleApplyCoupon = async () => {
@@ -111,13 +119,13 @@ export const CartPage: React.FC = () => {
     setCouponError('');
     try {
       const res = await lookupCouponByCode(code, totals.subtotal, lang);
-      if (res.valid && res.coupon) {
-        setResolvedCoupon(res.coupon);
+      if (res.valid && res.coupon && res.couponDef) {
+        setResolvedCouponDef(res.couponDef);
         setAppliedCouponCode(res.coupon.code);
         setCouponInput(res.coupon.code);
         showToast(t.common.couponApplied.replace('{code}', res.coupon.code), 'success');
       } else {
-        setResolvedCoupon(null);
+        setResolvedCouponDef(null);
         setCouponError(res.error || t.common.invalidCoupon);
       }
     } catch {
@@ -275,7 +283,7 @@ export const CartPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     clearCoupon();
-                    setResolvedCoupon(null);
+                    setResolvedCouponDef(null);
                     setCouponInput('');
                     setCouponError('');
                   }}
@@ -305,7 +313,7 @@ export const CartPage: React.FC = () => {
                 {checkingCoupon ? '...' : t.common.apply}
               </button>
             </div>
-            {couponError && <p className="text-[11px] text-[#CC0C39] font-semibold">{couponError}</p>}
+            {displayedCouponError && <p className="text-[11px] text-[#CC0C39] font-semibold">{displayedCouponError}</p>}
             {activeCoupon && (
               <p className="text-[11px] text-[#007600] font-bold flex items-center gap-1">
                 <Check className="w-3.5 h-3.5" />

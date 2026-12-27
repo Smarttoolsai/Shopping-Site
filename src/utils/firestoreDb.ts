@@ -292,12 +292,16 @@ export async function fetchHomepageCoupons(): Promise<CouponItem[]> {
   }
 }
 
+export interface CouponLookupResult extends CouponEvaluationResult {
+  couponDef?: CouponItem;
+}
+
 // Single-code lookup prevents enumerating hidden coupons while supporting shared codes
 export async function lookupCouponByCode(
   rawCode: string,
   subtotal: number,
   lang: 'en' | 'bn' = 'en'
-): Promise<CouponEvaluationResult> {
+): Promise<CouponLookupResult> {
   const isBn = lang === 'bn';
   const code = rawCode.trim().toUpperCase();
   if (!code || !/^[A-Z0-9_-]{2,32}$/.test(code)) {
@@ -325,7 +329,8 @@ export async function lookupCouponByCode(
           : `Coupon code "${code}" is currently inactive.`,
       };
     }
-    return evaluateCoupon(code, subtotal, [def], lang);
+    const result = evaluateCoupon(code, subtotal, [def], lang);
+    return { ...result, couponDef: def };
   } catch {
     return {
       valid: false,

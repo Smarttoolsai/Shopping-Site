@@ -10,6 +10,7 @@ import {
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
+import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
 import { fetchCustomerOrders, subscribeCustomerOrders } from '../utils/firestoreDb';
@@ -18,7 +19,7 @@ import { formatOrderStatusLabel } from '../utils/validation';
 import type { Order, OrderStatus } from '../types/commerce';
 
 export const OrderTrackingPage: React.FC = () => {
-  const { firebaseUser, searchParams, navigate } = useStore();
+  const { firebaseUser, customerProfile, searchParams, navigate, showToast } = useStore();
   const { t, lang } = useLanguage();
 
   usePageSeo(
@@ -117,8 +118,8 @@ export const OrderTrackingPage: React.FC = () => {
   }, [orders, orderNumber]);
 
   const selected = useMemo(
-    () => orders.find((o) => o.id === selectedId) || filteredOrders[0] || null,
-    [orders, selectedId, filteredOrders]
+    () => filteredOrders.find((o) => o.id === selectedId) || filteredOrders[0] || null,
+    [filteredOrders, selectedId]
   );
 
   const currentStepIdx = selected
@@ -451,6 +452,13 @@ export const OrderTrackingPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
+
+                    <OrderReceiptsPanel
+                      order={selected}
+                      uiLang={lang}
+                      preferredAccountLang={customerProfile?.preferredLanguage === 'en' ? 'en' : 'bn'}
+                      onToast={showToast}
+                    />
                   </section>
                 ) : (
                   <p className="text-sm text-[#64748B] bg-white rounded-2xl border border-[#E2E8F0] p-8 text-center">
