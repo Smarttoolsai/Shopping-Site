@@ -1,4 +1,5 @@
 import React from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -121,6 +122,7 @@ export default function App() {
           <AppRouter />
         </StoreProvider>
       </LanguageProvider>
+      <Analytics />
     </ErrorBoundary>
   );
 }
