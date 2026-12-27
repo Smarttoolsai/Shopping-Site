@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import type { ProductImage } from '../types/commerce';
 
@@ -81,6 +81,10 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({
   loading = 'lazy',
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [image?.url]);
 
   if (!image || image.variantStyle === 'studio-svg' || !image.url || failed) {
     if (image?.variantStyle === 'studio-svg' && !failed) {

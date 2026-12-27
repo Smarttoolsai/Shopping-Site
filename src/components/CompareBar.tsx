@@ -289,7 +289,7 @@ export const CompareBar: React.FC = () => {
                             </span>
                           )}
                           {isBestPrice && (
-                            <span className="block text-[11px] font-bold text-[#007600] mt-0.5 inline-flex items-center gap-1">
+                            <span className="text-[11px] font-bold text-[#007600] mt-0.5 flex items-center gap-1">
                               <Check className="w-3 h-3" />
                               {lang === 'bn' ? 'সবচেয়ে কম দাম' : 'Lowest price'}
                             </span>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   Flame,
@@ -10,16 +11,20 @@ import {
   Phone,
   Search,
   ShoppingCart,
+  Sparkles,
+  Tag,
   TrendingUp,
   User,
   X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { ProductVisual } from './ProductVisual';
 import { SocialIcon } from './SocialIcons';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
-import { formatBDT } from '../utils/commerce';
+import { calculateDiscountPercent, filterAndSortProducts, formatBDT } from '../utils/commerce';
+import { getSearchSuggestions, splitHighlightSegments } from '../utils/smartSearch';
 import { MOBILE_SEARCH_EVENT } from './MobileBottomNav';
 import { openCartDrawer } from './CartDrawer';
 
@@ -67,6 +72,8 @@ const MEGA_MENU_GROUPS = [
 export const Header: React.FC = () => {
   const {
     navigate,
+    pathname,
+    searchParams,
     products,
     categories,
     blogPosts,
@@ -86,6 +93,7 @@ export const Header: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState('all');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [activeOptionIdx, setActiveOptionIdx] = useState(-1);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
@@ -100,6 +108,21 @@ export const Header: React.FC = () => {
   const locationRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const prevCartCountRef = useRef(cartCount);
+
+  useEffect(() => {
+    const cleanPath = pathname.replace(/\/+$/, '') || '/';
+    if (cleanPath === '/search') {
+      const urlQ = searchParams.get('q') || '';
+      const urlCat = searchParams.get('category') || 'all';
+      setSearchQuery(urlQ);
+      setSearchCategory(urlCat);
+    } else if (cleanPath.startsWith('/category/')) {
+      const catSlug = cleanPath.slice('/category/'.length);
+      if (catSlug) setSearchCategory(catSlug);
+    } else {
+      setSearchCategory('all');
+    }
+  }, [pathname, searchParams]);
 
   useEffect(() => {
     if (cartCount > prevCartCountRef.current) {
@@ -164,21 +187,35 @@ export const Header: React.FC = () => {
   const activeTrendingProduct =
     popularProducts.length > 0 ? popularProducts[trendingIdx % popularProducts.length] : null;
 
-  const suggestions = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return products
-      .filter((p) => {
-        if (searchCategory !== 'all' && p.categorySlug !== searchCategory) return false;
-        return (
-          p.name.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.subcategory.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
-        );
-      })
-      .slice(0, 6);
-  }, [products, searchQuery, searchCategory]);
+  const scopedProducts = useMemo(() => {
+    if (searchCategory === 'all') return products;
+    return filterAndSortProducts(products, { categorySlug: searchCategory });
+  }, [products, searchCategory]);
+
+  const smartSuggestions = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return null;
+    return getSearchSuggestions(scopedProducts, categories, q, {
+      productLimit: 6,
+      categoryLimit: 3,
+      termLimit: 4,
+    });
+  }, [scopedProducts, categories, searchQuery]);
+
+  // Also check across ALL departments if a category-scoped query finds zero hits
+  const crossCategoryFallbackCount = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q || searchCategory === 'all' || !smartSuggestions || smartSuggestions.products.length > 0) {
+      return 0;
+    }
+    return getSearchSuggestions(products, categories, q, { productLimit: 6 }).products.length;
+  }, [products, categories, searchQuery, searchCategory, smartSuggestions]);
+
+  const suggestions = smartSuggestions?.products ?? [];
+
+  useEffect(() => {
+    setActiveOptionIdx(-1);
+  }, [searchQuery, searchCategory, searchFocused]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -213,16 +250,48 @@ export const Header: React.FC = () => {
     };
   }, []);
 
-  const executeSearch = (queryOverride?: string) => {
+  const executeSearch = (queryOverride?: string, categoryOverride?: string) => {
     const rawQuery = (queryOverride ?? searchQuery).trim();
     const q = rawQuery || (queryOverride === undefined ? activeTrendingProduct?.name || '' : '');
+    const cat = categoryOverride ?? searchCategory;
     if (q) recordSearch(q);
     const params = new URLSearchParams();
     if (q) params.set('q', q);
-    if (searchCategory !== 'all') params.set('category', searchCategory);
+    if (cat && cat !== 'all') params.set('category', cat);
     setSearchFocused(false);
     setMobileSearchOpen(false);
+    setActiveOptionIdx(-1);
     navigate(`/search${params.toString() ? `?${params.toString()}` : ''}`);
+  };
+
+  const renderHighlighted = (text: string, query: string, extraTerms?: string[]) => {
+    const segments = splitHighlightSegments(text, query, extraTerms);
+    return segments.map((seg, i) =>
+      seg.highlight ? (
+        <mark key={i} className="bg-[#FEF08A] text-[#0F1111] font-bold rounded-[2px] px-0.5">
+          {seg.text}
+        </mark>
+      ) : (
+        <span key={i}>{seg.text}</span>
+      )
+    );
+  };
+
+  const formatIntentSummary = (intent: NonNullable<typeof smartSuggestions>['detectedIntent']) => {
+    const chips: string[] = [];
+    if (intent.minPrice !== undefined && intent.maxPrice !== undefined) {
+      chips.push(`${formatBDT(intent.minPrice)} – ${formatBDT(intent.maxPrice)}`);
+    } else if (intent.maxPrice !== undefined) {
+      chips.push(lang === 'bn' ? `${formatBDT(intent.maxPrice)} এর নিচে` : `Under ${formatBDT(intent.maxPrice)}`);
+    } else if (intent.minPrice !== undefined) {
+      chips.push(lang === 'bn' ? `${formatBDT(intent.minPrice)} এর উপরে` : `Above ${formatBDT(intent.minPrice)}`);
+    }
+    if (intent.isBudget) chips.push(lang === 'bn' ? 'বাজেট পছন্দ' : 'Budget friendly');
+    if (intent.tag === 'deal') chips.push(lang === 'bn' ? 'অফার ও ডিসকাউন্ট' : 'Deals');
+    if (intent.tag === 'bestseller') chips.push(lang === 'bn' ? 'সেরা বিক্রিত' : 'Best Sellers');
+    if (intent.tag === 'new') chips.push(lang === 'bn' ? 'নতুন পণ্য' : 'New Arrivals');
+    if (intent.inStockOnly) chips.push(lang === 'bn' ? 'স্টকে আছে' : 'In Stock');
+    return chips;
   };
 
   const handleLink = (to: string) => {
@@ -449,11 +518,37 @@ export const Header: React.FC = () => {
                 <input
                   id="desktop-search-input"
                   type="search"
+                  role="combobox"
+                  aria-expanded={searchFocused}
+                  aria-controls="desktop-search-listbox"
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    activeOptionIdx >= 0 && suggestions[activeOptionIdx]
+                      ? `search-opt-${suggestions[activeOptionIdx].product.id}`
+                      : undefined
+                  }
                   value={searchQuery}
                   onFocus={() => setSearchFocused(true)}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     setSearchFocused(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!searchFocused || !searchQuery.trim() || suggestions.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setActiveOptionIdx((prev) => (prev + 1) % suggestions.length);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setActiveOptionIdx((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+                    } else if (e.key === 'Enter' && activeOptionIdx >= 0 && suggestions[activeOptionIdx]) {
+                      e.preventDefault();
+                      const chosen = suggestions[activeOptionIdx].product;
+                      recordSearch(searchQuery);
+                      setSearchFocused(false);
+                      setActiveOptionIdx(-1);
+                      navigate(`/product/${chosen.slug}`);
+                    }
                   }}
                   placeholder={
                     !searchFocused && activeTrendingProduct
@@ -491,52 +586,214 @@ export const Header: React.FC = () => {
               </button>
             </form>
 
-            {/* Auto-Suggest / Trending / Recent Searches Dropdown */}
+            {/* Auto-Suggest / Smart Typo Correction / Trending / Recent Searches Dropdown */}
             {searchFocused && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl overflow-hidden z-50 animate-menu-in">
-                {searchQuery.trim() ? (
-                  suggestions.length > 0 ? (
-                    <div className="py-1.5">
-                      <p className="px-3.5 py-1 text-[11px] font-bold text-[#565959] uppercase tracking-wider">
-                        {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matching products'}
-                      </p>
-                      {suggestions.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            recordSearch(searchQuery);
-                            setSearchFocused(false);
-                            navigate(`/product/${p.slug}`);
-                          }}
-                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left hover:bg-[#F3F4F6] transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-[#0F1111] truncate">{p.name}</p>
-                            <p className="text-xs text-[#565959]">{p.categoryName}</p>
-                          </div>
-                          <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
-                            {formatBDT(p.sellingPrice)}
+              <div
+                id="desktop-search-listbox"
+                role="listbox"
+                className="absolute left-0 right-0 top-full mt-1.5 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl overflow-hidden z-50 animate-menu-in max-h-[78vh] overflow-y-auto"
+              >
+                {searchQuery.trim() && smartSuggestions ? (
+                  <div className="divide-y divide-[#F1F5F9]">
+                    {/* Detected smart intent pills or "Did you mean?" correction */}
+                    {(smartSuggestions.didYouMean ||
+                      smartSuggestions.detectedIntent.hasIntent ||
+                      smartSuggestions.usedFuzzyFallback) && (
+                      <div className="px-3.5 py-2 bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
+                        {smartSuggestions.didYouMean && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const corrected = smartSuggestions.didYouMean!;
+                              setSearchQuery(corrected);
+                              executeSearch(corrected);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] font-bold hover:bg-[#FEF3C7] transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-3 h-3 shrink-0" />
+                            <span>
+                              {lang === 'bn' ? 'আপনি কি বোঝাতে চেয়েছেন:' : 'Did you mean:'}{' '}
+                              <span className="underline">{smartSuggestions.didYouMean}</span>?
+                            </span>
+                          </button>
+                        )}
+                        {!smartSuggestions.didYouMean && smartSuggestions.usedFuzzyFallback && (
+                          <span className="inline-flex items-center gap-1 text-[#0369A1] font-semibold">
+                            <Sparkles className="w-3 h-3 shrink-0" />
+                            {lang === 'bn'
+                              ? 'কাছাকাছি ও সমার্থক ফলাফল দেখানো হচ্ছে'
+                              : 'Showing smart & related matches'}
                           </span>
+                        )}
+                        {formatIntentSummary(smartSuggestions.detectedIntent).map((chip) => (
+                          <span
+                            key={chip}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold"
+                          >
+                            <Tag className="w-3 h-3 shrink-0" />
+                            <span>{chip}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Suggested Search Terms */}
+                    {smartSuggestions.suggestedTerms.length > 0 && (
+                      <div className="px-3.5 py-2 flex flex-wrap items-center gap-1.5">
+                        {smartSuggestions.suggestedTerms.map((term) => (
+                          <button
+                            key={term}
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery(term);
+                              executeSearch(term);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F3F4F6] hover:bg-[#E5E7EB] text-xs font-medium text-[#1F2937] transition-colors cursor-pointer"
+                          >
+                            <Search className="w-3 h-3 text-[#6B7280]" />
+                            <span>{term}</span>
+                            <ArrowUpRight className="w-3 h-3 text-[#9CA3AF]" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Matching Category Shortcuts */}
+                    {smartSuggestions.categories.length > 0 && (
+                      <div className="px-3.5 py-2">
+                        <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wider mb-1.5">
+                          {lang === 'bn' ? 'সংশ্লিষ্ট ক্যাটাগরি' : 'Departments'}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {smartSuggestions.categories.map(({ category, count }) => (
+                            <button
+                              key={category.id}
+                              type="button"
+                              onClick={() => {
+                                recordSearch(searchQuery);
+                                setSearchFocused(false);
+                                navigate(`/category/${category.slug}`);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:border-[#FF9900] hover:bg-[#FFFBEB] text-xs font-semibold text-[#131921] transition-colors cursor-pointer"
+                            >
+                              <span>{category.name}</span>
+                              <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Smart Product Matches with Thumbnails & Highlighting */}
+                    {suggestions.length > 0 ? (
+                      <div className="py-1">
+                        <p className="px-3.5 py-1 text-[10px] font-bold text-[#6B7280] uppercase tracking-wider">
+                          {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matching products'}
+                        </p>
+                        {suggestions.map((match, idx) => {
+                          const p = match.product;
+                          const discount = calculateDiscountPercent(p.sellingPrice, p.originalPrice);
+                          const isActive = idx === activeOptionIdx;
+                          return (
+                            <button
+                              key={p.id}
+                              id={`search-opt-${p.id}`}
+                              role="option"
+                              aria-selected={isActive}
+                              type="button"
+                              onMouseEnter={() => setActiveOptionIdx(idx)}
+                              onClick={() => {
+                                recordSearch(searchQuery);
+                                setSearchFocused(false);
+                                setActiveOptionIdx(-1);
+                                navigate(`/product/${p.slug}`);
+                              }}
+                              className={`w-full flex items-center gap-3 px-3.5 py-2 text-left transition-colors cursor-pointer ${
+                                isActive ? 'bg-[#FFF7ED]' : 'hover:bg-[#F3F4F6]'
+                              }`}
+                            >
+                              <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#EEF2F6] border border-[#E5E7EB] shrink-0">
+                                <ProductVisual image={p.images[0]} alt={p.name} className="w-full h-full" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium text-[#0F1111] truncate">
+                                  {renderHighlighted(p.name, searchQuery, match.matchedTerms)}
+                                </p>
+                                <div className="flex items-center gap-1.5 text-[11px] text-[#565959]">
+                                  <span className="truncate">{p.categoryName}</span>
+                                  {match.usedFuzzy && (
+                                    <span className="px-1.5 py-0 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold shrink-0">
+                                      {lang === 'bn' ? 'কাছাকাছি মিল' : 'Close match'}
+                                    </span>
+                                  )}
+                                  {!match.usedFuzzy && match.usedSynonym && (
+                                    <span className="px-1.5 py-0 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-semibold shrink-0">
+                                      {lang === 'bn' ? 'সমার্থক' : 'Related'}
+                                    </span>
+                                  )}
+                                  {p.stock <= 0 && (
+                                    <span className="text-[#CC0C39] font-semibold shrink-0">
+                                      {t.product.outOfStock}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="block text-xs font-extrabold text-[#B12704] tabular-nums">
+                                  {formatBDT(p.sellingPrice)}
+                                </span>
+                                {discount > 0 && p.originalPrice && (
+                                  <span className="flex items-center justify-end gap-1 text-[10px] tabular-nums">
+                                    <span className="text-[#6B7280] line-through">
+                                      {formatBDT(p.originalPrice)}
+                                    </span>
+                                    <span className="font-bold text-[#007600]">-{discount}%</span>
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => executeSearch()}
+                          className="w-full px-3.5 py-2.5 text-xs font-bold text-[#007185] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-left flex items-center justify-between transition-colors cursor-pointer"
+                        >
+                          <span>
+                            {lang === 'bn'
+                              ? `“${searchQuery.trim()}” এর সব ফলাফল দেখুন`
+                              : `See all results for “${searchQuery.trim()}”`}
+                          </span>
+                          <ChevronRight className="w-4 h-4" />
                         </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => executeSearch()}
-                        className="w-full px-3.5 py-2.5 text-xs font-bold text-[#007185] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-left transition-colors"
-                      >
-                        {lang === 'bn'
-                          ? `“${searchQuery.trim()}” এর সব ফলাফল দেখুন`
-                          : `See all results for “${searchQuery.trim()}”`}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="p-4 text-sm text-[#565959]">
-                      {lang === 'bn'
-                        ? `“${searchQuery.trim()}” এর জন্য তাৎক্ষণিক মিল পাওয়া যায়নি। Enter চাপুন সব ফলাফল দেখতে।`
-                        : `No instant matches for “${searchQuery.trim()}”. Press Enter to browse all results.`}
-                    </div>
-                  )
+                      </div>
+                    ) : (
+                      <div className="p-4 space-y-2 text-sm text-[#565959]">
+                        <p>
+                          {lang === 'bn'
+                            ? `“${searchQuery.trim()}” এর জন্য সরাসরি মিল পাওয়া যায়নি।`
+                            : `No instant matches for “${searchQuery.trim()}”.`}
+                        </p>
+                        {crossCategoryFallbackCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchCategory('all');
+                              executeSearch(searchQuery, 'all');
+                            }}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#007185] hover:underline cursor-pointer"
+                          >
+                            <span>
+                              {lang === 'bn'
+                                ? `সব ক্যাটাগরিতে ${crossCategoryFallbackCount}টি ফলাফল দেখুন`
+                                : `Search all categories (${crossCategoryFallbackCount} found)`}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="py-2 divide-y divide-[#F1F5F9]">
                     {recentSearches.length > 0 && (
@@ -978,32 +1235,169 @@ export const Header: React.FC = () => {
             </button>
           </div>
           <div className="p-4 overflow-y-auto flex-1 space-y-5">
-            {searchQuery.trim() && suggestions.length > 0 && (
-              <div>
-                <p className="text-xs font-bold text-[#565959] uppercase tracking-wider mb-2">
-                  {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matches'}
-                </p>
-                <div className="divide-y divide-[#F1F5F9]">
-                  {suggestions.map((p) => (
+            {searchQuery.trim() && smartSuggestions && (
+              <div className="space-y-4">
+                {(smartSuggestions.didYouMean ||
+                  smartSuggestions.detectedIntent.hasIntent ||
+                  smartSuggestions.usedFuzzyFallback) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {smartSuggestions.didYouMean && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const corrected = smartSuggestions.didYouMean!;
+                          setSearchQuery(corrected);
+                          executeSearch(corrected);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] font-bold"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lang === 'bn' ? 'আপনি কি বোঝাতে চেয়েছেন:' : 'Did you mean:'}{' '}
+                          <span className="underline">{smartSuggestions.didYouMean}</span>?
+                        </span>
+                      </button>
+                    )}
+                    {formatIntentSummary(smartSuggestions.detectedIntent).map((chip) => (
+                      <span
+                        key={chip}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold"
+                      >
+                        <Tag className="w-3 h-3 shrink-0" />
+                        <span>{chip}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {smartSuggestions.suggestedTerms.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {smartSuggestions.suggestedTerms.map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery(term);
+                          executeSearch(term);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F3F4F6] text-xs font-medium text-[#1F2937]"
+                      >
+                        <Search className="w-3 h-3 text-[#6B7280]" />
+                        <span>{term}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {smartSuggestions.categories.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-bold text-[#565959] uppercase tracking-wider mb-1.5">
+                      {lang === 'bn' ? 'সংশ্লিষ্ট ক্যাটাগরি' : 'Departments'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {smartSuggestions.categories.map(({ category, count }) => (
+                        <button
+                          key={category.id}
+                          type="button"
+                          onClick={() => {
+                            recordSearch(searchQuery);
+                            setMobileSearchOpen(false);
+                            navigate(`/category/${category.slug}`);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D5D9D9] bg-white text-xs font-semibold text-[#131921]"
+                        >
+                          <span>{category.name}</span>
+                          <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {suggestions.length > 0 ? (
+                  <div>
+                    <p className="text-xs font-bold text-[#565959] uppercase tracking-wider mb-2">
+                      {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matches'}
+                    </p>
+                    <div className="divide-y divide-[#F1F5F9]">
+                      {suggestions.map((match) => {
+                        const p = match.product;
+                        const discount = calculateDiscountPercent(p.sellingPrice, p.originalPrice);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              recordSearch(searchQuery);
+                              setMobileSearchOpen(false);
+                              navigate(`/product/${p.slug}`);
+                            }}
+                            className="w-full py-2.5 flex items-center gap-3 text-left"
+                          >
+                            <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#EEF2F6] border border-[#E5E7EB] shrink-0">
+                              <ProductVisual image={p.images[0]} alt={p.name} className="w-full h-full" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-[#0F1111] truncate">
+                                {renderHighlighted(p.name, searchQuery, match.matchedTerms)}
+                              </p>
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#565959]">
+                                <span className="truncate">{p.categoryName}</span>
+                                {match.usedFuzzy && (
+                                  <span className="px-1.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold shrink-0">
+                                    {lang === 'bn' ? 'কাছাকাছি মিল' : 'Close match'}
+                                  </span>
+                                )}
+                                {!match.usedFuzzy && match.usedSynonym && (
+                                  <span className="px-1.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-semibold shrink-0">
+                                    {lang === 'bn' ? 'সমার্থক' : 'Related'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="block text-xs font-extrabold text-[#B12704] tabular-nums">
+                                {formatBDT(p.sellingPrice)}
+                              </span>
+                              {discount > 0 && (
+                                <span className="text-[10px] font-bold text-[#007600] tabular-nums">
+                                  -{discount}%
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                     <button
-                      key={p.id}
                       type="button"
-                      onClick={() => {
-                        recordSearch(searchQuery);
-                        setMobileSearchOpen(false);
-                        navigate(`/product/${p.slug}`);
-                      }}
-                      className="w-full py-3 flex items-center justify-between text-left"
+                      onClick={() => executeSearch()}
+                      className="mt-2 w-full h-10 rounded-xl bg-[#F0F9FF] text-[#007185] text-xs font-bold flex items-center justify-center gap-1"
                     >
-                      <span className="text-sm font-medium text-[#0F1111] truncate pr-3">
-                        {p.name}
+                      <span>
+                        {lang === 'bn'
+                          ? `“${searchQuery.trim()}” এর সব ফলাফল দেখুন`
+                          : `See all results for “${searchQuery.trim()}”`}
                       </span>
-                      <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
-                        {formatBDT(p.sellingPrice)}
-                      </span>
+                      <ChevronRight className="w-4 h-4" />
                     </button>
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 text-center space-y-2">
+                    <p className="text-sm text-[#475569]">
+                      {lang === 'bn'
+                        ? `“${searchQuery.trim()}” এর জন্য তাৎক্ষণিক মিল পাওয়া যায়নি।`
+                        : `No instant matches for “${searchQuery.trim()}”.`}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => executeSearch()}
+                      className="h-9 px-4 rounded-lg bg-[#FFD814] text-[#0F1111] text-xs font-bold"
+                    >
+                      {lang === 'bn' ? 'সব পণ্যে খুঁজুন' : 'Search full catalog'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

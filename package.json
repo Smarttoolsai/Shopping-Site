@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "npx eslint firestore.rules PROPOSED_receipts_firestore.rules DRAFT_firestore.rules",
-    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts server/services/supplier/ShopeMartAdapter.test.ts",
+    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/smartSearch.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts server/services/supplier/ShopeMartAdapter.test.ts",
     "test:emulator": "firebase emulators:exec --only firestore --project demo-bazarmart-bd \"npx tsx --test firestore.rules.emulator.test.ts\""
   },
   "dependencies": {

@@ -8,11 +8,13 @@ import {
   Search,
   Share2,
   User,
+  X,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl } from '../config/siteConfig';
+import { simpleSmartTextMatch } from '../utils/smartSearch';
 import { BLOG_CATEGORIES, type BlogCategory, type BlogPost } from '../types/commerce';
 
 function formatBlogDate(iso: string, lang: 'en' | 'bn'): string {
@@ -219,15 +221,11 @@ export const BlogPage: React.FC<{ slug?: string }> = ({ slug }) => {
   }, [blogPosts, slug]);
 
   const filteredPosts = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     return blogPosts.filter((p) => {
       if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
       if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.excerpt.toLowerCase().includes(q) ||
-        p.content.toLowerCase().includes(q)
-      );
+      return simpleSmartTextMatch(`${p.title} ${p.excerpt} ${p.category} ${p.content}`, q);
     });
   }, [blogPosts, selectedCategory, query]);
 
@@ -284,14 +282,24 @@ export const BlogPage: React.FC<{ slug?: string }> = ({ slug }) => {
         </div>
 
         <div className="w-full md:w-72 relative">
-          <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.blog.searchPlaceholder}
-            className="w-full h-11 pl-9 pr-3 rounded-xl bg-white text-[#0F1111] text-sm focus:ring-2 focus:ring-[#FF9900] focus:outline-none"
+            className="w-full h-11 pl-9 pr-9 rounded-xl bg-white text-[#0F1111] text-sm focus:ring-2 focus:ring-[#FF9900] focus:outline-none"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label={lang === 'bn' ? 'সার্চ মুছুন' : 'Clear search'}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#0F1111] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 

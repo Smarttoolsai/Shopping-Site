@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Filter, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Filter, Search, SlidersHorizontal, Sparkles, Tag, X } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
-import { filterAndSortProducts, type ProductSortOption } from '../utils/commerce';
+import {
+  calculateDiscountPercent,
+  filterAndSortProducts,
+  formatBDT,
+  type ProductSortOption,
+} from '../utils/commerce';
 import { smartSearchProducts } from '../utils/smartSearch';
 
 interface CatalogPageProps {
@@ -70,23 +75,16 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
       'Browse curated BazarMart BD products with filtering, sorting, and Cash on Delivery across Bangladesh.'
   );
 
-  const activeQuery = mode === 'search' ? (localQuery || initialQuery) : localQuery;
+  const activeQuery = localQuery;
 
   const baseCatalog = useMemo(
     () => (mode === 'wishlist' ? products.filter((p) => wishlistIds.includes(p.id)) : products),
     [mode, products, wishlistIds]
   );
 
-  const smartMeta = useMemo(() => {
-    const q = activeQuery.trim();
-    if (!q) return { didYouMean: null as string | null, usedFuzzyFallback: false };
-    const res = smartSearchProducts(baseCatalog, q);
-    return { didYouMean: res.didYouMean, usedFuzzyFallback: res.usedFuzzyFallback };
-  }, [baseCatalog, activeQuery]);
-
-  const filteredProducts = useMemo(() => {
+  // Step 1: Attribute filters (category, tag, price, stock) — no query yet
+  const attributeFiltered = useMemo(() => {
     return filterAndSortProducts(baseCatalog, {
-      query: activeQuery,
       categorySlug: effectiveCatSlug || undefined,
       tag: initialTag || undefined,
       minPrice: minPrice ? Number(minPrice) : undefined,
@@ -94,22 +92,98 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
       inStockOnly,
       sort: sortBy,
     });
-  }, [
-    baseCatalog,
-    activeQuery,
-    effectiveCatSlug,
-    initialTag,
-    minPrice,
-    maxPrice,
-    inStockOnly,
-    sortBy,
-  ]);
+  }, [baseCatalog, effectiveCatSlug, initialTag, minPrice, maxPrice, inStockOnly, sortBy]);
+
+  // Step 2: Single-pass smart search on attribute-filtered catalog
+  const smartSearch = useMemo(() => {
+    const q = activeQuery.trim();
+    if (!q) return null;
+    return smartSearchProducts(attributeFiltered, q, { includeRelated: true });
+  }, [attributeFiltered, activeQuery]);
+
+  // Also check if query yields hits across ALL departments when a category filter hides them
+  const crossCategoryHits = useMemo(() => {
+    const q = activeQuery.trim();
+    if (!q || !effectiveCatSlug || (smartSearch && smartSearch.products.length > 0)) return 0;
+    return smartSearchProducts(baseCatalog, q, { includeRelated: false }).products.length;
+  }, [baseCatalog, effectiveCatSlug, activeQuery, smartSearch]);
+
+  const filteredProducts = useMemo(() => {
+    if (!smartSearch) return attributeFiltered;
+    const scoreMap = new Map(smartSearch.matches.map((m) => [m.product.id, m.score]));
+    const list = [...smartSearch.products];
+    if (sortBy === 'featured') {
+      list.sort((a, b) => (scoreMap.get(b.id) || 0) - (scoreMap.get(a.id) || 0));
+    } else if (sortBy === 'price-asc') {
+      list.sort((a, b) => a.sellingPrice - b.sellingPrice);
+    } else if (sortBy === 'price-desc') {
+      list.sort((a, b) => b.sellingPrice - a.sellingPrice);
+    } else if (sortBy === 'discount') {
+      list.sort(
+        (a, b) =>
+          calculateDiscountPercent(b.sellingPrice, b.originalPrice) -
+          calculateDiscountPercent(a.sellingPrice, a.originalPrice)
+      );
+    } else if (sortBy === 'newest') {
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    } else if (sortBy === 'bestseller') {
+      list.sort((a, b) => {
+        const aB = a.tags.includes('bestseller') ? 1 : 0;
+        const bB = b.tags.includes('bestseller') ? 1 : 0;
+        if (aB !== bB) return bB - aB;
+        return (scoreMap.get(b.id) || 0) - (scoreMap.get(a.id) || 0);
+      });
+    }
+    return list;
+  }, [smartSearch, attributeFiltered, sortBy]);
+
+  const smartMeta = {
+    didYouMean: smartSearch?.didYouMean ?? null,
+    usedFuzzyFallback: smartSearch?.usedFuzzyFallback ?? false,
+    detectedIntent: smartSearch?.detectedIntent ?? null,
+    relatedProducts: smartSearch?.relatedProducts ?? [],
+  };
+
+  const intentChips = useMemo(() => {
+    const intent = smartMeta.detectedIntent;
+    if (!intent || !intent.hasIntent) return [];
+    const chips: string[] = [];
+    if (intent.minPrice !== undefined && intent.maxPrice !== undefined) {
+      chips.push(`${formatBDT(intent.minPrice)} – ${formatBDT(intent.maxPrice)}`);
+    } else if (intent.maxPrice !== undefined) {
+      chips.push(lang === 'bn' ? `${formatBDT(intent.maxPrice)} এর নিচে` : `Under ${formatBDT(intent.maxPrice)}`);
+    } else if (intent.minPrice !== undefined) {
+      chips.push(lang === 'bn' ? `${formatBDT(intent.minPrice)} এর উপরে` : `Above ${formatBDT(intent.minPrice)}`);
+    }
+    if (intent.isBudget) chips.push(lang === 'bn' ? 'বাজেট পছন্দ' : 'Budget friendly');
+    if (intent.tag === 'deal') chips.push(lang === 'bn' ? 'অফার ও ডিসকাউন্ট' : 'Deals');
+    if (intent.tag === 'bestseller') chips.push(lang === 'bn' ? 'সেরা বিক্রিত' : 'Best Sellers');
+    if (intent.tag === 'new') chips.push(lang === 'bn' ? 'নতুন পণ্য' : 'New Arrivals');
+    if (intent.inStockOnly) chips.push(lang === 'bn' ? 'স্টকে আছে' : 'In Stock');
+    return chips;
+  }, [smartMeta.detectedIntent, lang]);
+
+  const buildSearchUrl = (nextQ: string, overrides?: { category?: string; tag?: string }) => {
+    const params = new URLSearchParams();
+    if (nextQ.trim()) params.set('q', nextQ.trim());
+    const catVal = overrides?.category !== undefined ? overrides.category : effectiveCatSlug;
+    const tagVal = overrides?.tag !== undefined ? overrides.tag : initialTag;
+    if (catVal && mode === 'search') params.set('category', catVal);
+    if (tagVal) params.set('tag', tagVal);
+    if (minPrice) params.set('min', minPrice);
+    if (maxPrice) params.set('max', maxPrice);
+    return `/search${params.toString() ? `?${params.toString()}` : ''}`;
+  };
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const safePage = Math.min(page, totalPages);
   const visibleProducts = filteredProducts.slice(
     (safePage - 1) * ITEMS_PER_PAGE,
     safePage * ITEMS_PER_PAGE
+  );
+
+  const hasActiveFilters = Boolean(
+    activeQuery.trim() || minPrice || maxPrice || inStockOnly || effectiveCatSlug || initialTag
   );
 
   const clearFilters = () => {
@@ -219,8 +293,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (localQuery.trim()) recordSearch(localQuery.trim());
+              const cleanQ = localQuery.trim();
+              if (cleanQ) recordSearch(cleanQ);
               setPage(1);
+              if (mode === 'search') {
+                navigate(buildSearchUrl(cleanQ), { replace: true });
+              }
             }}
             className="flex items-center h-10 bg-[#F4F6FA] border border-[#CBD5E1] rounded-lg px-3 gap-2 focus-within:border-[#1D4ED8] focus-within:bg-white"
           >
@@ -233,15 +311,21 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                 setLocalQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder={lang === 'bn' ? 'পণ্য ফিল্টার করুন...' : 'Filter products...'}
+              placeholder={lang === 'bn' ? 'পণ্য বা বানান দিয়ে খুঁজুন...' : 'Filter products...'}
               className="bg-transparent text-sm text-[#0F172A] focus:outline-none w-44 sm:w-52"
             />
             {localQuery && (
               <button
                 type="button"
                 aria-label="Clear filter search"
-                onClick={() => setLocalQuery('')}
-                className="text-[#64748B] hover:text-[#0F172A]"
+                onClick={() => {
+                  setLocalQuery('');
+                  setPage(1);
+                  if (mode === 'search') {
+                    navigate(buildSearchUrl(''), { replace: true });
+                  }
+                }}
+                className="text-[#64748B] hover:text-[#0F172A] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -275,6 +359,98 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           </select>
         </div>
       </div>
+
+      {/* Removable Active Filter Chips */}
+      {mode !== 'wishlist' && hasActiveFilters && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {activeQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalQuery('');
+                setPage(1);
+                if (mode === 'search') navigate(buildSearchUrl(''), { replace: true });
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer"
+            >
+              <span>“{activeQuery.trim()}”</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          {effectiveCatSlug && mode === 'search' && (
+            <button
+              type="button"
+              onClick={() => {
+                setPage(1);
+                navigate(buildSearchUrl(activeQuery, { category: '' }));
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:border-[#0F172A] cursor-pointer"
+            >
+              <span>{activeCategory?.name || effectiveCatSlug}</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          {initialTag && (
+            <button
+              type="button"
+              onClick={() => {
+                setPage(1);
+                navigate(buildSearchUrl(activeQuery, { tag: '' }));
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[#FFF7ED] border border-[#FDBA74] text-xs font-semibold text-[#9A3412] hover:bg-[#FFEDD5] cursor-pointer"
+            >
+              <span>{initialTag}</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          {minPrice && (
+            <button
+              type="button"
+              onClick={() => {
+                setMinPrice('');
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155] cursor-pointer"
+            >
+              <span>≥ {formatBDT(Number(minPrice))}</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          {maxPrice && (
+            <button
+              type="button"
+              onClick={() => {
+                setMaxPrice('');
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155] cursor-pointer"
+            >
+              <span>≤ {formatBDT(Number(maxPrice))}</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          {inStockOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setInStockOnly(false);
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[#F0FDF4] border border-[#86EFAC] text-xs font-semibold text-[#166534] cursor-pointer"
+            >
+              <span>{t.catalog.inStockOnly}</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-xs font-bold text-[#007185] hover:underline px-1 cursor-pointer"
+          >
+            {t.catalog.clearFilters}
+          </button>
+        </div>
+      )}
 
       {/* Quick Browse Filter Chips */}
       {mode !== 'wishlist' && (
@@ -438,82 +614,148 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               ))}
             </div>
           ) : visibleProducts.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-10 text-center space-y-3">
-              <h2 className="font-display text-xl font-bold text-[#0F172A]">
-                {mode === 'wishlist'
-                  ? lang === 'bn'
-                    ? 'আপনার উইশলিস্ট খালি'
-                    : 'Your wishlist is empty'
-                  : t.catalog.noProductsTitle}
-              </h2>
-              <p className="text-sm text-[#64748B] max-w-md mx-auto">
-                {mode === 'wishlist'
-                  ? lang === 'bn'
-                    ? 'পছন্দের পণ্য পরে তুলনা ও কেনার জন্য সেভ করে রাখুন।'
-                    : 'Save items while browsing to compare and purchase them later.'
-                  : t.catalog.noProductsDesc}
-              </p>
-              {mode !== 'wishlist' && smartMeta.didYouMean && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextQ = smartMeta.didYouMean!;
-                    setLocalQuery(nextQ);
-                    setPage(1);
-                    recordSearch(nextQ);
-                    navigate(`/search?q=${encodeURIComponent(nextQ)}`);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FFFBEB] border border-[#FCD34D] text-sm font-bold text-[#92400E] hover:bg-[#FEF3C7] transition-colors cursor-pointer"
-                >
-                  <span>{lang === 'bn' ? 'আপনি কি খুঁজছেন:' : 'Did you mean:'}</span>
-                  <span className="underline">{smartMeta.didYouMean}</span>
-                </button>
-              )}
-              <div>
-                <button
-                  type="button"
-                  onClick={mode === 'wishlist' ? () => navigate('/search') : clearFilters}
-                  className="mt-2 h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors"
-                >
-                  {mode === 'wishlist' ? t.catalog.viewCatalog : t.catalog.clearFilters}
-                </button>
+            <div className="space-y-8">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-10 text-center space-y-3">
+                <h2 className="font-display text-xl font-bold text-[#0F172A]">
+                  {mode === 'wishlist'
+                    ? lang === 'bn'
+                      ? 'আপনার উইশলিস্ট খালি'
+                      : 'Your wishlist is empty'
+                    : t.catalog.noProductsTitle}
+                </h2>
+                <p className="text-sm text-[#64748B] max-w-md mx-auto">
+                  {mode === 'wishlist'
+                    ? lang === 'bn'
+                      ? 'পছন্দের পণ্য পরে তুলনা ও কেনার জন্য সেভ করে রাখুন।'
+                      : 'Save items while browsing to compare and purchase them later.'
+                    : t.catalog.noProductsDesc}
+                </p>
+                {mode !== 'wishlist' && smartMeta.didYouMean && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextQ = smartMeta.didYouMean!;
+                      setLocalQuery(nextQ);
+                      setPage(1);
+                      recordSearch(nextQ);
+                      if (mode === 'search') {
+                        navigate(buildSearchUrl(nextQ));
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FFFBEB] border border-[#FCD34D] text-sm font-bold text-[#92400E] hover:bg-[#FEF3C7] transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>{lang === 'bn' ? 'আপনি কি খুঁজছেন:' : 'Did you mean:'}</span>
+                    <span className="underline">{smartMeta.didYouMean}</span>
+                  </button>
+                )}
+                {mode !== 'wishlist' && crossCategoryHits > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage(1);
+                        navigate(buildSearchUrl(activeQuery, { category: '' }));
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-sm font-bold text-[#1D4ED8] hover:bg-[#DBEAFE] transition-colors cursor-pointer"
+                    >
+                      {lang === 'bn'
+                        ? `সব ক্যাটাগরিতে “${activeQuery.trim()}” দেখুন (${crossCategoryHits}টি)`
+                        : `Search all categories for “${activeQuery.trim()}” (${crossCategoryHits} found)`}
+                    </button>
+                  </div>
+                )}
+                <div>
+                  <button
+                    type="button"
+                    onClick={mode === 'wishlist' ? () => navigate('/search') : clearFilters}
+                    className="mt-2 h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    {mode === 'wishlist' ? t.catalog.viewCatalog : t.catalog.clearFilters}
+                  </button>
+                </div>
               </div>
+
+              {mode !== 'wishlist' && smartMeta.relatedProducts.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-lg font-extrabold text-[#0F1111]">
+                      {lang === 'bn' ? 'জনপ্রিয় ও পছন্দের পণ্য' : 'Popular products you might like'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/search?tag=bestseller')}
+                      className="text-xs font-bold text-[#007185] hover:underline cursor-pointer"
+                    >
+                      {t.home.viewAll}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
+                    {smartMeta.relatedProducts.slice(0, 3).map((product) => (
+                      <ProductCard key={product.id} product={product} />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <>
-              {activeQuery.trim() && (smartMeta.didYouMean || smartMeta.usedFuzzyFallback) && (
-                <div className="mb-4 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#0B1F3A]">
-                  <p>
-                    {smartMeta.didYouMean ? (
-                      <>
-                        {lang === 'bn' ? 'আপনি কি খুঁজছেন ' : 'Did you mean '}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextQ = smartMeta.didYouMean!;
-                            setLocalQuery(nextQ);
-                            setPage(1);
-                            recordSearch(nextQ);
-                            if (mode === 'search') {
-                              navigate(`/search?q=${encodeURIComponent(nextQ)}`);
-                            }
-                          }}
-                          className="font-bold text-[#1D4ED8] hover:underline cursor-pointer"
-                        >
-                          “{smartMeta.didYouMean}”
-                        </button>
-                        {lang === 'bn' ? '? কাছাকাছি মিলের ফলাফল দেখানো হচ্ছে।' : '? Showing closest matching products.'}
-                      </>
-                    ) : (
-                      <span>
-                        {lang === 'bn'
-                          ? `“${activeQuery.trim()}” এর কাছাকাছি ও সমার্থক ফলাফল দেখানো হচ্ছে।`
-                          : `Showing smart & related matches for “${activeQuery.trim()}”.`}
-                      </span>
+              {activeQuery.trim() &&
+                (smartMeta.didYouMean || smartMeta.usedFuzzyFallback || intentChips.length > 0) && (
+                  <div className="mb-4 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#0B1F3A]">
+                    <p className="flex items-center gap-1.5 flex-wrap">
+                      <Sparkles className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+                      {smartMeta.didYouMean ? (
+                        <>
+                          {lang === 'bn' ? 'আপনি কি খুঁজছেন ' : 'Did you mean '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextQ = smartMeta.didYouMean!;
+                              setLocalQuery(nextQ);
+                              setPage(1);
+                              recordSearch(nextQ);
+                              if (mode === 'search') {
+                                navigate(buildSearchUrl(nextQ));
+                              }
+                            }}
+                            className="font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                          >
+                            “{smartMeta.didYouMean}”
+                          </button>
+                          {lang === 'bn'
+                            ? '? কাছাকাছি মিলের ফলাফল দেখানো হচ্ছে।'
+                            : '? Showing closest matching products.'}
+                        </>
+                      ) : smartMeta.usedFuzzyFallback ? (
+                        <span>
+                          {lang === 'bn'
+                            ? `“${activeQuery.trim()}” এর কাছাকাছি ও সমার্থক ফলাফল দেখানো হচ্ছে।`
+                            : `Showing smart & related matches for “${activeQuery.trim()}”.`}
+                        </span>
+                      ) : (
+                        <span>
+                          {lang === 'bn'
+                            ? `“${activeQuery.trim()}” এর স্মার্ট ফিল্টার প্রয়োগ করা হয়েছে।`
+                            : `Smart search filter applied for “${activeQuery.trim()}”.`}
+                        </span>
+                      )}
+                    </p>
+                    {intentChips.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {intentChips.map((chip) => (
+                          <span
+                            key={chip}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-[#93C5FD] text-[11px] font-bold text-[#1D4ED8]"
+                          >
+                            <Tag className="w-3 h-3 shrink-0" />
+                            <span>{chip}</span>
+                          </span>
+                        ))}
+                      </div>
                     )}
-                  </p>
-                </div>
-              )}
+                  </div>
+                )}
 
               <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
                 {visibleProducts.map((product) => (
