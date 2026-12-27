@@ -1069,7 +1069,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       )}
 
       {/* Mobile Sticky Bottom Buy Bar */}
-      <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-30 bg-white border-t border-[#D5D9D9] px-3 py-2.5 flex items-center justify-between gap-2.5 lg:hidden shadow-[0_-4px_14px_rgba(0,0,0,0.08)]">
+      <div className="fixed inset-x-2.5 sm:inset-x-4 max-w-lg mx-auto bottom-[calc(var(--mobile-nav-top)+0.5rem)] z-30 rounded-2xl bg-white/95 backdrop-blur-md border border-[#D5D9D9] px-3 py-2 flex items-center justify-between gap-2.5 lg:hidden shadow-[0_8px_24px_rgba(19,25,33,0.14)]">
         <div className="min-w-0">
           <p className="text-[11px] text-[#565959] truncate">{product.name}</p>
           <p className="text-base font-extrabold text-[#B12704] tabular-nums">

@@ -31,12 +31,25 @@
   --color-ink-muted: #565959;
 }
 
+:root {
+  /* Reserve unobstructed clearance for the hosting badge (bottom-right) plus mobile safe-area inset */
+  --netlify-badge-clearance: 72px;
+  --mobile-nav-height: 56px;
+  --mobile-nav-offset: calc(var(--netlify-badge-clearance) + env(safe-area-inset-bottom, 0px));
+  --mobile-nav-top: calc(var(--mobile-nav-offset) + var(--mobile-nav-height));
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color: var(--color-ink-primary);
     background-color: var(--color-surface-canvas);
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-display {

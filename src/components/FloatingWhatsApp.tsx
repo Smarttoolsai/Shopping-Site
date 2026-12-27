@@ -12,7 +12,7 @@ export const FloatingWhatsApp: React.FC = () => {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with BazarMart BD on WhatsApp"
-      className={`fixed right-3 lg:right-5 bottom-[72px] lg:bottom-5 z-30 group items-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1EBE5B] text-white shadow-[0_6px_18px_rgba(37,211,102,0.38)] p-2.5 sm:px-3.5 sm:py-2.5 transition-all duration-200 hover:-translate-y-0.5 btn-press ${
+      className={`fixed right-3 lg:right-5 bottom-[calc(var(--mobile-nav-top)+0.75rem)] lg:bottom-5 z-30 group items-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1EBE5B] text-white shadow-[0_6px_18px_rgba(37,211,102,0.38)] p-2.5 sm:px-3.5 sm:py-2.5 transition-all duration-200 hover:-translate-y-0.5 btn-press ${
         isProductPage ? 'hidden lg:flex' : 'flex'
       }`}
     >

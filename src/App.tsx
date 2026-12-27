@@ -139,7 +139,7 @@ const AppRouter: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] pb-14 lg:pb-0">
+    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] pb-[calc(var(--mobile-nav-top)+1rem)] lg:pb-0">
       <ScrollProgressBar />
       <Header />
       <div className="flex-1">

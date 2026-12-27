@@ -133,10 +133,10 @@ export const CompareBar: React.FC = () => {
     <>
       {/* Compact Floating Compare Tray */}
       <div
-        className={`fixed left-3 right-3 sm:right-auto lg:left-5 lg:bottom-5 z-30 flex items-center gap-2.5 bg-[#131921] text-white border border-white/15 rounded-2xl px-3 py-2 shadow-2xl animate-toast-in ${
+        className={`fixed left-2.5 sm:left-4 lg:left-5 lg:right-auto lg:bottom-5 z-30 flex items-center gap-2.5 bg-[#131921] text-white border border-white/15 rounded-2xl px-3 py-2 shadow-2xl animate-toast-in ${
           isProductPage
-            ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))]'
-            : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))]'
+            ? 'right-2.5 sm:right-auto bottom-[calc(var(--mobile-nav-top)+4.75rem)]'
+            : 'right-[4.25rem] sm:right-auto bottom-[calc(var(--mobile-nav-top)+0.75rem)]'
         }`}
         role="region"
         aria-label={lang === 'bn' ? 'পণ্য তুলনা তালিকা' : 'Product comparison tray'}

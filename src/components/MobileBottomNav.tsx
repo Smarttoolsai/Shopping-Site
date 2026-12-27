@@ -80,10 +80,9 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <nav
       aria-label={lang === 'bn' ? 'মোবাইল নেভিগেশন' : 'Mobile navigation'}
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] bg-white/95 backdrop-blur-md border-t border-[#D5D9D9] shadow-[0_-4px_18px_rgba(19,25,33,0.08)]"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      className="lg:hidden fixed inset-x-2.5 sm:inset-x-4 bottom-[var(--mobile-nav-offset)] z-40 h-[var(--mobile-nav-height)] max-w-lg mx-auto rounded-2xl bg-white/95 backdrop-blur-md border border-[#D5D9D9]/90 shadow-[0_10px_28px_rgba(19,25,33,0.16),0_2px_6px_rgba(19,25,33,0.06)] overflow-hidden"
     >
-      <div className="grid grid-cols-5 h-full max-w-lg mx-auto">
+      <div className="grid grid-cols-5 h-full items-stretch">
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -92,14 +91,14 @@ export const MobileBottomNav: React.FC = () => {
               type="button"
               onClick={item.onClick}
               aria-current={item.active ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap shrink-0 btn-press cursor-pointer ${
-                item.active ? 'text-[#007185]' : 'text-[#565959] hover:text-[#0F1111]'
+              className={`relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors whitespace-nowrap shrink-0 btn-press cursor-pointer ${
+                item.active ? 'text-[#007185] bg-[#F0F9FF]/60' : 'text-[#565959] hover:text-[#0F1111]'
               }`}
             >
               {item.active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full bg-[#FF9900]"
+                  className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[2.5px] rounded-b-full bg-[#FF9900]"
                 />
               )}
               <span className="relative inline-flex items-center justify-center">
@@ -114,7 +113,7 @@ export const MobileBottomNav: React.FC = () => {
                   </span>
                 )}
               </span>
-              <span className="leading-none">{item.label}</span>
+              <span className="leading-none truncate max-w-full">{item.label}</span>
             </button>
           );
         })}
