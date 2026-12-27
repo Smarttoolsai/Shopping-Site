@@ -84,7 +84,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           type="button"
           onClick={() => navigate(`/product/${product.slug}`)}
           aria-label={`View details for ${product.name}`}
-          className="w-full h-full block text-left"
+          className="w-full h-full block text-left relative"
         >
           <ProductVisual
             image={primaryImage}
@@ -92,6 +92,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             className="w-full h-full"
             imgClassName="group-hover:scale-105 transition-transform duration-300"
           />
+          {product.images.length > 1 && product.images[1]?.url && (
+            <div className="hidden md:block absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+              <ProductVisual
+                image={product.images[1]}
+                alt={`${product.name} alternate view`}
+                className="w-full h-full"
+                imgClassName="scale-100 group-hover:scale-105 transition-transform duration-500"
+              />
+            </div>
+          )}
         </button>
 
         {/* Top-left Discount & Deal Badge inspired by high-converting marketplace cards */}

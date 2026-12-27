@@ -265,6 +265,39 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
         </div>
       </div>
 
+      {/* Quick Browse Filter Chips */}
+      {mode !== 'wishlist' && (
+        <div className="mb-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {[
+            { label: lang === 'bn' ? 'সব পণ্য' : 'All', to: '/search', active: !effectiveCatSlug && !initialTag },
+            { label: lang === 'bn' ? 'আজকের অফার' : 'Deals', to: '/search?tag=deal', active: initialTag === 'deal' },
+            { label: lang === 'bn' ? 'সেরা বিক্রিত' : 'Best Sellers', to: '/search?tag=bestseller', active: initialTag === 'bestseller' },
+            { label: lang === 'bn' ? 'নতুন পণ্য' : 'New Arrivals', to: '/search?tag=new', active: initialTag === 'new' },
+            ...categories.slice(0, 5).map((cat) => ({
+              label: cat.name,
+              to: `/category/${cat.slug}`,
+              active: effectiveCatSlug === cat.slug,
+            })),
+          ].map((chip) => (
+            <button
+              key={chip.to}
+              type="button"
+              onClick={() => {
+                setPage(1);
+                navigate(chip.to);
+              }}
+              className={`h-8 px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-all btn-press cursor-pointer ${
+                chip.active
+                  ? 'bg-[#131921] border-[#131921] text-white shadow-sm'
+                  : 'bg-white border-[#D5D9D9] text-[#374151] hover:border-[#FA8900] hover:text-[#B45309]'
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
         {/* Sidebar Filters */}
         <aside

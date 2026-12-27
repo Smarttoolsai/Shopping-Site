@@ -10,6 +10,7 @@ import {
   Phone,
   Plus,
   RefreshCcw,
+  Share2,
   ShoppingCart,
   Tag,
   Truck,
@@ -836,22 +837,68 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               </a>
             </div>
 
-            <button
-              type="button"
-              onClick={() => toggleWishlist(product.id, product.name)}
-              className="w-full h-9 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-xs font-semibold text-[#374151] hover:text-[#0F1111] flex items-center justify-center gap-2 transition-colors btn-press"
-            >
-              <Heart className="w-3.5 h-3.5" fill={wished ? '#CC0C39' : 'none'} color={wished ? '#CC0C39' : 'currentColor'} />
-              <span>
-                {wished
-                  ? lang === 'bn'
-                    ? 'উইশলিস্টে সংরক্ষিত'
-                    : 'Saved to Wishlist'
-                  : lang === 'bn'
-                  ? 'উইশলিস্টে রাখুন'
-                  : 'Add to Wishlist'}
-              </span>
-            </button>
+            {inStock && product.stock <= 5 && (
+              <p className="text-xs font-bold text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2 flex items-center gap-1.5">
+                <Flame className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                <span>
+                  {lang === 'bn'
+                    ? `স্টক সীমিত — আর মাত্র ${product.stock}টি বাকি আছে!`
+                    : `Low stock — only ${product.stock} left in stock.`}
+                </span>
+              </p>
+            )}
+
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <button
+                type="button"
+                onClick={() => toggleWishlist(product.id, product.name)}
+                className="w-full h-9 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-xs font-semibold text-[#374151] hover:text-[#0F1111] flex items-center justify-center gap-2 transition-colors btn-press cursor-pointer"
+              >
+                <Heart className="w-3.5 h-3.5" fill={wished ? '#CC0C39' : 'none'} color={wished ? '#CC0C39' : 'currentColor'} />
+                <span>
+                  {wished
+                    ? lang === 'bn'
+                      ? 'উইশলিস্টে সংরক্ষিত'
+                      : 'Saved to Wishlist'
+                    : lang === 'bn'
+                    ? 'উইশলিস্টে রাখুন'
+                    : 'Add to Wishlist'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const shareUrl = window.location.href;
+                  if (navigator.share) {
+                    navigator
+                      .share({ title: product.name, text: product.name, url: shareUrl })
+                      .catch(() => undefined);
+                    return;
+                  }
+                  if (navigator.clipboard) {
+                    navigator.clipboard
+                      .writeText(shareUrl)
+                      .then(() =>
+                        showToast(
+                          lang === 'bn' ? 'পণ্যের লিংক কপি হয়েছে!' : 'Product link copied!',
+                          'success'
+                        )
+                      )
+                      .catch(() =>
+                        showToast(
+                          lang === 'bn' ? 'লিংক কপি করা যায়নি।' : 'Could not copy link.',
+                          'error'
+                        )
+                      );
+                  }
+                }}
+                aria-label={lang === 'bn' ? 'পণ্যটি শেয়ার করুন' : 'Share this product'}
+                className="h-9 px-3.5 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-xs font-semibold text-[#374151] hover:text-[#0F1111] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap btn-press cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'bn' ? 'শেয়ার' : 'Share'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Delivery & Return Info */}
@@ -947,18 +994,32 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           {activeTab === 'delivery' && (
             <div className="max-w-3xl space-y-3">
               <p>
-                Cash on Delivery orders are confirmed promptly by the BazarMart BD support team before dispatch. Shipping rates calculate automatically based on your delivery zone.
+                {lang === 'bn'
+                  ? 'ডেলিভারির আগে আমাদের টিম প্রতিটি ক্যাশ অন ডেলিভারি অর্ডার দ্রুত যাচাই ও নিশ্চিত করে। আপনার ডেলিভারি এলাকা অনুযায়ী চার্জ স্বয়ংক্রিয়ভাবে হিসাব হয়।'
+                  : 'Cash on Delivery orders are confirmed promptly by the BazarMart BD support team before dispatch. Shipping rates calculate automatically based on your delivery zone.'}
               </p>
               <ul className="list-disc pl-5 space-y-1.5">
-                <li>Inside Dhaka City: {formatBDT(settings.deliveryChargeInsideDhaka)} ({product.deliveryEstimateDhaka})</li>
-                <li>Outside Dhaka: {formatBDT(settings.deliveryChargeOutsideDhaka)} ({product.deliveryEstimateOutside})</li>
+                <li>
+                  {lang === 'bn' ? 'ঢাকা শহরের ভিতরে:' : 'Inside Dhaka City:'}{' '}
+                  {formatBDT(settings.deliveryChargeInsideDhaka)} ({product.deliveryEstimateDhaka})
+                </li>
+                <li>
+                  {lang === 'bn' ? 'ঢাকার বাইরে:' : 'Outside Dhaka:'}{' '}
+                  {formatBDT(settings.deliveryChargeOutsideDhaka)} ({product.deliveryEstimateOutside})
+                </li>
                 {settings.freeDeliveryEnabled !== false && settings.freeDeliveryThreshold > 0 && (
-                  <li>Free delivery applies automatically on orders of {formatBDT(settings.freeDeliveryThreshold)} or more.</li>
+                  <li>
+                    {lang === 'bn'
+                      ? `${formatBDT(settings.freeDeliveryThreshold)} বা তার বেশি অর্ডারে স্বয়ংক্রিয়ভাবে ফ্রি ডেলিভারি প্রযোজ্য।`
+                      : `Free delivery applies automatically on orders of ${formatBDT(settings.freeDeliveryThreshold)} or more.`}
+                  </li>
                 )}
               </ul>
               {settings.deliveryRatesConfirmed === false && (
                 <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  Delivery charges and timelines shown above are provisional and pending final courier confirmation.
+                  {lang === 'bn'
+                    ? 'উপরে দেখানো ডেলিভারি চার্জ ও সময় কুরিয়ার পার্টনারের সাথে চূড়ান্ত যাচাই সাপেক্ষে।'
+                    : 'Delivery charges and timelines shown above are provisional and pending final courier confirmation.'}
                 </p>
               )}
             </div>

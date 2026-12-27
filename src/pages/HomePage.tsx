@@ -32,6 +32,7 @@ export const HomePage: React.FC = () => {
     settings,
     catalogLoading,
     catalogError,
+    recentlyViewedIds,
     refreshCatalog,
     navigate,
     showToast,
@@ -180,6 +181,11 @@ export const HomePage: React.FC = () => {
   const featuredProducts = pickUnique('featured', 4);
   const bestSellers = pickUnique('bestseller', 4);
   const newArrivals = pickUnique('new', 4);
+
+  const recentlyViewedProducts = recentlyViewedIds
+    .map((id) => products.find((p) => p.id === id && !p.isArchived))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .slice(0, 4);
 
   const handleCopyCoupon = (code: string) => {
     setAppliedCouponCode(code);
@@ -674,6 +680,38 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Recently Viewed Products Rail */}
+      {recentlyViewedProducts.length > 0 && (
+        <RevealSection>
+          <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+            <div className="flex items-end justify-between gap-4 mb-4">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  {t.pdp.recentlyViewed}
+                </h2>
+                <p className="text-xs text-[#565959] mt-0.5">
+                  {lang === 'bn'
+                    ? 'আপনি সম্প্রতি যে পণ্যগুলো দেখেছেন সেখানে দ্রুত ফিরে যান।'
+                    : 'Quickly pick up right where you left off.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/search')}
+                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+              >
+                {t.home.viewAll}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {recentlyViewedProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        </RevealSection>
       )}
 
       {/* Direct Customer Service Callout */}

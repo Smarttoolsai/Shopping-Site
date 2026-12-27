@@ -316,31 +316,52 @@ export const OrderTrackingPage: React.FC = () => {
                           : t.tracking.returnedNotice}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                        {trackSteps.map((step, idx) => {
-                          const done = idx <= currentStepIdx;
-                          return (
-                            <div
-                              key={step.status}
-                              className={`p-3 rounded-xl border text-center ${
-                                done
-                                  ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#0B1F3A]'
-                                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8]'
-                              }`}
-                            >
+                      <div className="space-y-3">
+                        <div className="hidden sm:block relative mx-6 h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-[#1D4ED8] to-[#007185] rounded-full transition-all duration-700 ease-out"
+                            style={{
+                              width: `${
+                                trackSteps.length > 1
+                                  ? Math.min(100, Math.max(0, (currentStepIdx / (trackSteps.length - 1)) * 100))
+                                  : 100
+                              }%`,
+                            }}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                          {trackSteps.map((step, idx) => {
+                            const done = idx <= currentStepIdx;
+                            const isCurrent = idx === currentStepIdx;
+                            return (
                               <div
-                                className={`w-7 h-7 rounded-full mx-auto mb-1.5 flex items-center justify-center text-xs font-bold ${
-                                  done ? 'bg-[#1D4ED8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+                                key={step.status}
+                                className={`p-3 rounded-xl border text-center transition-all duration-300 ${
+                                  isCurrent
+                                    ? 'bg-[#FFFBEB] border-[#FA8900] text-[#0F1111] shadow-sm ring-1 ring-[#FF9900]/30'
+                                    : done
+                                    ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#0B1F3A]'
+                                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8]'
                                 }`}
                               >
-                                {done ? <Check className="w-4 h-4" /> : idx + 1}
+                                <div
+                                  className={`w-7 h-7 rounded-full mx-auto mb-1.5 flex items-center justify-center text-xs font-bold transition-transform duration-300 ${
+                                    isCurrent
+                                      ? 'bg-[#FA8900] text-white scale-110'
+                                      : done
+                                      ? 'bg-[#1D4ED8] text-white'
+                                      : 'bg-[#E2E8F0] text-[#64748B]'
+                                  }`}
+                                >
+                                  {done ? <Check className="w-4 h-4" /> : idx + 1}
+                                </div>
+                                <p className="text-[11px] sm:text-xs font-semibold leading-tight">
+                                  {step.label}
+                                </p>
                               </div>
-                              <p className="text-[11px] sm:text-xs font-semibold leading-tight">
-                                {step.label}
-                              </p>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 

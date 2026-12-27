@@ -21,6 +21,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
 import { MOBILE_SEARCH_EVENT } from './MobileBottomNav';
+import { openCartDrawer } from './CartDrawer';
 
 const MEGA_MENU_GROUPS = [
   {
@@ -92,6 +93,7 @@ export const Header: React.FC = () => {
   const [locationMenuOpen, setLocationMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [cartPop, setCartPop] = useState(false);
+  const [trendingIdx, setTrendingIdx] = useState(0);
 
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const megaRef = useRef<HTMLDivElement>(null);
@@ -125,6 +127,22 @@ export const Header: React.FC = () => {
     );
     return (featured.length > 0 ? featured : products).slice(0, 6);
   }, [products]);
+
+  useEffect(() => {
+    if (popularProducts.length <= 1) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      setTrendingIdx((prev) => (prev + 1) % popularProducts.length);
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, [popularProducts.length]);
+
+  const activeTrendingProduct =
+    popularProducts.length > 0 ? popularProducts[trendingIdx % popularProducts.length] : null;
 
   const suggestions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -176,7 +194,8 @@ export const Header: React.FC = () => {
   }, []);
 
   const executeSearch = (queryOverride?: string) => {
-    const q = (queryOverride ?? searchQuery).trim();
+    const rawQuery = (queryOverride ?? searchQuery).trim();
+    const q = rawQuery || (queryOverride === undefined ? activeTrendingProduct?.name || '' : '');
     if (q) recordSearch(q);
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -381,10 +400,32 @@ export const Header: React.FC = () => {
                 ))}
               </select>
 
-              <div className="relative flex-1 min-w-0 flex items-center">
+              <div className="relative flex-1 min-w-0 flex items-center overflow-hidden">
                 <label htmlFor="desktop-search-input" className="sr-only">
                   Search products
                 </label>
+                {!searchQuery && activeTrendingProduct && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 px-3.5 flex items-center gap-2 overflow-hidden z-0"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-[#FA8900] shrink-0" />
+                    <span className="text-[11px] font-bold text-[#B45309] shrink-0 whitespace-nowrap">
+                      {lang === 'bn' ? 'ট্রেন্ডিং:' : 'Trending:'}
+                    </span>
+                    <div
+                      key={activeTrendingProduct.id}
+                      className="min-w-0 flex items-center gap-2 animate-ticker"
+                    >
+                      <span className="text-sm text-[#374151] font-medium truncate">
+                        {activeTrendingProduct.name}
+                      </span>
+                      <span className="hidden xl:inline text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                        {formatBDT(activeTrendingProduct.sellingPrice)}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 <input
                   id="desktop-search-input"
                   type="search"
@@ -394,8 +435,12 @@ export const Header: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setSearchFocused(true);
                   }}
-                  placeholder={t.nav.searchPlaceholder}
-                  aria-label="Search BazarMart BD products"
+                  placeholder={activeTrendingProduct ? '' : t.nav.searchPlaceholder}
+                  aria-label={
+                    activeTrendingProduct
+                      ? `${t.nav.searchPlaceholder} — ${activeTrendingProduct.name}`
+                      : 'Search BazarMart BD products'
+                  }
                   className="w-full h-full px-3.5 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none bg-transparent relative z-10"
                 />
               </div>
@@ -505,28 +550,42 @@ export const Header: React.FC = () => {
                         <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
                       </p>
                       <div className="mt-0.5">
-                        {popularProducts.slice(0, 5).map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              recordSearch(p.name);
-                              setSearchFocused(false);
-                              navigate(`/product/${p.slug}`);
-                            }}
-                            className="w-full px-3.5 py-2 hover:bg-[#FFF7ED] text-left flex items-center justify-between gap-3 transition-colors"
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              <TrendingUp className="w-3.5 h-3.5 text-[#FA8900] shrink-0" />
-                              <span className="text-sm font-medium text-[#0F1111] truncate">
-                                {p.name}
+                        {popularProducts.slice(0, 5).map((p, idx) => {
+                          const isSpotlit =
+                            activeTrendingProduct?.id === p.id || idx === trendingIdx % 5;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                recordSearch(p.name);
+                                setSearchFocused(false);
+                                navigate(`/product/${p.slug}`);
+                              }}
+                              className={`w-full px-3.5 py-2 text-left flex items-center justify-between gap-3 transition-colors duration-300 ${
+                                isSpotlit ? 'bg-[#FFF7ED]' : 'hover:bg-[#FFF7ED]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <TrendingUp
+                                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-300 ${
+                                    isSpotlit ? 'text-[#CC0C39] scale-110' : 'text-[#FA8900]'
+                                  }`}
+                                />
+                                <span
+                                  className={`text-sm truncate ${
+                                    isSpotlit ? 'font-bold text-[#0F1111]' : 'font-medium text-[#0F1111]'
+                                  }`}
+                                >
+                                  {p.name}
+                                </span>
                               </span>
-                            </span>
-                            <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
-                              {formatBDT(p.sellingPrice)}
-                            </span>
-                          </button>
-                        ))}
+                              <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                                {formatBDT(p.sellingPrice)}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -636,9 +695,9 @@ export const Header: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => handleLink('/cart')}
+              onClick={() => openCartDrawer()}
               aria-label={`${t.nav.cart} (${cartCount})`}
-              className="flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+              className="flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press cursor-pointer"
             >
               <span className="relative flex items-center">
                 <ShoppingCart className="w-6 h-6 text-white shrink-0" />
@@ -667,11 +726,30 @@ export const Header: React.FC = () => {
             className="flex items-stretch h-10 rounded-lg bg-white overflow-hidden shadow-sm"
             role="search"
           >
-            <div className="flex-1 px-3 flex items-center gap-2 min-w-0">
-              <Search className="w-4 h-4 text-[#565959] shrink-0" />
-              <span className="text-sm text-[#6B7280] truncate">
-                {t.nav.searchPlaceholder}
-              </span>
+            <div className="flex-1 px-3 flex items-center gap-2 min-w-0 overflow-hidden">
+              {activeTrendingProduct ? (
+                <>
+                  <Flame className="w-4 h-4 text-[#FA8900] shrink-0" />
+                  <div
+                    key={activeTrendingProduct.id}
+                    className="flex items-center gap-1.5 min-w-0 flex-1 animate-ticker"
+                  >
+                    <span className="text-[11px] font-bold text-[#B45309] shrink-0 whitespace-nowrap">
+                      {lang === 'bn' ? 'ট্রেন্ডিং:' : 'Trending:'}
+                    </span>
+                    <span className="text-[13px] text-[#374151] font-medium truncate">
+                      {activeTrendingProduct.name}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Search className="w-4 h-4 text-[#565959] shrink-0" />
+                  <span className="text-sm text-[#6B7280] truncate">
+                    {t.nav.searchPlaceholder}
+                  </span>
+                </>
+              )}
             </div>
             <span className="bg-[#FEBD69] text-[#131921] px-3.5 flex items-center justify-center">
               <Search className="w-4 h-4 stroke-[2.2]" />
@@ -817,14 +895,32 @@ export const Header: React.FC = () => {
               }}
               className="flex-1 flex items-center h-11 rounded-lg bg-white overflow-hidden"
             >
-              <input
-                autoFocus
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t.nav.searchPlaceholder}
-                className="flex-1 min-w-0 px-3 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none"
-              />
+              <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden">
+                {!searchQuery && activeTrendingProduct && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 px-3 flex items-center gap-1.5 overflow-hidden z-0"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-[#FA8900] shrink-0" />
+                    <div
+                      key={activeTrendingProduct.id}
+                      className="min-w-0 flex items-center gap-1.5 animate-ticker"
+                    >
+                      <span className="text-sm text-[#4B5563] font-medium truncate">
+                        {activeTrendingProduct.name}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                <input
+                  autoFocus
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={activeTrendingProduct ? '' : t.nav.searchPlaceholder}
+                  className="w-full h-full px-3 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none bg-transparent relative z-10"
+                />
+              </div>
               {searchQuery && (
                 <button
                   type="button"
@@ -921,26 +1017,41 @@ export const Header: React.FC = () => {
                   <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
                 </p>
                 <div className="divide-y divide-[#F1F5F9]">
-                  {popularProducts.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        recordSearch(p.name);
-                        setMobileSearchOpen(false);
-                        navigate(`/product/${p.slug}`);
-                      }}
-                      className="w-full py-3 flex items-center justify-between gap-3 text-left"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <TrendingUp className="w-4 h-4 text-[#FA8900] shrink-0" />
-                        <span className="text-sm font-medium text-[#0F1111] truncate">{p.name}</span>
-                      </span>
-                      <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
-                        {formatBDT(p.sellingPrice)}
-                      </span>
-                    </button>
-                  ))}
+                  {popularProducts.map((p) => {
+                    const isSpotlit = activeTrendingProduct?.id === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          recordSearch(p.name);
+                          setMobileSearchOpen(false);
+                          navigate(`/product/${p.slug}`);
+                        }}
+                        className={`w-full px-2 py-3 rounded-lg flex items-center justify-between gap-3 text-left transition-colors duration-300 ${
+                          isSpotlit ? 'bg-[#FFF7ED]' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <TrendingUp
+                            className={`w-4 h-4 shrink-0 transition-transform duration-300 ${
+                              isSpotlit ? 'text-[#CC0C39] scale-110' : 'text-[#FA8900]'
+                            }`}
+                          />
+                          <span
+                            className={`text-sm truncate ${
+                              isSpotlit ? 'font-bold text-[#0F1111]' : 'font-medium text-[#0F1111]'
+                            }`}
+                          >
+                            {p.name}
+                          </span>
+                        </span>
+                        <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                          {formatBDT(p.sellingPrice)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}

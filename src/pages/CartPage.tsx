@@ -12,6 +12,7 @@ import {
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
+import { FreeDeliveryBar } from '../components/FreeDeliveryBar';
 import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateCartTotals, formatBDT } from '../utils/commerce';
 import { evaluateCoupon } from '../utils/coupons';
@@ -160,9 +161,17 @@ export const CartPage: React.FC = () => {
 
   return (
     <main className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8">
-      <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F1111] mb-6">
+      <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F1111] mb-4">
         {t.cart.title}
       </h1>
+
+      <div className="mb-5">
+        <FreeDeliveryBar
+          subtotal={totals.subtotal}
+          threshold={settings.freeDeliveryThreshold}
+          enabled={settings.freeDeliveryEnabled !== false}
+        />
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <section className="lg:col-span-8 bg-white rounded-2xl border border-[#D5D9D9] divide-y divide-[#E5E7EB] shadow-sm">
