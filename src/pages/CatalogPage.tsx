@@ -4,6 +4,7 @@ import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
 import { filterAndSortProducts, type ProductSortOption } from '../utils/commerce';
+import { smartSearchProducts } from '../utils/smartSearch';
 
 interface CatalogPageProps {
   mode: 'categories-dir' | 'category' | 'search' | 'wishlist';
@@ -69,14 +70,23 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
       'Browse curated BazarMart BD products with filtering, sorting, and Cash on Delivery across Bangladesh.'
   );
 
-  const filteredProducts = useMemo(() => {
-    const base =
-      mode === 'wishlist'
-        ? products.filter((p) => wishlistIds.includes(p.id))
-        : products;
+  const activeQuery = mode === 'search' ? (localQuery || initialQuery) : localQuery;
 
-    return filterAndSortProducts(base, {
-      query: mode === 'search' ? (localQuery || initialQuery) : localQuery,
+  const baseCatalog = useMemo(
+    () => (mode === 'wishlist' ? products.filter((p) => wishlistIds.includes(p.id)) : products),
+    [mode, products, wishlistIds]
+  );
+
+  const smartMeta = useMemo(() => {
+    const q = activeQuery.trim();
+    if (!q) return { didYouMean: null as string | null, usedFuzzyFallback: false };
+    const res = smartSearchProducts(baseCatalog, q);
+    return { didYouMean: res.didYouMean, usedFuzzyFallback: res.usedFuzzyFallback };
+  }, [baseCatalog, activeQuery]);
+
+  const filteredProducts = useMemo(() => {
+    return filterAndSortProducts(baseCatalog, {
+      query: activeQuery,
       categorySlug: effectiveCatSlug || undefined,
       tag: initialTag || undefined,
       minPrice: minPrice ? Number(minPrice) : undefined,
@@ -85,11 +95,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
       sort: sortBy,
     });
   }, [
-    mode,
-    products,
-    wishlistIds,
-    localQuery,
-    initialQuery,
+    baseCatalog,
+    activeQuery,
     effectiveCatSlug,
     initialTag,
     minPrice,
@@ -431,7 +438,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               ))}
             </div>
           ) : visibleProducts.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-12 text-center space-y-3">
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-10 text-center space-y-3">
               <h2 className="font-display text-xl font-bold text-[#0F172A]">
                 {mode === 'wishlist'
                   ? lang === 'bn'
@@ -446,16 +453,68 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                     : 'Save items while browsing to compare and purchase them later.'
                   : t.catalog.noProductsDesc}
               </p>
-              <button
-                type="button"
-                onClick={mode === 'wishlist' ? () => navigate('/search') : clearFilters}
-                className="mt-2 h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors"
-              >
-                {mode === 'wishlist' ? t.catalog.viewCatalog : t.catalog.clearFilters}
-              </button>
+              {mode !== 'wishlist' && smartMeta.didYouMean && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextQ = smartMeta.didYouMean!;
+                    setLocalQuery(nextQ);
+                    setPage(1);
+                    recordSearch(nextQ);
+                    navigate(`/search?q=${encodeURIComponent(nextQ)}`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FFFBEB] border border-[#FCD34D] text-sm font-bold text-[#92400E] hover:bg-[#FEF3C7] transition-colors cursor-pointer"
+                >
+                  <span>{lang === 'bn' ? 'আপনি কি খুঁজছেন:' : 'Did you mean:'}</span>
+                  <span className="underline">{smartMeta.didYouMean}</span>
+                </button>
+              )}
+              <div>
+                <button
+                  type="button"
+                  onClick={mode === 'wishlist' ? () => navigate('/search') : clearFilters}
+                  className="mt-2 h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors"
+                >
+                  {mode === 'wishlist' ? t.catalog.viewCatalog : t.catalog.clearFilters}
+                </button>
+              </div>
             </div>
           ) : (
             <>
+              {activeQuery.trim() && (smartMeta.didYouMean || smartMeta.usedFuzzyFallback) && (
+                <div className="mb-4 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#0B1F3A]">
+                  <p>
+                    {smartMeta.didYouMean ? (
+                      <>
+                        {lang === 'bn' ? 'আপনি কি খুঁজছেন ' : 'Did you mean '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextQ = smartMeta.didYouMean!;
+                            setLocalQuery(nextQ);
+                            setPage(1);
+                            recordSearch(nextQ);
+                            if (mode === 'search') {
+                              navigate(`/search?q=${encodeURIComponent(nextQ)}`);
+                            }
+                          }}
+                          className="font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                        >
+                          “{smartMeta.didYouMean}”
+                        </button>
+                        {lang === 'bn' ? '? কাছাকাছি মিলের ফলাফল দেখানো হচ্ছে।' : '? Showing closest matching products.'}
+                      </>
+                    ) : (
+                      <span>
+                        {lang === 'bn'
+                          ? `“${activeQuery.trim()}” এর কাছাকাছি ও সমার্থক ফলাফল দেখানো হচ্ছে।`
+                          : `Showing smart & related matches for “${activeQuery.trim()}”.`}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
                 {visibleProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />

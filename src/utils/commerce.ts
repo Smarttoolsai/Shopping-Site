@@ -1,4 +1,5 @@
 import type { CartItem, PublicProduct, StoreSettings } from '../types/commerce';
+import { smartSearchProducts } from './smartSearch';
 
 export function formatBDT(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
@@ -196,7 +197,7 @@ export function filterAndSortProducts(
     sort?: ProductSortOption;
   }
 ): PublicProduct[] {
-  const q = (opts.query || '').trim().toLowerCase();
+  const q = (opts.query || '').trim();
   const cat = (opts.categorySlug || '').trim().toLowerCase();
 
   let result = products.filter((p) => {
@@ -236,22 +237,17 @@ export function filterAndSortProducts(
       return false;
     }
 
-    if (q) {
-      const directHaystack = [
-        p.name,
-        p.brand,
-        p.subcategory,
-        p.description,
-        p.sku,
-        ...p.features,
-      ]
-        .join(' ')
-        .toLowerCase();
-      if (!directHaystack.includes(q)) return false;
-    }
-
     return true;
   });
+
+  const scoreMap = new Map<string, number>();
+  if (q) {
+    const searchRes = smartSearchProducts(result, q);
+    result = searchRes.products;
+    for (const m of searchRes.matches) {
+      scoreMap.set(m.product.id, m.score);
+    }
+  }
 
   const sort = opts.sort || 'featured';
   result = [...result].sort((a, b) => {
@@ -274,9 +270,10 @@ export function filterAndSortProducts(
       case 'newest':
         return b.createdAt.localeCompare(a.createdAt);
       default: {
-        const aNameMatch = q && a.name.toLowerCase().includes(q) ? 1 : 0;
-        const bNameMatch = q && b.name.toLowerCase().includes(q) ? 1 : 0;
-        if (aNameMatch !== bNameMatch) return bNameMatch - aNameMatch;
+        if (q) {
+          const scoreDiff = (scoreMap.get(b.id) || 0) - (scoreMap.get(a.id) || 0);
+          if (scoreDiff !== 0) return scoreDiff;
+        }
         const aFeat = a.tags.includes('featured') ? 1 : 0;
         const bFeat = b.tags.includes('featured') ? 1 : 0;
         return bFeat - aFeat;
