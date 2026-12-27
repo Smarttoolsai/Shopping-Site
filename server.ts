@@ -67,6 +67,7 @@ app.use((_req, res, next) => {
 });
 
 const authLimiter = createRateLimiter('auth', 25, 60_000);
+const adminAuthLimiter = createRateLimiter('admin-auth', 10, 15 * 60_000);
 const orderLimiter = createRateLimiter('orders', 15, 60_000);
 const trackLimiter = createRateLimiter('track', 30, 60_000);
 const contactLimiter = createRateLimiter('contact', 10, 60_000);
@@ -794,7 +795,7 @@ app.post('/api/admin/claim', authLimiter, (req, res) => {
   res.status(201).json({ token, email });
 });
 
-app.post('/api/admin/login', authLimiter, (req, res) => {
+app.post('/api/admin/login', adminAuthLimiter, (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!email || !password) {

@@ -421,11 +421,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setAdminAuthReason('signed_out');
       return false;
     }
-    if (!user.emailVerified) {
-      setIsAdmin(false);
-      setAdminAuthReason('unverified');
-      return false;
-    }
     setAdminCheckLoading(true);
     try {
       const status = await getAdminAuthorizationStatus();
@@ -465,16 +460,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             if (!active || auth.currentUser?.uid !== user.uid) return;
             setCustomerProfile(buildFallbackProfile(user));
           }
-          const adminStatus = await getAdminAuthorizationStatus();
-          if (active && auth.currentUser?.uid === user.uid) {
-            setIsAdmin(adminStatus.authorized);
-            setAdminAuthReason(adminStatus.reason);
-          }
         } else {
           // Do not write to Firestore before email verification (required by firestore.rules).
           setCustomerProfile(buildFallbackProfile(user));
-          setIsAdmin(false);
-          setAdminAuthReason('unverified');
+        }
+        const adminStatus = await getAdminAuthorizationStatus();
+        if (active && auth.currentUser?.uid === user.uid) {
+          setIsAdmin(adminStatus.authorized);
+          setAdminAuthReason(adminStatus.reason);
         }
       } else {
         setCustomerProfile(null);
@@ -512,15 +505,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             if (!active || auth.currentUser?.uid !== user.uid) return;
             setCustomerProfile(buildFallbackProfile(user));
           }
-          const adminStatus = await getAdminAuthorizationStatus();
-          if (active && auth.currentUser?.uid === user.uid) {
-            setIsAdmin(adminStatus.authorized);
-            setAdminAuthReason(adminStatus.reason);
-          }
         } else {
           setCustomerProfile(buildFallbackProfile(user));
-          setIsAdmin(false);
-          setAdminAuthReason('unverified');
+        }
+        const adminStatus = await getAdminAuthorizationStatus();
+        if (active && auth.currentUser?.uid === user.uid) {
+          setIsAdmin(adminStatus.authorized);
+          setAdminAuthReason(adminStatus.reason);
         }
       })
       .catch((err) => {
@@ -571,15 +562,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Keep the verified Auth session active instead of reporting Google Sign-In failure.
         console.error('Google Sign-In succeeded but Firestore profile sync failed:', syncErr);
       }
-      setCustomerProfile(profile);
-      const adminStatus = await getAdminAuthorizationStatus();
-      setIsAdmin(adminStatus.authorized);
-      setAdminAuthReason(adminStatus.reason);
-    } else {
-      setCustomerProfile(profile);
-      setIsAdmin(false);
-      setAdminAuthReason('unverified');
     }
+    setCustomerProfile(profile);
+    const adminStatus = await getAdminAuthorizationStatus();
+    setIsAdmin(adminStatus.authorized);
+    setAdminAuthReason(adminStatus.reason);
     return profile;
   }, [applyAccountLang]);
 
@@ -602,14 +589,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {
         setCustomerProfile(buildFallbackProfile(credential.user));
       }
-      const adminStatus = await getAdminAuthorizationStatus();
-      setIsAdmin(adminStatus.authorized);
-      setAdminAuthReason(adminStatus.reason);
     } else {
       setCustomerProfile(buildFallbackProfile(credential.user));
-      setIsAdmin(false);
-      setAdminAuthReason('unverified');
     }
+    const adminStatus = await getAdminAuthorizationStatus();
+    setIsAdmin(adminStatus.authorized);
+    setAdminAuthReason(adminStatus.reason);
     return credential.user;
   }, [applyAccountLang]);
 
@@ -655,6 +640,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {
         setCustomerProfile(buildFallbackProfile(refreshed));
       }
+    }
+    if (refreshed) {
       const adminStatus = await getAdminAuthorizationStatus();
       setIsAdmin(adminStatus.authorized);
       setAdminAuthReason(adminStatus.reason);

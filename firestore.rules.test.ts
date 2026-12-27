@@ -34,11 +34,15 @@ test('Authentication helpers require signed-in and verified email claims', () =>
   assert.match(rulesText, /function isOwner\(userId\)\s*\{\s*return isVerified\(\) && request\.auth\.uid == userId;/);
 });
 
-test('Admin authorization checks existence AND enabled == true AND verified email', () => {
-  assert.match(
-    rulesText,
-    /function isAdmin\(\)\s*\{[\s\S]*isVerified\(\)[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)[\s\S]*get\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)\.data\.enabled == true;/
-  );
+test('Admin authorization checks signed-in UID, existence, AND enabled == true (no email_verified gate)', () => {
+  const adminFnMatch = rulesText.match(/function isAdmin\(\)\s*\{[\s\S]*?\}/);
+  assert.ok(adminFnMatch, 'isAdmin() helper must exist');
+  const adminFn = adminFnMatch[0];
+  assert.match(adminFn, /isSignedIn\(\)/);
+  assert.match(adminFn, /exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)/);
+  assert.match(adminFn, /get\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)\.data\.enabled == true;/);
+  assert.doesNotMatch(adminFn, /isVerified\(/);
+  assert.doesNotMatch(adminFn, /email_verified/);
 });
 
 test('/admins allows self-get only and denies list, create, update, delete from clients', () => {

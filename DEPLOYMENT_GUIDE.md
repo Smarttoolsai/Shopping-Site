@@ -19,13 +19,21 @@ Zero-cost architecture: **React + TypeScript + Vite (static SPA on Vercel)** + *
    - Your Vercel preview/production domain (e.g. `*.vercel.app`)
 4. Under **Google Cloud / OAuth Consent Screen**, set App Name to **BazarMart BD**, upload the existing BazarMart logo, set a verified support email, and set the Privacy Policy URL (`https://bazarmartbd.com/privacy-policy`).
 
-## 2. Add Verified Owner UID to `/admins/{uid}`
+## 2. Add Authorized Admin UIDs to `/admins/{uid}`
 
-1. Sign in to the site with your owner account (`rofiqulalompromax@gmail.com`) and verify email if using Email/Password.
-2. Open **Firebase Console → Authentication → Users** and copy your exact **User UID**.
-3. Open **Firestore Database → `ai-studio-bazarmartbd-ae3b439f-7ecf-45d1-8ac8-217acdd75ac4`**.
-4. Create document `/admins/{YOUR_EXACT_UID}` with field:
+Both admin login methods (**Google Sign-In** and **Email/Password**) share identical permissions enforced server-side by `firestore.rules` checking `/admins/{uid}.enabled == true`. Never hardcode passwords in source code.
+
+1. **Primary Google Admin (`rofiqulalompromax@gmail.com`):**
+   - Sign in at `/admin` via **Continue with Google**.
+2. **Additional Email/Password Admin (`login@bazarmartbd.com`):**
+   - In **Firebase Console → Authentication → Sign-in method**, confirm **Email/Password** is enabled.
+   - In **Firebase Console → Authentication → Users**, click **Add user**, enter `login@bazarmartbd.com`, and set a strong, unique password.
+   - Email verification is **not** required for UID-allowlisted admins to sign in to `/admin` (customer accounts still require verified emails). Still, verifying the address and enabling multi-factor authentication if available is recommended as defense in depth.
+3. For **each** admin account, copy its exact **User UID** from **Firebase Console → Authentication → Users** (or from the `/admin` screen after signing in).
+4. Open **Firestore Database → `ai-studio-bazarmartbd-ae3b439f-7ecf-45d1-8ac8-217acdd75ac4`**.
+5. Create document `/admins/{EXACT_UID}` with fields:
    - `enabled` (`boolean`) = `true`
+   - `email` (`string`, optional) = the account's email address
 
 ## 3. Production Firestore Rules (Published Live)
 

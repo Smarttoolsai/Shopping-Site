@@ -64,12 +64,12 @@ service cloud.firestore {
     }
 
     // Explicit enabled-admin check:
-    // 1. Authenticated user
-    // 2. Verified email claim in ID token
-    // 3. /admins/{uid} document exists
-    // 4. /admins/{uid}.enabled is boolean true
+    // 1. Authenticated user (email_verified is not required for allowlisted UIDs)
+    // 2. /admins/{uid} document exists
+    // 3. /admins/{uid}.enabled is boolean true
+    // Note: customer-facing isVerified() and isOwner() still strictly require email_verified == true.
     function isAdmin() {
-      return isVerified() &&
+      return isSignedIn() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
     }

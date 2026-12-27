@@ -20,7 +20,8 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 
 const PROJECT_ID = 'demo-bazarmart-bd';
-const CANDIDATE_RULES = fs.readFileSync('PROPOSED_receipts_firestore.rules', 'utf8');
+const RULES_FILE = 'firestore.rules';
+const CANDIDATE_RULES = fs.readFileSync(RULES_FILE, 'utf8');
 
 const serverTimestamp = () => firebase.firestore.FieldValue.serverTimestamp();
 const fixedTimestamp = () => firebase.firestore.Timestamp.fromDate(new Date('2026-12-20T10:00:00.000Z'));
@@ -207,6 +208,7 @@ function ctxAdminEnabled() {
     .authenticatedContext('adminEnabled', {
       email: 'admin@bazarmartbd.com',
       email_verified: true,
+      firebase: { sign_in_provider: 'google.com' },
     })
     .firestore();
 }
@@ -216,6 +218,7 @@ function ctxAdminDisabled() {
     .authenticatedContext('adminDisabled', {
       email: 'disabled@bazarmartbd.com',
       email_verified: true,
+      firebase: { sign_in_provider: 'google.com' },
     })
     .firestore();
 }
@@ -225,6 +228,27 @@ function ctxAdminUnverified() {
     .authenticatedContext('adminUnverified', {
       email: 'unverified-admin@bazarmartbd.com',
       email_verified: false,
+      firebase: { sign_in_provider: 'password' },
+    })
+    .firestore();
+}
+
+function ctxAdminDisabledUnverified() {
+  return testEnv
+    .authenticatedContext('adminDisabledUnverified', {
+      email: 'disabled-pw@bazarmartbd.com',
+      email_verified: false,
+      firebase: { sign_in_provider: 'password' },
+    })
+    .firestore();
+}
+
+function ctxAdminStringEnabled() {
+  return testEnv
+    .authenticatedContext('adminStringEnabled', {
+      email: 'string-flag@bazarmartbd.com',
+      email_verified: false,
+      firebase: { sign_in_provider: 'password' },
     })
     .firestore();
 }
@@ -235,6 +259,8 @@ async function seedFixtures() {
     await db.doc('admins/adminEnabled').set({ enabled: true, email: 'admin@bazarmartbd.com' });
     await db.doc('admins/adminDisabled').set({ enabled: false, email: 'disabled@bazarmartbd.com' });
     await db.doc('admins/adminUnverified').set({ enabled: true, email: 'unverified-admin@bazarmartbd.com' });
+    await db.doc('admins/adminDisabledUnverified').set({ enabled: false, email: 'disabled-pw@bazarmartbd.com' });
+    await db.doc('admins/adminStringEnabled').set({ enabled: 'true', email: 'string-flag@bazarmartbd.com' });
 
     await db.doc('users/custA').set({
       uid: 'custA',
@@ -333,11 +359,13 @@ test('Admin allowlist allows self-get only and blocks client list/write', async 
   await assertFails(ctxAdminEnabled().doc('admins/newAdmin').set({ enabled: true }));
 });
 
-test('Disabled or unverified admins cannot perform privileged operations', async () => {
+test('Disabled admins and unverified non-admins cannot perform privileged operations; allowlisted enabled admins can', async () => {
   await assertFails(ctxAdminDisabled().doc('productCosts/prod_live').get());
-  await assertFails(ctxAdminUnverified().doc('productCosts/prod_live').get());
   await assertFails(ctxAdminDisabled().collection('users').get());
-  await assertFails(ctxAdminUnverified().collection('orders').get());
+  await assertFails(ctxUnverifiedCustomer().doc('productCosts/prod_live').get());
+  await assertFails(ctxUnverifiedCustomer().collection('orders').get());
+  await assertSucceeds(ctxAdminUnverified().doc('productCosts/prod_live').get());
+  await assertSucceeds(ctxAdminUnverified().collection('orders').get());
   await assertSucceeds(ctxAdminEnabled().doc('productCosts/prod_live').get());
   await assertSucceeds(ctxAdminEnabled().collection('users').get());
 });
@@ -778,4 +806,308 @@ test('Customer profile updates protect immutable uid/createdAt and enforce HTTPS
     })
   );
 });
+
+test('Negative tests: unauthorized verified and unverified accounts cannot read or write private collections or escalate privileges', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('orders/ord_priv_01').set(makeConfirmedOrder({ id: 'ord_priv_01' }));
+    await db.doc('receipts/rcpt_ord_priv_01_confirmation').set(
+      makeValidConfirmationReceipt({
+        id: 'rcpt_ord_priv_01_confirmation',
+        orderId: 'ord_priv_01',
+        createdAt: fixedTimestamp(),
+      })
+    );
+    await db.doc('contactSubmissions/cnt_priv_01').set({
+      id: 'cnt_priv_01',
+      name: 'Private Lead',
+      email: 'lead@example.com',
+      subject: 'Question',
+      message: 'Private inquiry body',
+      createdAt: fixedTimestamp(),
+    });
+  });
+
+  // Self-escalation and enumeration on /admins blocked for ALL clients (verified, unverified, and admins)
+  for (const [uid, db] of [
+    ['custA', ctxCustA()],
+    ['custUnverified', ctxUnverifiedCustomer()],
+    ['adminEnabled', ctxAdminEnabled()],
+    ['adminUnverified', ctxAdminUnverified()],
+  ] as const) {
+    await assertFails(db.collection('admins').get());
+    await assertFails(db.doc(`admins/${uid}`).set({ enabled: true }));
+    await assertFails(db.doc(`admins/${uid}`).update({ enabled: true }));
+    await assertFails(db.doc(`admins/${uid}`).delete());
+  }
+
+  // Unverified non-admin and verified non-admin denied across every private collection
+  for (const db of [ctxCustB(), ctxUnverifiedCustomer(), ctxAdminDisabled(), ctxAdminDisabledUnverified(), ctxAdminStringEnabled()]) {
+    await assertFails(db.doc('productCosts/prod_live').get());
+    await assertFails(db.collection('productCosts').get());
+    await assertFails(db.doc('productCosts/prod_live').set({ id: 'prod_live', supplierCost: 1, applicableExpenses: 0 }));
+    await assertFails(db.doc('settings/private').get());
+    await assertFails(db.doc('settings/store').set({ id: 'store', storeName: 'Hijacked' }));
+    await assertFails(db.doc('users/custA').get());
+    await assertFails(db.collection('users').get());
+    await assertFails(db.doc('users/custA/addresses/addr_a1').get());
+    await assertFails(db.doc('orders/ord_priv_01').get());
+    await assertFails(db.collection('orders').get());
+    await assertFails(db.doc('orders/ord_priv_01').update({ status: 'Cancelled', updatedAt: serverTimestamp() }));
+    await assertFails(db.doc('orders/ord_priv_01').delete());
+    await assertFails(db.doc('receipts/rcpt_ord_priv_01_confirmation').get());
+    await assertFails(db.collection('receipts').get());
+    await assertFails(db.doc('contactSubmissions/cnt_priv_01').get());
+    await assertFails(db.collection('contactSubmissions').get());
+    await assertFails(db.doc('products/prod_archived').get());
+    await assertFails(db.doc('categories/cat_arch').get());
+    await assertFails(db.doc('coupons/cpn_hidden').get());
+    await assertFails(db.doc('blogPosts/post_draft').get());
+    await assertFails(db.doc('admins/adminEnabled').get());
+  }
+
+  // Unverified customer cannot read own orders or receipts even if ownerId matches
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('orders/ord_unv_own').set(
+      makeConfirmedOrder({
+        id: 'ord_unv_own',
+        ownerId: 'custUnverified',
+        customerId: 'custUnverified',
+      })
+    );
+    await db.doc('receipts/rcpt_ord_unv_own_confirmation').set(
+      makeValidConfirmationReceipt({
+        id: 'rcpt_ord_unv_own_confirmation',
+        orderId: 'ord_unv_own',
+        ownerId: 'custUnverified',
+        createdAt: fixedTimestamp(),
+      })
+    );
+  });
+  await assertFails(ctxUnverifiedCustomer().doc('orders/ord_unv_own').get());
+  await assertFails(ctxUnverifiedCustomer().collection('orders').where('ownerId', '==', 'custUnverified').get());
+  await assertFails(ctxUnverifiedCustomer().doc('receipts/rcpt_ord_unv_own_confirmation').get());
+  await assertFails(ctxUnverifiedCustomer().collection('receipts').where('ownerId', '==', 'custUnverified').get());
+  await assertFails(ctxUnverifiedCustomer().doc('users/custUnverified/addresses/addr_u1').set({
+    id: 'addr_u1',
+    ownerId: 'custUnverified',
+    label: 'Home',
+    recipientName: 'Unv',
+    mobile: '01700000000',
+    division: 'Dhaka',
+    district: 'Dhaka',
+    upazila: 'Tejgaon',
+    fullAddress: 'House 1, Road 1',
+    createdAt: serverTimestamp(),
+  }));
+});
+
+test('Both Google admin (verified) and manual Email/Password admin (unverified) have identical full admin permissions', async () => {
+  const admins = [
+    { uid: 'adminEnabled', db: ctxAdminEnabled(), label: 'google_verified' },
+    { uid: 'adminUnverified', db: ctxAdminUnverified(), label: 'password_unverified' },
+  ];
+
+  for (const admin of admins) {
+    const suffix = admin.label;
+    const ordId = `ord_adm_${suffix}`;
+    const rcptId = `rcpt_${ordId}_confirmation`;
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc(`orders/${ordId}`).set(makeOrderDoc({ id: ordId }));
+      await db.doc(`contactSubmissions/cnt_${suffix}`).set({
+        id: `cnt_${suffix}`,
+        name: 'Lead',
+        email: 'lead@example.com',
+        subject: 'Sub',
+        message: 'Inquiry message here',
+        createdAt: fixedTimestamp(),
+      });
+    });
+
+    // Self allowlist check
+    await assertSucceeds(admin.db.doc(`admins/${admin.uid}`).get());
+
+    // Products + ProductCosts
+    await assertSucceeds(admin.db.doc('products/prod_archived').get());
+    await assertSucceeds(admin.db.doc(`products/prod_${suffix}`).set({
+      id: `prod_${suffix}`,
+      slug: `slug-${suffix}`,
+      name: `Product ${suffix}`,
+      categorySlug: 'electronics',
+      sellingPrice: 500,
+      stock: 10,
+      isArchived: false,
+    }));
+    await assertSucceeds(admin.db.doc(`productCosts/prod_${suffix}`).set({
+      id: `prod_${suffix}`,
+      supplierCost: 250,
+      applicableExpenses: 20,
+      supplierSku: 'SKU-X',
+      supplierSource: 'ShopeMart',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(admin.db.doc(`productCosts/prod_${suffix}`).get());
+    await assertSucceeds(admin.db.collection('productCosts').get());
+    await assertSucceeds(admin.db.doc(`productCosts/prod_${suffix}`).delete());
+    await assertSucceeds(admin.db.doc(`products/prod_${suffix}`).delete());
+
+    // Categories, Coupons, CouponLookups, BlogPosts
+    await assertSucceeds(admin.db.doc(`categories/cat_${suffix}`).set({
+      id: `cat_${suffix}`,
+      slug: `cat-${suffix}`,
+      name: 'Test Cat',
+      isArchived: false,
+    }));
+    await assertSucceeds(admin.db.doc(`coupons/cpn_${suffix}`).set({
+      id: `cpn_${suffix}`,
+      code: 'TEST10',
+      type: 'percent',
+      value: 10,
+      minSubtotal: 0,
+      isActive: true,
+      publicOnHomepage: false,
+    }));
+    await assertSucceeds(admin.db.doc(`couponLookups/TEST10`).set({
+      id: 'TEST10',
+      code: 'TEST10',
+      type: 'percent',
+      value: 10,
+      minSubtotal: 0,
+      isActive: true,
+    }));
+    await assertSucceeds(admin.db.doc(`blogPosts/post_${suffix}`).set({
+      id: `post_${suffix}`,
+      slug: `post-${suffix}`,
+      title: 'Admin Draft',
+      category: 'Update',
+      content: 'Draft body',
+      published: false,
+    }));
+
+    // Settings (store & private)
+    await assertSucceeds(admin.db.doc('settings/private').get());
+    await assertSucceeds(admin.db.doc('settings/private').set({
+      id: 'private',
+      deliveryRatesNote: `Updated by ${suffix}`,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(admin.db.doc('settings/store').set({
+      id: 'store',
+      storeName: 'BazarMart BD',
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Customers read/list (still cannot edit customer profile)
+    await assertSucceeds(admin.db.doc('users/custA').get());
+    await assertSucceeds(admin.db.collection('users').get());
+    await assertFails(admin.db.doc('users/custA').update({ displayName: 'Tampered', updatedAt: serverTimestamp() }));
+
+    // Orders review & confirm (uses own UID in verifiedBy)
+    await assertSucceeds(admin.db.collection('orders').get());
+    await assertSucceeds(admin.db.doc(`orders/${ordId}`).update({
+      status: 'Confirmed',
+      pricingVerified: true,
+      paymentStatus: 'verified_cod',
+      verifiedSubtotal: 2400,
+      verifiedDiscountAmount: 200,
+      verifiedDeliveryCharge: 80,
+      verifiedTotal: 2280,
+      verifiedBy: admin.uid,
+      verifiedAt: '2026-12-20T10:05:00.000Z',
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Receipts create/get/list (update/delete still forbidden even for admins)
+    await assertSucceeds(admin.db.doc(`receipts/${rcptId}`).set(
+      makeValidConfirmationReceipt({
+        id: rcptId,
+        orderId: ordId,
+        receiptNumber: 'BM-CFM-2026-0099',
+      })
+    ));
+    await assertSucceeds(admin.db.doc(`receipts/${rcptId}`).get());
+    await assertSucceeds(admin.db.collection('receipts').get());
+    await assertFails(admin.db.doc(`receipts/${rcptId}`).update({ total: 1 }));
+    await assertFails(admin.db.doc(`receipts/${rcptId}`).delete());
+
+    // Contact submissions read/list/update/delete
+    await assertSucceeds(admin.db.doc(`contactSubmissions/cnt_${suffix}`).get());
+    await assertSucceeds(admin.db.collection('contactSubmissions').get());
+    await assertSucceeds(admin.db.doc(`contactSubmissions/cnt_${suffix}`).update({
+      handled: true,
+      adminNote: 'Reviewed',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(admin.db.doc(`contactSubmissions/cnt_${suffix}`).delete());
+
+    // Admin still cannot modify /admins or delete /settings
+    await assertFails(admin.db.doc('admins/other').set({ enabled: true }));
+    await assertFails(admin.db.doc('settings/private').delete());
+  }
+});
+
+test('Order/receipt validation boundaries: non-existent order receipt denied, and documented pricing/multi-item weaknesses observed', async () => {
+  // Receipt for non-existent order must fail cleanly
+  await assertFails(
+    ctxAdminEnabled()
+      .doc('receipts/rcpt_ord_missing_confirmation')
+      .set(makeValidConfirmationReceipt({ id: 'rcpt_ord_missing_confirmation', orderId: 'ord_missing' }))
+  );
+
+  // DOCUMENTED LIMITATION #1: Rules cannot cross-check product prices or coupons in /orders create,
+  // so a verified customer can submit a pending order with unitPrice=0 / total=0 (mitigated only by
+  // forced pricingVerified=false and status=pending_manual_review).
+  await assertSucceeds(
+    ctxCustA().doc('orders/ord_zero_price').set(
+      makeOrderDoc({
+        id: 'ord_zero_price',
+        items: [{ ...VALID_ORDER_ITEM, unitPrice: 0, lineTotal: 0 }],
+        subtotal: 0,
+        discountAmount: 0,
+        deliveryCharge: 0,
+        total: 0,
+        estimatedSubtotal: 0,
+        estimatedDiscountAmount: 0,
+        estimatedDeliveryCharge: 0,
+        estimatedTotal: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    )
+  );
+
+  // DOCUMENTED LIMITATION #2: Rules only validate items[0] because CEL cannot loop over dynamic lists.
+  // items[1] is NOT validated for arithmetic or safe imageUrl, and subtotal is NOT summed against items[*].
+  await assertSucceeds(
+    ctxCustA().doc('orders/ord_multi_unvalidated_item1').set(
+      makeOrderDoc({
+        id: 'ord_multi_unvalidated_item1',
+        items: [
+          VALID_ORDER_ITEM,
+          { ...VALID_ORDER_ITEM, productId: 'prod_2', unitPrice: 9999, lineTotal: 1, imageUrl: 'javascript:alert(1)' },
+        ],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    )
+  );
+
+  // Conversely, tampering items[0] IS still strictly blocked
+  await assertFails(
+    ctxCustA().doc('orders/ord_bad_item0_img').set(
+      makeOrderDoc({
+        id: 'ord_bad_item0_img',
+        items: [
+          { ...VALID_ORDER_ITEM, imageUrl: 'javascript:alert(1)' },
+          VALID_ORDER_ITEM,
+        ],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    )
+  );
+});
+
 

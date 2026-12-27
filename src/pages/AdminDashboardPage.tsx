@@ -9,10 +9,13 @@ import {
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FolderTree,
   Globe,
   ImagePlus,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -183,7 +186,6 @@ export const AdminDashboardPage: React.FC = () => {
   const {
     authReady,
     firebaseUser,
-    isEmailVerified,
     isAdmin,
     adminAuthReason,
     adminCheckLoading,
@@ -193,8 +195,6 @@ export const AdminDashboardPage: React.FC = () => {
     redirectAuthError,
     clearRedirectAuthError,
     signInWithEmailPassword,
-    resendFirebaseEmailVerification,
-    refreshFirebaseAuthUser,
     logoutCustomer,
     refreshCatalog,
     settings: publicSettings,
@@ -206,9 +206,14 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
+  const [authBusyMethod, setAuthBusyMethod] = useState<'google' | 'email' | null>(null);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState<number | null>(null);
+  const [lockoutSecondsLeft, setLockoutSecondsLeft] = useState(0);
+  const authBusy = authBusyMethod !== null;
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [dataLoading, setDataLoading] = useState(false);
@@ -361,12 +366,33 @@ export const AdminDashboardPage: React.FC = () => {
     clearRedirectAuthError();
   }, [redirectAuthError, clearRedirectAuthError]);
 
+  useEffect(() => {
+    if (!lockoutUntil) {
+      setLockoutSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.ceil((lockoutUntil - Date.now()) / 1000);
+      if (remaining <= 0) {
+        setLockoutUntil(null);
+        setLockoutSecondsLeft(0);
+      } else {
+        setLockoutSecondsLeft(remaining);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutUntil]);
+
   const handleGoogleLogin = async () => {
     setAuthError(null);
     setOfferRedirectFallback(false);
-    setAuthBusy(true);
+    setAuthBusyMethod('google');
     try {
       await signInWithGoogle();
+      setFailedAttempts(0);
+      setLockoutUntil(null);
       await recheckAdminStatus();
     } catch (err) {
       console.error('Admin Google sign-in error:', err);
@@ -375,39 +401,60 @@ export const AdminDashboardPage: React.FC = () => {
       setAuthError(formatted.message);
       setOfferRedirectFallback(formatted.offerRedirectFallback);
     } finally {
-      setAuthBusy(false);
+      setAuthBusyMethod(null);
     }
   };
 
   const handleGoogleRedirectLogin = async () => {
     setAuthError(null);
     setOfferRedirectFallback(false);
-    setAuthBusy(true);
+    setAuthBusyMethod('google');
     try {
       await signInWithGoogleRedirect();
     } catch (err) {
       console.error('Admin Google redirect sign-in error:', err);
       const formatted = formatFirebaseAuthError(err, 'en', 'google');
       setAuthError(formatted.message);
-      setAuthBusy(false);
+      setAuthBusyMethod(null);
     }
   };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lockoutUntil && lockoutUntil > Date.now()) {
+      const secs = Math.ceil((lockoutUntil - Date.now()) / 1000);
+      setAuthError(`Too many failed attempts. Please wait ${secs} seconds and try again.`);
+      return;
+    }
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !passwordInput) {
+      setAuthError('Please enter both your admin email and password.');
+      return;
+    }
     setAuthError(null);
     setOfferRedirectFallback(false);
-    setAuthBusy(true);
+    setAuthBusyMethod('email');
     try {
-      await signInWithEmailPassword(emailInput.trim(), passwordInput);
+      await signInWithEmailPassword(trimmedEmail, passwordInput);
       setPasswordInput('');
+      setShowPassword(false);
+      setFailedAttempts(0);
+      setLockoutUntil(null);
       await recheckAdminStatus();
     } catch (err) {
       console.error('Admin email sign-in error:', err);
-      const formatted = formatFirebaseAuthError(err, 'en', 'email');
-      setAuthError(formatted.message);
+      const nextAttempts = failedAttempts + 1;
+      setFailedAttempts(nextAttempts);
+      if (nextAttempts >= 5) {
+        const until = Date.now() + 30_000;
+        setLockoutUntil(until);
+        setAuthError('Too many failed attempts. Please wait 30 seconds before trying again.');
+      } else {
+        const formatted = formatFirebaseAuthError(err, 'en', 'email');
+        setAuthError(formatted.message);
+      }
     } finally {
-      setAuthBusy(false);
+      setAuthBusyMethod(null);
     }
   };
 
@@ -1076,105 +1123,92 @@ export const AdminDashboardPage: React.FC = () => {
               type="button"
               disabled={authBusy}
               onClick={() => void handleGoogleLogin()}
-              className="w-full h-11 rounded-xl bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold transition-colors disabled:opacity-50 btn-press"
+              className="w-full h-11 rounded-xl bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 btn-press cursor-pointer"
             >
-              {authBusy ? 'Signing in...' : 'Continue with Google'}
+              {authBusyMethod === 'google' && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{authBusyMethod === 'google' ? 'Signing in...' : 'Continue with Google'}</span>
             </button>
 
             <div className="relative py-1">
               <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-[#E2E8F0]" /></div>
-              <div className="relative flex justify-center"><span className="bg-white px-2 text-[11px] font-semibold text-[#64748B]">or Email &amp; Password</span></div>
+              <div className="relative flex justify-center"><span className="bg-white px-2.5 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">OR</span></div>
             </div>
 
-            <form onSubmit={handleEmailLogin} className="space-y-3">
+            <form onSubmit={handleEmailLogin} className="space-y-3" noValidate>
               <div>
-                <label htmlFor="admin-email" className="block text-xs font-bold text-[#0F1111] mb-1">Email</label>
+                <label htmlFor="admin-email" className="block text-xs font-bold text-[#0F1111] mb-1">Admin Email</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="admin-email"
                     type="email"
+                    autoComplete="email"
+                    inputMode="email"
                     required
+                    disabled={authBusy}
                     placeholder="you@domain.com"
                     value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#CBD5E1] text-sm"
+                    onChange={(e) => {
+                      setEmailInput(e.target.value);
+                      if (authError && lockoutSecondsLeft <= 0) setAuthError(null);
+                    }}
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#CBD5E1] text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none disabled:bg-[#F8FAFC] disabled:opacity-70"
                   />
                 </div>
               </div>
               <div>
                 <label htmlFor="admin-pass" className="block text-xs font-bold text-[#0F1111] mb-1">Password</label>
-                <input
-                  id="admin-pass"
-                  type="password"
-                  required
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] text-sm"
-                />
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="admin-pass"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    disabled={authBusy}
+                    placeholder="Enter your password"
+                    value={passwordInput}
+                    onChange={(e) => {
+                      setPasswordInput(e.target.value);
+                      if (authError && lockoutSecondsLeft <= 0) setAuthError(null);
+                    }}
+                    className="w-full h-11 pl-9 pr-11 rounded-xl border border-[#CBD5E1] text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none disabled:bg-[#F8FAFC] disabled:opacity-70"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    disabled={authBusy}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] hover:text-[#0F1111] hover:bg-[#F1F5F9] transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
-                disabled={authBusy}
-                className="w-full h-11 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-bold disabled:opacity-50"
+                disabled={authBusy || lockoutSecondsLeft > 0}
+                className="w-full h-11 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 btn-press cursor-pointer"
               >
-                Sign In with Email
+                {authBusyMethod === 'email' && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {lockoutSecondsLeft > 0
+                    ? `Try again in ${lockoutSecondsLeft}s`
+                    : authBusyMethod === 'email'
+                      ? 'Signing in...'
+                      : 'Login'}
+                </span>
               </button>
             </form>
 
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="w-full py-1.5 text-xs font-semibold text-[#475569] hover:text-[#131921] inline-flex items-center justify-center gap-1"
+              className="w-full py-1.5 text-xs font-semibold text-[#475569] hover:text-[#131921] inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Return to storefront</span>
-            </button>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  if (!isEmailVerified) {
-    return (
-      <main className="min-h-[72vh] flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-lg bg-white rounded-3xl border border-amber-200 shadow-lg p-6 sm:p-8 space-y-4">
-          <div className="flex items-center gap-3 text-amber-700">
-            <AlertTriangle className="w-7 h-7 shrink-0" />
-            <div>
-              <h1 className="font-display text-lg font-extrabold text-[#0F172A]">Verify Your Email First</h1>
-              <p className="text-xs text-[#64748B]">{firebaseUser.email}</p>
-            </div>
-          </div>
-          <p className="text-sm text-[#475569] leading-relaxed">
-            Firestore rules require <code className="font-mono text-xs bg-[#F1F5F9] px-1 rounded">email_verified == true</code> before checking admin access. Click the verification link sent to your inbox, then refresh below.
-          </p>
-          <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={async () => {
-                await refreshFirebaseAuthUser();
-                await recheckAdminStatus();
-              }}
-              className="h-10 px-4 rounded-xl bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>I&apos;ve Verified — Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void resendFirebaseEmailVerification().then(() => showToast('Verification email sent.', 'success'))}
-              className="h-10 px-4 rounded-xl border border-[#CBD5E1] text-xs font-bold text-[#0F172A]"
-            >
-              Resend Verification Email
-            </button>
-            <button
-              type="button"
-              onClick={() => logoutCustomer()}
-              className="h-10 px-4 rounded-xl border border-red-200 text-xs font-bold text-[#DC2626]"
-            >
-              Sign Out
             </button>
           </div>
         </div>
@@ -1214,7 +1248,7 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-2xl p-4 space-y-2">
-            <p className="text-xs font-bold text-[#334155]">Your Verified Firebase Auth UID</p>
+            <p className="text-xs font-bold text-[#334155]">Your Firebase Auth UID</p>
             <div className="flex flex-wrap items-center gap-2">
               <code data-testid="admin-uid-value" className="flex-1 min-w-[200px] font-mono text-xs sm:text-sm bg-white border border-[#E2E8F0] rounded-lg px-3 py-2 text-[#0F172A] break-all">
                 {firebaseUser.uid}

@@ -491,7 +491,6 @@ export interface AdminAuthorizationStatus {
 export async function getAdminAuthorizationStatus(): Promise<AdminAuthorizationStatus> {
   const user = auth.currentUser;
   if (!user) return { authorized: false, reason: 'signed_out' };
-  if (!user.emailVerified) return { authorized: false, reason: 'unverified' };
   try {
     await user.getIdToken(false).catch(() => undefined);
     const snap = await getDoc(doc(db, 'admins', user.uid));
