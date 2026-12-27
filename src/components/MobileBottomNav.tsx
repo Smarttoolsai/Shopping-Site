@@ -80,7 +80,7 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <nav
       aria-label={lang === 'bn' ? 'মোবাইল নেভিগেশন' : 'Mobile navigation'}
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#D5D9D9] shadow-[0_-4px_18px_rgba(19,25,33,0.08)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] bg-white/95 backdrop-blur-md border-t border-[#D5D9D9] shadow-[0_-4px_18px_rgba(19,25,33,0.08)]"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <div className="grid grid-cols-5 h-full max-w-lg mx-auto">

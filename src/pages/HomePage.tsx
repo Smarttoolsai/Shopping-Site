@@ -263,17 +263,17 @@ export const HomePage: React.FC = () => {
             {/* Carousel Controls */}
             <button
               type="button"
-              aria-label="Previous slide"
+              aria-label={lang === 'bn' ? 'আগের স্লাইড' : 'Previous slide'}
               onClick={() => setHeroIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)}
-              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press"
+              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <button
               type="button"
-              aria-label="Next slide"
+              aria-label={lang === 'bn' ? 'পরের স্লাইড' : 'Next slide'}
               onClick={() => setHeroIdx((i) => (i + 1) % heroSlides.length)}
-              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press"
+              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -283,9 +283,9 @@ export const HomePage: React.FC = () => {
                 <button
                   key={s.id}
                   type="button"
-                  aria-label={`Show slide ${idx + 1}`}
+                  aria-label={lang === 'bn' ? `স্লাইড ${idx + 1} দেখুন` : `Show slide ${idx + 1}`}
                   onClick={() => setHeroIdx(idx)}
-                  className={`h-2 rounded-full transition-all ${
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
                     idx === heroIdx ? 'w-7 bg-[#FF9900]' : 'w-2 bg-white/50 hover:bg-white/80'
                   }`}
                 />
@@ -441,6 +441,62 @@ export const HomePage: React.FC = () => {
                     </h3>
                     <p className="text-[11px] text-[#565959] mt-0.5 truncate">{cat.subtitle}</p>
                   </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      </RevealSection>
+
+      {/* Shop by Budget Quick Selector */}
+      <RevealSection delayMs={25}>
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-6">
+          <div className="bg-white rounded-2xl border border-[#D5D9D9] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-sm">
+            <div className="shrink-0">
+              <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0F1111]">
+                {lang === 'bn' ? 'বাজেট অনুযায়ী কেনাকাটা' : 'Shop by Budget'}
+              </h2>
+              <p className="text-xs text-[#565959]">
+                {lang === 'bn'
+                  ? 'আপনার পছন্দের দামের মধ্যে সেরা পণ্য খুঁজে নিন।'
+                  : 'Find curated picks that fit your target price range.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 flex-1 md:max-w-2xl">
+              {[
+                {
+                  label: lang === 'bn' ? '৳১,০০০ এর নিচে' : 'Under ৳1,000',
+                  sub: lang === 'bn' ? 'ডেইলি এসেনশিয়াল' : 'Everyday value',
+                  to: '/search?max=1000',
+                },
+                {
+                  label: lang === 'bn' ? '৳১,০০০ – ৳১,৫০০' : '৳1,000 – ৳1,500',
+                  sub: lang === 'bn' ? 'জনপ্রিয় গিফট' : 'Popular gifts',
+                  to: '/search?min=1000&max=1500',
+                },
+                {
+                  label: lang === 'bn' ? '৳১,৫০০ – ৳২,৫০০' : '৳1,500 – ৳2,500',
+                  sub: lang === 'bn' ? 'ফ্যাশন ও হোম' : 'Apparel & home',
+                  to: '/search?min=1500&max=2500',
+                },
+                {
+                  label: lang === 'bn' ? '৳২,৫০০+' : '৳2,500+',
+                  sub: lang === 'bn' ? 'প্রিমিয়াম কালেকশন' : 'Premium picks',
+                  to: '/search?min=2500',
+                },
+              ].map((tier) => (
+                <button
+                  key={tier.to}
+                  type="button"
+                  onClick={() => navigate(tier.to)}
+                  className="px-3 py-2.5 rounded-xl bg-[#F9FAFB] hover:bg-[#FFFBEB] border border-[#E5E7EB] hover:border-[#F3A847] text-left transition-all btn-press cursor-pointer"
+                >
+                  <span className="block text-xs sm:text-[13px] font-extrabold text-[#0F1111] tabular-nums whitespace-nowrap">
+                    {tier.label}
+                  </span>
+                  <span className="block text-[10.5px] text-[#565959] truncate mt-0.5">
+                    {tier.sub}
+                  </span>
                 </button>
               ))}
             </div>

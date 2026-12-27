@@ -9,6 +9,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { CartDrawer } from './components/CartDrawer';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { QuickViewModal } from './components/QuickViewModal';
+import { CompareBar } from './components/CompareBar';
 import { ToastContainer } from './components/ToastContainer';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
@@ -137,23 +138,18 @@ const AppRouter: React.FC = () => {
     );
   }
 
-  const showMobileBottomNav =
-    !clean.startsWith('/product/') &&
-    clean !== '/cart' &&
-    clean !== '/checkout' &&
-    clean !== '/admin';
-
   return (
-    <div className={`min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] ${showMobileBottomNav ? 'pb-14 lg:pb-0' : ''}`}>
+    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] pb-14 lg:pb-0">
       <ScrollProgressBar />
       <Header />
       <div className="flex-1">
         <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
       </div>
       <Footer />
-      {showMobileBottomNav && <FloatingWhatsApp />}
-      {showMobileBottomNav && <MobileBottomNav />}
+      <FloatingWhatsApp />
+      <MobileBottomNav />
       <CartDrawer />
+      <CompareBar />
       <QuickViewModal />
       <ToastContainer />
     </div>

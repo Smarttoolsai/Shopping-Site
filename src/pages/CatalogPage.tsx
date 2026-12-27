@@ -19,10 +19,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
   const initialQuery = searchParams.get('q') || '';
   const initialTag = searchParams.get('tag') || '';
   const queryParamCat = searchParams.get('category') || '';
+  const initialMinPrice = searchParams.get('min') || '';
+  const initialMaxPrice = searchParams.get('max') || '';
 
   const [localQuery, setLocalQuery] = useState(initialQuery);
-  const [minPrice, setMinPrice] = useState<string>('');
-  const [maxPrice, setMaxPrice] = useState<string>('');
+  const [minPrice, setMinPrice] = useState<string>(initialMinPrice);
+  const [maxPrice, setMaxPrice] = useState<string>(initialMaxPrice);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<ProductSortOption>('featured');
   const [page, setPage] = useState(1);
@@ -30,8 +32,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
 
   useEffect(() => {
     setLocalQuery(initialQuery);
+    setMinPrice(initialMinPrice);
+    setMaxPrice(initialMaxPrice);
     setPage(1);
-  }, [initialQuery, initialTag, mode, categorySlug, queryParamCat]);
+  }, [initialQuery, initialTag, initialMinPrice, initialMaxPrice, mode, categorySlug, queryParamCat]);
 
   const effectiveCatSlug =
     mode === 'category' ? categorySlug || '' : mode === 'search' ? queryParamCat : '';

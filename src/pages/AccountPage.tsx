@@ -411,7 +411,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 aria-label="Return to BazarMart BD Home"
                 className="inline-block btn-press"
               >
-                <BrandLogo variant="light" />
+                <BrandLogo variant="light" transparent />
               </button>
 
               <div className="space-y-2.5">
@@ -464,7 +464,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                   aria-label="Return to BazarMart BD Home"
                   className="inline-flex items-center btn-press"
                 >
-                  <BrandLogo variant="dark" compact />
+                  <BrandLogo variant="dark" compact transparent />
                 </button>
               </div>
               <div className="flex items-center gap-2 lg:ml-auto">

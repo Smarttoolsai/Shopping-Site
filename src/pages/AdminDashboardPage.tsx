@@ -933,7 +933,7 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="w-full max-w-md bg-white rounded-3xl border border-[#D5D9D9] shadow-xl overflow-hidden">
           <div className="bg-gradient-to-br from-[#131921] to-[#232F3E] text-white p-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <BrandLogo variant="light" compact />
+              <BrandLogo variant="light" compact transparent />
               <div>
                 <p className="text-[11px] font-bold text-[#F3A847] uppercase tracking-wide">
                   Allowlisted Owner Portal

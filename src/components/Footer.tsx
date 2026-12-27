@@ -38,7 +38,7 @@ export const Footer: React.FC = () => {
             {/* COLUMN 1: BRAND & OFFICE */}
             <div className="space-y-4">
               <a href="/" onClick={go('/')} aria-label="BazarMart BD Home" className="inline-block">
-                <BrandLogo variant="light" />
+                <BrandLogo variant="light" transparent />
               </a>
               <p className="text-sm font-bold text-[#F3A847]">{SITE_CONFIG.tagline}</p>
               <p className="text-sm leading-relaxed text-[#E2E8F0] max-w-xs">

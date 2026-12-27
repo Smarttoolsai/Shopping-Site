@@ -3,14 +3,17 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  Heart,
   Minus,
   Plus,
+  ShieldCheck,
   ShoppingCart,
   Tag,
   Trash2,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
+import { ProductCard } from '../components/ProductCard';
 import { ProductVisual } from '../components/ProductVisual';
 import { FreeDeliveryBar } from '../components/FreeDeliveryBar';
 import { lookupCouponByCode } from '../utils/firestoreDb';
@@ -22,10 +25,14 @@ export const CartPage: React.FC = () => {
   const {
     cart,
     products,
+    categories,
     settings,
     deliveryLabel,
+    setDeliveryLabel,
     setCartQuantity,
     removeFromCart,
+    toggleWishlist,
+    isWishlisted,
     appliedCouponCode,
     setAppliedCouponCode,
     clearCoupon,
@@ -136,9 +143,39 @@ export const CartPage: React.FC = () => {
     }
   };
 
+  const recommendedProducts = useMemo(() => {
+    const inCartIds = new Set(cart.map((c) => c.productId));
+    const available = products.filter(
+      (p) => !p.isArchived && p.stock > 0 && !inCartIds.has(p.id)
+    );
+    const gap = Math.max(0, settings.freeDeliveryThreshold - totals.subtotal);
+    if (cart.length > 0 && settings.freeDeliveryEnabled !== false && gap > 0) {
+      return [...available]
+        .sort((a, b) => Math.abs(a.sellingPrice - gap) - Math.abs(b.sellingPrice - gap))
+        .slice(0, 4);
+    }
+    const prioritized = available.filter(
+      (p) => p.tags.includes('bestseller') || p.tags.includes('deal') || p.tags.includes('featured')
+    );
+    return (prioritized.length >= 4 ? prioritized : available).slice(0, 4);
+  }, [cart, products, settings.freeDeliveryEnabled, settings.freeDeliveryThreshold, totals.subtotal]);
+
+  const handleSaveForLater = (productId: string, name: string, variantId?: string) => {
+    if (!isWishlisted(productId)) {
+      toggleWishlist(productId, name);
+    }
+    removeFromCart(productId, variantId);
+    showToast(
+      lang === 'bn'
+        ? `“${name}” উইশলিস্টে সেভ করা হয়েছে।`
+        : `Saved “${name}” to your wishlist.`,
+      'info'
+    );
+  };
+
   if (cart.length === 0) {
     return (
-      <main className="max-w-[1440px] mx-auto px-4 lg:px-6 py-16">
+      <main className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-8 sm:py-12 space-y-10">
         <div className="max-w-lg mx-auto bg-white rounded-2xl border border-[#D5D9D9] p-8 sm:p-10 text-center space-y-4 shadow-sm">
           <div className="w-12 h-12 rounded-xl bg-[#FFFBEB] text-[#FA8900] flex items-center justify-center mx-auto">
             <ShoppingCart className="w-6 h-6" />
@@ -147,14 +184,67 @@ export const CartPage: React.FC = () => {
             {t.cart.emptyTitle}
           </h1>
           <p className="text-sm text-[#565959]">{t.cart.emptyDesc}</p>
-          <button
-            type="button"
-            onClick={() => navigate('/search')}
-            className="h-11 px-6 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-bold transition-all btn-press"
-          >
-            {t.cart.continueShopping}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate('/search')}
+              className="h-11 px-6 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-bold transition-all btn-press cursor-pointer"
+            >
+              {t.cart.continueShopping}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/wishlist')}
+              className="h-11 px-5 rounded-full border border-[#D5D9D9] hover:border-[#131921] text-[#0F1111] text-sm font-semibold inline-flex items-center gap-1.5 transition-colors btn-press cursor-pointer"
+            >
+              <Heart className="w-4 h-4 text-[#CC0C39]" />
+              <span>{t.nav.myWishlist}</span>
+            </button>
+          </div>
+          {categories.length > 0 && (
+            <div className="pt-3 border-t border-[#F1F5F9] flex flex-wrap justify-center gap-2">
+              {categories.slice(0, 4).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => navigate(`/category/${cat.slug}`)}
+                  className="text-xs font-semibold text-[#007185] hover:text-[#B12704] hover:underline cursor-pointer"
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {recommendedProducts.length > 0 && (
+          <section>
+            <div className="flex items-end justify-between gap-4 mb-4">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111]">
+                  {lang === 'bn' ? 'জনপ্রিয় ও ট্রেন্ডিং পণ্য' : 'Trending picks for you'}
+                </h2>
+                <p className="text-xs text-[#565959] mt-0.5">
+                  {lang === 'bn'
+                    ? 'দ্রুত ক্যাশ অন ডেলিভারিতে অর্ডার করতে পছন্দের পণ্য যোগ করুন।'
+                    : 'Start your cart with our most-loved items ready for COD delivery.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/search?tag=bestseller')}
+                className="text-xs sm:text-sm font-bold text-[#007185] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t.home.viewAll}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {recommendedProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     );
   }
@@ -263,9 +353,23 @@ export const CartPage: React.FC = () => {
 
                 <button
                   type="button"
+                  aria-label={
+                    lang === 'bn'
+                      ? `${item.name} পরে কিনতে উইশলিস্টে সেভ করুন`
+                      : `Save ${item.name} for later`
+                  }
+                  title={lang === 'bn' ? 'পরে কিনতে সেভ করুন' : 'Save for later'}
+                  onClick={() => handleSaveForLater(item.productId, item.name, item.variantId)}
+                  className="p-2 text-[#565959] hover:text-[#CC0C39] rounded-lg transition-colors cursor-pointer"
+                >
+                  <Heart className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
                   aria-label={`Remove ${item.name}`}
                   onClick={() => removeFromCart(item.productId, item.variantId)}
-                  className="p-2.5 text-[#565959] hover:text-[#CC0C39] rounded-lg"
+                  className="p-2 text-[#565959] hover:text-[#CC0C39] rounded-lg transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -364,6 +468,34 @@ export const CartPage: React.FC = () => {
                 {totals.deliveryCharge === 0 ? t.common.free : formatBDT(totals.deliveryCharge)}
               </span>
             </div>
+            {/* Quick Delivery Zone Switcher */}
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-bold text-[#565959]">
+                {lang === 'bn' ? 'ডেলিভারি এলাকা নির্বাচন করুন' : 'Estimate delivery zone'}
+              </p>
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#F0F2F2]">
+                {[
+                  { label: 'Dhaka City', display: t.tracking.insideDhaka },
+                  { label: 'Outside Dhaka', display: t.tracking.outsideDhaka },
+                ].map((opt) => {
+                  const active = deliveryLabel === opt.label;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setDeliveryLabel(opt.label)}
+                      className={`h-8 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#0F1111] shadow-sm'
+                          : 'text-[#565959] hover:text-[#0F1111]'
+                      }`}
+                    >
+                      {opt.display}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
           <div className="flex justify-between items-baseline">
             <span className="font-bold text-[#0F1111]">{t.cart.estTotal}</span>
@@ -375,7 +507,7 @@ export const CartPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/checkout')}
-              className="w-full h-12 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+              className="w-full h-12 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all btn-press cursor-pointer"
             >
               <span>{t.cart.proceedToCheckout}</span>
               <ArrowRight className="w-4 h-4" />
@@ -383,13 +515,50 @@ export const CartPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/search')}
-              className="w-full h-11 rounded-full border border-[#D5D9D9] hover:border-[#131921] text-sm font-semibold text-[#0F1111] transition-colors btn-press"
+              className="w-full h-11 rounded-full border border-[#D5D9D9] hover:border-[#131921] text-sm font-semibold text-[#0F1111] transition-colors btn-press cursor-pointer"
             >
               {t.cart.continueShopping}
             </button>
+            <p className="text-[11px] text-[#565959] flex items-center justify-center gap-1.5 pt-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#007600] shrink-0" />
+              <span>
+                {lang === 'bn'
+                  ? 'নিরাপদ ক্যাশ অন ডেলিভারি · হাতে পেয়ে পেমেন্ট'
+                  : 'Safe Cash on Delivery · Pay when received'}
+              </span>
+            </p>
           </div>
         </aside>
       </div>
+
+      {/* Smart Free-Delivery Booster / Recommended Add-ons */}
+      {recommendedProducts.length > 0 && (
+        <section className="mt-10 pt-8 border-t border-[#D5D9D9]">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111]">
+                {settings.freeDeliveryEnabled !== false && totals.subtotal < settings.freeDeliveryThreshold
+                  ? lang === 'bn'
+                    ? 'ফ্রি ডেলিভারি পেতে সাথে নিতে পারেন'
+                    : 'Add these to unlock free delivery'
+                  : lang === 'bn'
+                    ? 'আপনার পছন্দ হতে পারে'
+                    : 'You might also like'}
+              </h2>
+              <p className="text-xs text-[#565959] mt-0.5">
+                {lang === 'bn'
+                  ? 'এক ক্লিকে কার্টে যোগ করে সময় ও ডেলিভারি খরচ বাঁচান।'
+                  : 'One-tap add to bundle items into the same delivery.'}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {recommendedProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 };

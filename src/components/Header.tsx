@@ -121,6 +121,26 @@ export const Header: React.FC = () => {
     return () => window.removeEventListener(MOBILE_SEARCH_EVENT, onOpenMobileSearch);
   }, []);
 
+  useEffect(() => {
+    const onSlashKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      if (window.innerWidth < 1024) {
+        setMobileSearchOpen(true);
+      } else {
+        const el = document.getElementById('desktop-search-input');
+        el?.focus();
+      }
+    };
+    document.addEventListener('keydown', onSlashKey);
+    return () => document.removeEventListener('keydown', onSlashKey);
+  }, []);
+
   const popularProducts = useMemo(() => {
     const featured = products.filter(
       (p) => p.tags.includes('bestseller') || p.tags.includes('deal') || p.tags.includes('featured')
@@ -404,7 +424,7 @@ export const Header: React.FC = () => {
                 <label htmlFor="desktop-search-input" className="sr-only">
                   Search products
                 </label>
-                {!searchQuery && activeTrendingProduct && (
+                {!searchQuery && activeTrendingProduct && !searchFocused && (
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 px-3.5 flex items-center gap-2 overflow-hidden z-0"
@@ -435,7 +455,13 @@ export const Header: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setSearchFocused(true);
                   }}
-                  placeholder={activeTrendingProduct ? '' : t.nav.searchPlaceholder}
+                  placeholder={
+                    !searchFocused && activeTrendingProduct
+                      ? ''
+                      : activeTrendingProduct
+                        ? activeTrendingProduct.name
+                        : t.nav.searchPlaceholder
+                  }
                   aria-label={
                     activeTrendingProduct
                       ? `${t.nav.searchPlaceholder} — ${activeTrendingProduct.name}`
@@ -895,31 +921,35 @@ export const Header: React.FC = () => {
               }}
               className="flex-1 flex items-center h-11 rounded-lg bg-white overflow-hidden"
             >
-              <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden">
-                {!searchQuery && activeTrendingProduct && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 px-3 flex items-center gap-1.5 overflow-hidden z-0"
-                  >
-                    <Flame className="w-3.5 h-3.5 text-[#FA8900] shrink-0" />
+              <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden pl-3">
+                {activeTrendingProduct && !searchQuery ? (
+                  <Flame className="w-4 h-4 text-[#FA8900] shrink-0 mr-2" aria-hidden="true" />
+                ) : (
+                  <Search className="w-4 h-4 text-[#6B7280] shrink-0 mr-2" aria-hidden="true" />
+                )}
+                <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden">
+                  {!searchQuery && activeTrendingProduct && (
                     <div
-                      key={activeTrendingProduct.id}
-                      className="min-w-0 flex items-center gap-1.5 animate-ticker"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center overflow-hidden z-0 pr-2"
                     >
-                      <span className="text-sm text-[#4B5563] font-medium truncate">
+                      <span
+                        key={activeTrendingProduct.id}
+                        className="text-sm text-[#4B5563] font-medium truncate animate-ticker"
+                      >
                         {activeTrendingProduct.name}
                       </span>
                     </div>
-                  </div>
-                )}
-                <input
-                  autoFocus
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={activeTrendingProduct ? '' : t.nav.searchPlaceholder}
-                  className="w-full h-full px-3 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none bg-transparent relative z-10"
-                />
+                  )}
+                  <input
+                    autoFocus
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={activeTrendingProduct ? '' : t.nav.searchPlaceholder}
+                    className="w-full h-full pr-2 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none bg-transparent relative z-10"
+                  />
+                </div>
               </div>
               {searchQuery && (
                 <button
