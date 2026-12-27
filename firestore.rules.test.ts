@@ -161,14 +161,14 @@ test('Candidate /receipts rules enforce owner-only read, admin create-only, immu
   assert.match(fnSec, /data\.orderId\.size\(\) <= 105/);
   assert.match(fnSec, /data\.id == 'rcpt_' \+ data\.orderId \+ '_' \+ data\.stage/);
   assert.match(fnSec, /data\.receiptNumber\.matches\('\^BM-\(CFM\|DLV\)-\[A-Z0-9\\\\-\]\{1,40\}\$'\)/);
-  assert.match(fnSec, /data\.stage == 'confirmation' && data\.receiptNumber\.matches\('\^BM-CFM-\.\*'\)/);
-  assert.match(fnSec, /data\.stage == 'delivery' && data\.receiptNumber\.matches\('\^BM-DLV-\.\*'\)/);
+  assert.match(fnSec, /data\.stage == 'confirmation' &&\s+data\.receiptNumber\.matches\('\^BM-CFM-\.\*'\)/);
+  assert.match(fnSec, /data\.stage == 'delivery' &&\s+data\.receiptNumber\.matches\('\^BM-DLV-\.\*'\)/);
   assert.match(fnSec, /data\.discountAmount <= data\.subtotal/);
   assert.match(fnSec, /data\.total == data\.subtotal \+ data\.deliveryCharge - data\.discountAmount/);
   assert.match(fnSec, /!\('couponCode' in data\) \|\| isValidCouponCode\(data\.couponCode\)/);
   assert.match(fnSec, /'confirmedAt' in data/);
   assert.match(fnSec, /!\('deliveredAt' in data\)/);
-  assert.match(fnSec, /data\.orderStatus == 'Delivered' &&\s*'deliveredAt' in data/);
+  assert.match(fnSec, /data\.orderStatus == 'Delivered' &&\s+'deliveredAt' in data/);
   assert.match(fnSec, /exists\(orderPath\)/);
   assert.match(fnSec, /orderData\.ownerId == data\.ownerId/);
   assert.match(fnSec, /orderData\.orderNumber == data\.orderNumber/);

@@ -515,12 +515,10 @@ service cloud.firestore {
     }
 
     // Validation Blueprint: Digital Receipt Issuer Info
+    // Uses size() == 8 && keys().hasOnly(...) (equivalent to hasAll + hasOnly) to stay well within CEL budget.
     function isValidReceiptIssuer(issuer) {
       return issuer is map &&
-        issuer.keys().hasAll([
-          'brandName', 'tagline', 'address', 'phoneDisplay',
-          'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
-        ]) &&
+        issuer.size() == 8 &&
         issuer.keys().hasOnly([
           'brandName', 'tagline', 'address', 'phoneDisplay',
           'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
@@ -535,36 +533,37 @@ service cloud.firestore {
         isValidOptionalUrl(issuer.logoPath);
     }
 
-    // Validation Blueprint: Digital Receipt Item Snapshot
-    function isValidReceiptItem(item) {
-      return item is map &&
-        item.keys().hasAll(['productId', 'sku', 'name', 'quantity', 'unitPrice', 'lineTotal']) &&
-        item.keys().hasOnly(['productId', 'sku', 'name', 'variantLabel', 'quantity', 'unitPrice', 'lineTotal']) &&
-        item.productId is string && isValidId(item.productId) &&
-        item.sku is string && item.sku.size() <= 64 &&
-        item.name is string && item.name.size() >= 1 && item.name.size() <= 200 &&
-        (!('variantLabel' in item) || (item.variantLabel is string && item.variantLabel.size() <= 80)) &&
-        item.quantity is number && item.quantity >= 1 && item.quantity <= 999 &&
-        isNonNegNumber(item.unitPrice, 10000000) &&
-        isNonNegNumber(item.lineTotal, 100000000) &&
-        item.lineTotal == item.unitPrice * item.quantity;
+    // Cross-checks receipt deliveryAddress directly against the validated, immutable live order address.
+    // Eliminates redundant re-evaluation of isValidOrderAddress while strictly enforcing every field + hasOnly.
+    function isMatchingOrderAddress(receiptAddr, orderAddr) {
+      return receiptAddr is map &&
+        receiptAddr.keys().hasOnly(['division', 'district', 'upazila', 'fullAddress', 'instructions']) &&
+        receiptAddr.division == orderAddr.division &&
+        receiptAddr.district == orderAddr.district &&
+        receiptAddr.upazila == orderAddr.upazila &&
+        receiptAddr.fullAddress == orderAddr.fullAddress &&
+        receiptAddr.get('instructions', '') == orderAddr.get('instructions', '');
     }
 
-    // Validation Blueprint: Immutable OrderReceipt (/receipts/{receiptId})
-    // Cross-checks ownership, orderNumber, deliveryZone, paymentMethod, paymentStatus,
-    // orderStatus, and effective total directly against the live /orders/{orderId} document.
-    function isValidReceiptCreate(data, receiptId) {
-      let orderPath = /databases/$(database)/documents/orders/$(data.orderId);
-      let orderData = get(orderPath).data;
-      return data.keys().hasAll([
-          'id', 'receiptNumber', 'orderId', 'orderNumber', 'ownerId',
-          'stage', 'language', 'issuer', 'customerName', 'customerMobile',
-          'deliveryAddress', 'deliveryZone', 'items', 'subtotal',
-          'discountAmount', 'deliveryCharge', 'total', 'paymentMethod',
-          'paymentStatus', 'orderStatus', 'pricingVerified', 'orderDate',
-          'issuedAt', 'version', 'createdAt'
-        ]) &&
-        data.keys().hasOnly([
+    // Cross-checks receipt items[0] directly against the validated, immutable live order item AND enforces arithmetic.
+    function isMatchingReceiptItem(item, orderItem) {
+      return item is map &&
+        item.keys().hasOnly(['productId', 'sku', 'name', 'variantLabel', 'quantity', 'unitPrice', 'lineTotal']) &&
+        item.productId == orderItem.productId &&
+        item.sku == orderItem.sku &&
+        item.name == orderItem.name &&
+        item.quantity == orderItem.quantity &&
+        item.unitPrice == orderItem.unitPrice &&
+        item.lineTotal == orderItem.lineTotal &&
+        item.lineTotal == item.unitPrice * item.quantity &&
+        item.get('variantLabel', '') == orderItem.get('variantLabel', '');
+    }
+
+    // Validates receipt schema shape (hasOnly), deterministic ID, receipt number format, stage dates,
+    // language, paymentMethod, version, server timestamp, and issuer metadata.
+    // All 25 required keys are explicitly accessed across meta/amounts/order-match helpers (missing keys deny).
+    function isValidReceiptMeta(data, receiptId) {
+      return data.keys().hasOnly([
           'id', 'receiptNumber', 'orderId', 'orderNumber', 'ownerId',
           'stage', 'language', 'issuer', 'customerName', 'customerMobile',
           'customerEmail', 'deliveryAddress', 'deliveryZone', 'items',
@@ -573,78 +572,74 @@ service cloud.firestore {
           'pricingVerified', 'orderDate', 'confirmedAt', 'deliveredAt',
           'issuedAt', 'version', 'createdAt'
         ]) &&
-        data.id is string && isValidId(data.id) && data.id == receiptId &&
+        data.id == receiptId &&
         data.orderId is string && isValidId(data.orderId) && data.orderId.size() <= 105 &&
         data.stage in ['confirmation', 'delivery'] &&
         data.id == 'rcpt_' + data.orderId + '_' + data.stage &&
         data.receiptNumber is string &&
         data.receiptNumber.matches('^BM-(CFM|DLV)-[A-Z0-9\\-]{1,40}$') &&
-        ((data.stage == 'confirmation' && data.receiptNumber.matches('^BM-CFM-.*')) ||
-          (data.stage == 'delivery' && data.receiptNumber.matches('^BM-DLV-.*'))) &&
-        data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
-        data.ownerId is string && isValidId(data.ownerId) &&
-        data.language in ['bn', 'en'] &&
-        isValidReceiptIssuer(data.issuer) &&
-        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
-        data.customerMobile is string && data.customerMobile.size() >= 6 && data.customerMobile.size() <= 24 &&
-        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 180)) &&
-        isValidOrderAddress(data.deliveryAddress) &&
-        data.deliveryZone in ['inside-dhaka', 'outside-dhaka'] &&
-        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && isValidReceiptItem(data.items[0]) &&
-        isNonNegNumber(data.subtotal, 100000000) &&
-        (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
-        isNonNegNumber(data.discountAmount, 100000000) &&
-        isNonNegNumber(data.deliveryCharge, 100000) &&
-        isNonNegNumber(data.total, 100000000) &&
-        data.discountAmount <= data.subtotal &&
-        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
-        data.paymentMethod == 'COD' &&
-        data.paymentStatus in ['unpaid_cod_pending', 'verified_cod', 'paid', 'refunded'] &&
         ((data.stage == 'confirmation' &&
+            data.receiptNumber.matches('^BM-CFM-.*') &&
             data.orderStatus in ['Confirmed', 'Processing', 'Shipped', 'Delivered'] &&
             'confirmedAt' in data &&
             !('deliveredAt' in data)) ||
           (data.stage == 'delivery' &&
+            data.receiptNumber.matches('^BM-DLV-.*') &&
             data.orderStatus == 'Delivered' &&
             'deliveredAt' in data)) &&
-        data.pricingVerified is bool &&
+        data.language in ['bn', 'en'] &&
+        data.paymentMethod == 'COD' &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
+        (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
         data.orderDate is string && data.orderDate.size() <= 40 &&
         (!('confirmedAt' in data) || (data.confirmedAt is string && data.confirmedAt.size() <= 40)) &&
         (!('deliveredAt' in data) || (data.deliveredAt is string && data.deliveredAt.size() <= 40)) &&
         data.issuedAt is string && data.issuedAt.size() <= 40 &&
-        data.version is number && data.version == 1 &&
+        data.version == 1 &&
         data.createdAt == request.time &&
-        // Cross-document integrity against the live /orders/{orderId} record
-        exists(orderPath) &&
-        orderData.ownerId == data.ownerId &&
+        isValidReceiptIssuer(data.issuer);
+    }
+
+    // Validates receipt arithmetic and cross-checks exact verified/live order totals.
+    function isValidReceiptAmounts(data, orderData) {
+      return data.discountAmount <= data.subtotal &&
+        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
+        orderData.get('verifiedSubtotal', orderData.subtotal) == data.subtotal &&
+        orderData.get('verifiedDiscountAmount', orderData.get('discountAmount', 0)) == data.discountAmount &&
+        orderData.get('verifiedDeliveryCharge', orderData.deliveryCharge) == data.deliveryCharge &&
+        orderData.get('verifiedTotal', orderData.total) == data.total;
+    }
+
+    // Cross-checks ownership, customer identity, delivery address, status, pricingVerified, and items[0]
+    // directly against the validated live /orders/{orderId} document (avoids redundant type/size re-checks).
+    function isValidReceiptMatchesOrder(data, orderData) {
+      return orderData.ownerId == data.ownerId &&
         orderData.orderNumber == data.orderNumber &&
         orderData.customerName == data.customerName &&
         orderData.mobile == data.customerMobile &&
         data.get('customerEmail', '') == orderData.get('email', '') &&
-        orderData.address.division == data.deliveryAddress.division &&
-        orderData.address.district == data.deliveryAddress.district &&
-        orderData.address.upazila == data.deliveryAddress.upazila &&
-        orderData.address.fullAddress == data.deliveryAddress.fullAddress &&
-        orderData.address.get('instructions', '') == data.deliveryAddress.get('instructions', '') &&
+        data.get('couponCode', '') == orderData.get('couponCode', '') &&
         orderData.deliveryZone == data.deliveryZone &&
         orderData.paymentMethod == data.paymentMethod &&
         orderData.paymentStatus == data.paymentStatus &&
         orderData.status == data.orderStatus &&
         orderData.pricingVerified == true &&
         data.pricingVerified == true &&
-        data.get('couponCode', '') == orderData.get('couponCode', '') &&
-        orderData.get('verifiedSubtotal', orderData.subtotal) == data.subtotal &&
-        orderData.get('verifiedDiscountAmount', orderData.get('discountAmount', 0)) == data.discountAmount &&
-        orderData.get('verifiedDeliveryCharge', orderData.deliveryCharge) == data.deliveryCharge &&
-        orderData.get('verifiedTotal', orderData.total) == data.total &&
+        isMatchingOrderAddress(data.deliveryAddress, orderData.address) &&
         orderData.items.size() == data.items.size() &&
-        data.items[0].productId == orderData.items[0].productId &&
-        data.items[0].sku == orderData.items[0].sku &&
-        data.items[0].name == orderData.items[0].name &&
-        data.items[0].quantity == orderData.items[0].quantity &&
-        data.items[0].unitPrice == orderData.items[0].unitPrice &&
-        data.items[0].lineTotal == orderData.items[0].lineTotal &&
-        data.items[0].get('variantLabel', '') == orderData.items[0].get('variantLabel', '');
+        isMatchingReceiptItem(data.items[0], orderData.items[0]);
+    }
+
+    // Validation Blueprint: Immutable OrderReceipt (/receipts/{receiptId})
+    // Modularized into focused helpers with zero duplicate re-validation to stay safely under
+    // Firestore Rules' 1000-expression evaluation limit while preserving every security check.
+    function isValidReceiptCreate(data, receiptId) {
+      let orderPath = /databases/$(database)/documents/orders/$(data.orderId);
+      let orderData = get(orderPath).data;
+      return isValidReceiptMeta(data, receiptId) &&
+        exists(orderPath) &&
+        isValidReceiptAmounts(data, orderData) &&
+        isValidReceiptMatchesOrder(data, orderData);
     }
 
     // -----------------------------------------------------------------------
