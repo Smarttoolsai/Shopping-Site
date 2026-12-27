@@ -733,13 +733,20 @@ export async function adminSaveCoupon(input: {
   if (!/^[A-Z0-9_-]{2,32}$/.test(code)) {
     throw new Error('Coupon code must be 2–32 letters, numbers, dashes, or underscores.');
   }
+  const numericValue = Math.round(Number(input.value));
+  if (!Number.isFinite(numericValue) || numericValue < 1 || numericValue > 100000) {
+    throw new Error('Coupon value must be between 1 and 100,000.');
+  }
+  if (input.type === 'percent' && numericValue > 100) {
+    throw new Error('Percentage coupon discount cannot exceed 100%.');
+  }
   const id = input.id && isSafeDocumentId(input.id) ? input.id : `cpn-${code.toLowerCase()}`;
   const nowIso = new Date().toISOString();
   const payload = stripUndefined({
     id,
     code,
     type: input.type,
-    value: Math.max(1, Math.round(Number(input.value) || 1)),
+    value: numericValue,
     minSubtotal: Math.max(0, Math.round(Number(input.minSubtotal) || 0)),
     maxDiscount:
       input.type === 'percent' && typeof input.maxDiscount === 'number' && input.maxDiscount > 0
@@ -783,6 +790,13 @@ export async function adminSaveCoupon(input: {
 export async function adminToggleCouponActive(coupon: CouponItem): Promise<void> {
   const nextActive = !coupon.isActive;
   const code = coupon.code.trim().toUpperCase();
+  const numericValue = Math.round(Number(coupon.value));
+  if (!Number.isFinite(numericValue) || numericValue < 1 || numericValue > 100000) {
+    throw new Error('Coupon value must be between 1 and 100,000.');
+  }
+  if (coupon.type === 'percent' && numericValue > 100) {
+    throw new Error('Percentage coupon discount cannot exceed 100%.');
+  }
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'coupons', coupon.id), {
@@ -795,7 +809,7 @@ export async function adminToggleCouponActive(coupon: CouponItem): Promise<void>
         id: code,
         code,
         type: coupon.type,
-        value: Math.max(1, Math.round(Number(coupon.value) || 1)),
+        value: numericValue,
         minSubtotal: Math.max(0, Math.round(Number(coupon.minSubtotal) || 0)),
         maxDiscount:
           coupon.type === 'percent' && typeof coupon.maxDiscount === 'number' && coupon.maxDiscount > 0

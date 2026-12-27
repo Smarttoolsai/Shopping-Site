@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ExternalLink, Newspaper, Pencil, Plus, Trash2 } from 'lucide-react';
 import { adminDeleteBlogPost, adminSaveBlogPost } from '../../utils/firestoreDb';
 import { isValidImageUrl } from '../../utils/validation';
+import { toCustomerSafeError } from '../../utils/authErrors';
 import { useLanguage } from '../../context/LanguageContext';
 import { BLOG_CATEGORIES, type BlogCategory, type BlogPost } from '../../types/commerce';
 
@@ -63,8 +64,16 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
       setForm(EMPTY_FORM);
       await onRefresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save article.';
-      showToast(msg, 'error');
+      console.error('Failed to save blog post:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'আর্টিকেল সংরক্ষণ করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করুন।',
+          'Failed to save article.'
+        ),
+        'error'
+      );
     } finally {
       setBusy(false);
     }
@@ -93,8 +102,17 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
       showToast(lang === 'bn' ? 'আর্টিকেল মুছে ফেলা হয়েছে।' : 'Article deleted.', 'info');
       if (form.id === post.id) setForm(EMPTY_FORM);
       await onRefresh();
-    } catch {
-      showToast(lang === 'bn' ? 'আর্টিকেল মুছে ফেলা যায়নি।' : 'Could not delete article.', 'error');
+    } catch (err) {
+      console.error('Failed to delete blog post:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'আর্টিকেল মুছে ফেলা যায়নি।',
+          'Could not delete article.'
+        ),
+        'error'
+      );
     } finally {
       setBusy(false);
     }

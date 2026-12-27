@@ -33,7 +33,7 @@ import { AdminCouponsTab } from '../components/admin/AdminCouponsTab';
 import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
-import { formatFirebaseAuthError } from '../utils/authErrors';
+import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
 import { adminEnsureReceiptForOrder, adminFetchAllReceiptsMap } from '../utils/receiptDb';
 import { canIssueReceipt } from '../utils/receiptEngine';
 import {
@@ -414,8 +414,16 @@ export const AdminDashboardPage: React.FC = () => {
       setProdForm(EMPTY_PROD_FORM);
       await syncAll();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save product.';
-      showToast(msg, 'error');
+      console.error('Failed to save product:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'প্রোডাক্ট সংরক্ষণ করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করুন।',
+          'Failed to save product.'
+        ),
+        'error'
+      );
     } finally {
       setProdBusy(false);
     }
@@ -447,8 +455,12 @@ export const AdminDashboardPage: React.FC = () => {
     try {
       await adminUpdateProductStock(p.id, nextStock);
       await syncAll();
-    } catch {
-      showToast('Failed to update stock.', 'error');
+    } catch (err) {
+      console.error('Failed to update product stock:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'স্টক আপডেট করা যায়নি।', 'Failed to update stock.'),
+        'error'
+      );
     }
   };
 
@@ -461,8 +473,12 @@ export const AdminDashboardPage: React.FC = () => {
         'info'
       );
       await syncAll();
-    } catch {
-      showToast(lang === 'bn' ? 'প্রোডাক্ট মুছে ফেলা যায়নি।' : 'Failed to delete product.', 'error');
+    } catch (err) {
+      console.error('Failed to delete product:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'প্রোডাক্ট মুছে ফেলা যায়নি।', 'Failed to delete product.'),
+        'error'
+      );
     }
   };
 
@@ -480,7 +496,11 @@ export const AdminDashboardPage: React.FC = () => {
       setEditingCatId(null);
       await syncAll();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save category.', 'error');
+      console.error('Failed to save category:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'ক্যাটাগরি সংরক্ষণ করা যায়নি।', 'Failed to save category.'),
+        'error'
+      );
     }
   };
 
@@ -493,8 +513,12 @@ export const AdminDashboardPage: React.FC = () => {
         'info'
       );
       await syncAll();
-    } catch {
-      showToast(lang === 'bn' ? 'ক্যাটাগরি মুছে ফেলা যায়নি।' : 'Failed to delete category.', 'error');
+    } catch (err) {
+      console.error('Failed to delete category:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'ক্যাটাগরি মুছে ফেলা যায়নি।', 'Failed to delete category.'),
+        'error'
+      );
     }
   };
 
@@ -609,11 +633,16 @@ export const AdminDashboardPage: React.FC = () => {
         } catch (receiptErr) {
           receiptFailed = true;
           console.error(`[Admin] Receipt creation failed for order ${order.id}:`, receiptErr);
-          const detail = receiptErr instanceof Error ? receiptErr.message : 'Unknown error';
+          const detail = toCustomerSafeError(
+            receiptErr,
+            lang,
+            'অর্ডারের তথ্য যাচাই করুন।',
+            'Please verify the order details.'
+          );
           showToast(
             lang === 'bn'
-              ? `অর্ডার সংরক্ষিত হয়েছে, কিন্তু ডিজিটাল রশিদ তৈরি করা যায়নি (${detail})। অনুগ্রহ করে অর্ডারের তথ্য যাচাই করুন।`
-              : `Order review saved, but receipt creation failed (${detail}). Please check the order details.`,
+              ? `অর্ডার সংরক্ষিত হয়েছে, কিন্তু ডিজিটাল রশিদ তৈরি করা যায়নি (${detail})।`
+              : `Order review saved, but receipt creation failed (${detail}).`,
             'error'
           );
         }
@@ -629,8 +658,9 @@ export const AdminDashboardPage: React.FC = () => {
       }
       await loadAdminData();
     } catch (err) {
+      console.error('Failed to save order review:', err);
       showToast(
-        err instanceof Error ? err.message : t.admin.stockInsufficientError,
+        toCustomerSafeError(err, lang, t.admin.stockInsufficientError, t.admin.stockInsufficientError),
         'error'
       );
     } finally {
@@ -718,7 +748,12 @@ export const AdminDashboardPage: React.FC = () => {
         } catch (receiptErr) {
           receiptFailed = true;
           console.error(`[Admin] Confirmation receipt failed for order ${order.id}:`, receiptErr);
-          const detail = receiptErr instanceof Error ? receiptErr.message : 'Unknown error';
+          const detail = toCustomerSafeError(
+            receiptErr,
+            lang,
+            'অর্ডারের তথ্য যাচাই করুন।',
+            'Please verify the order details.'
+          );
           showToast(
             lang === 'bn'
               ? `${order.orderNumber} নিশ্চিত হয়েছে, কিন্তু কনফার্মেশন রশিদ তৈরি করা যায়নি (${detail})।`
@@ -736,7 +771,11 @@ export const AdminDashboardPage: React.FC = () => {
       }
       await loadAdminData();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t.admin.stockInsufficientError, 'error');
+      console.error('Failed to process quick order action:', err);
+      showToast(
+        toCustomerSafeError(err, lang, t.admin.stockInsufficientError, t.admin.stockInsufficientError),
+        'error'
+      );
     } finally {
       setOrderBusyId(null);
     }
@@ -748,8 +787,12 @@ export const AdminDashboardPage: React.FC = () => {
       setConfirmDelete(null);
       showToast(lang === 'bn' ? 'অর্ডার মুছে ফেলা হয়েছে।' : 'Order removed.', 'info');
       await loadAdminData();
-    } catch {
-      showToast(lang === 'bn' ? 'অর্ডার মুছে ফেলা যায়নি।' : 'Failed to delete order.', 'error');
+    } catch (err) {
+      console.error('Failed to delete order:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'অর্ডার মুছে ফেলা যায়নি।', 'Failed to delete order.'),
+        'error'
+      );
     }
   };
 
@@ -805,8 +848,12 @@ export const AdminDashboardPage: React.FC = () => {
       setConfirmDelete(null);
       showToast(lang === 'bn' ? 'বার্তা মুছে ফেলা হয়েছে।' : 'Message removed.', 'info');
       await loadAdminData();
-    } catch {
-      showToast(lang === 'bn' ? 'বার্তা মুছে ফেলা যায়নি।' : 'Could not delete message.', 'error');
+    } catch (err) {
+      console.error('Failed to delete contact message:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'বার্তা মুছে ফেলা যায়নি।', 'Could not delete message.'),
+        'error'
+      );
     }
   };
 
@@ -818,7 +865,11 @@ export const AdminDashboardPage: React.FC = () => {
       showToast('Public and private store settings saved to Firestore.', 'success');
       await syncAll();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save settings.', 'error');
+      console.error('Failed to save store settings:', err);
+      showToast(
+        toCustomerSafeError(err, lang, 'সেটিংস সংরক্ষণ করা যায়নি।', 'Failed to save settings.'),
+        'error'
+      );
     } finally {
       setSavingSettings(false);
     }

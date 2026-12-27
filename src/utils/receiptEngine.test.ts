@@ -298,3 +298,17 @@ test('unverified orders ignore draft verified* totals so receipts match persiste
   assert.equal(receipt.total, 2070);
 });
 
+test('receipt item name is capped at 180 characters matching order payload and Firestore rules', () => {
+  const longName = 'A'.repeat(240);
+  const order = buildSampleOrder({
+    items: [
+      {
+        ...buildSampleOrder().items[0],
+        name: longName,
+      },
+    ],
+  });
+  const receipt = createReceiptSnapshotFromOrder(order, 'confirmation', { preferredLanguage: 'en' });
+  assert.equal(receipt.items[0].name.length, 180);
+  assert.equal(receipt.items[0].name, 'A'.repeat(180));
+});

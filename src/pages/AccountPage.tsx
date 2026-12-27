@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -129,6 +129,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(false);
   const [mobileInput, setMobileInput] = useState('');
@@ -143,6 +144,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     fullAddress: '',
   });
   const [showAddrForm, setShowAddrForm] = useState(false);
+  const ordersRequestIdRef = useRef(0);
 
   useEffect(() => {
     if (customerProfile?.mobile) {
@@ -150,28 +152,44 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     }
   }, [customerProfile?.mobile]);
 
-  useEffect(() => {
-    let active = true;
+  const loadOrders = useCallback(async () => {
+    const reqId = ++ordersRequestIdRef.current;
     if (!firebaseUser || !firebaseUser.emailVerified) {
       setOrders([]);
+      setOrdersError(null);
       setLoadingAccount(false);
       return;
     }
     setLoadingAccount(true);
-    fetchCustomerOrders(firebaseUser.uid)
-      .then((list) => {
-        if (active) setOrders(list);
-      })
-      .catch(() => {
-        if (active) setOrders([]);
-      })
-      .finally(() => {
-        if (active) setLoadingAccount(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [firebaseUser]);
+    setOrdersError(null);
+    try {
+      const list = await fetchCustomerOrders(firebaseUser.uid);
+      if (ordersRequestIdRef.current === reqId) {
+        setOrders(list);
+      }
+    } catch (err) {
+      console.error('Failed to load customer orders:', err);
+      if (ordersRequestIdRef.current === reqId) {
+        setOrders([]);
+        setOrdersError(
+          toCustomerSafeError(
+            err,
+            lang,
+            'অর্ডারের তালিকা লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+            'Could not load your orders right now. Please try again.'
+          )
+        );
+      }
+    } finally {
+      if (ordersRequestIdRef.current === reqId) {
+        setLoadingAccount(false);
+      }
+    }
+  }, [firebaseUser, lang]);
+
+  useEffect(() => {
+    void loadOrders();
+  }, [loadOrders]);
 
   useEffect(() => {
     if (!redirectAuthError) return;
@@ -303,8 +321,17 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     try {
       await saveCustomerFirebaseMobile(mobileInput.trim());
       showToast(t.auth.phoneUpdated, 'success');
-    } catch {
-      showToast(lang === 'bn' ? 'মোবাইল নম্বর সেভ হয়নি।' : 'Could not update mobile number.', 'error');
+    } catch (err) {
+      console.error('Failed to update customer mobile number:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'মোবাইল নম্বর সেভ হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+          'Could not update mobile number.'
+        ),
+        'error'
+      );
     } finally {
       setSavingMobile(false);
     }
@@ -341,8 +368,17 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     if (!firebaseUser) return;
     try {
       await deleteCustomerFirebaseAddress(id);
-    } catch {
-      showToast(lang === 'bn' ? 'ঠিকানা মুছা যায়নি।' : 'Could not remove address.', 'error');
+    } catch (err) {
+      console.error('Failed to delete saved address:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'ঠিকানা মুছা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+          'Could not remove address.'
+        ),
+        'error'
+      );
     }
   };
 
@@ -984,6 +1020,20 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           </h2>
           {loadingAccount ? (
             <p className="text-sm text-[#565959]">{t.auth.loadingOrders}</p>
+          ) : ordersError ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 space-y-3"
+            >
+              <p className="font-semibold">{ordersError}</p>
+              <button
+                type="button"
+                onClick={() => void loadOrders()}
+                className="h-9 px-4 rounded-lg bg-[#131921] hover:bg-[#232F3E] text-white text-xs font-bold btn-press"
+              >
+                {lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}
+              </button>
+            </div>
           ) : orders.length === 0 ? (
             <div className="text-sm text-[#565959] py-6 text-center space-y-3">
               <p>{t.auth.noOrders}</p>

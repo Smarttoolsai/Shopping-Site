@@ -88,11 +88,13 @@ export function extractBearerToken(req: Request): string | null {
 
 export function isSafeAssetUrl(url: string): boolean {
   const trimmed = url.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  if (!trimmed || trimmed.length > 500 || /\s/.test(trimmed) || trimmed.includes('..')) return false;
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//');
+  }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    return parsed.protocol === 'https:' && parsed.hostname.length > 0;
   } catch {
     return false;
   }

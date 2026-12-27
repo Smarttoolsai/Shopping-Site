@@ -474,6 +474,30 @@ test('Customer order creation validates ownership, initial status, arithmetic, a
       })
     )
   );
+
+  // Unexpected extra field denied
+  await assertFails(
+    ctxCustA().doc('orders/ord_extra_field').set(
+      makeOrderDoc({
+        id: 'ord_extra_field',
+        isAdmin: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    )
+  );
+
+  // Invalid couponCode format denied (lowercase / symbols)
+  await assertFails(
+    ctxCustA().doc('orders/ord_bad_coupon').set(
+      makeOrderDoc({
+        id: 'ord_bad_coupon',
+        couponCode: 'save-200!',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    )
+  );
 });
 
 test('Order isolation blocks cross-customer read/list/update/delete', async () => {
@@ -607,6 +631,31 @@ test('Receipts enforce admin-only create, cross-document order match, owner-only
       .set(makeValidConfirmationReceipt({ items: [{ ...VALID_RECEIPT_ITEM, name: 'Tampered Name' }] }))
   );
 
+  // Stage / prefix / timestamp guards
+  await assertFails(
+    ctxAdminEnabled()
+      .doc('receipts/rcpt_ord_test_001_delivery')
+      .set(
+        makeValidConfirmationReceipt({
+          id: 'rcpt_ord_test_001_delivery',
+          receiptNumber: 'BM-DLV-2026-0001',
+          stage: 'delivery',
+          orderStatus: 'Confirmed',
+          deliveredAt: '2026-12-20T12:00:00.000Z',
+        })
+      )
+  );
+  await assertFails(
+    ctxAdminEnabled()
+      .doc('receipts/rcpt_ord_test_001_confirmation')
+      .set(makeValidConfirmationReceipt({ deliveredAt: '2026-12-20T12:00:00.000Z' }))
+  );
+  await assertFails(
+    ctxAdminEnabled()
+      .doc('receipts/rcpt_ord_test_001_confirmation')
+      .set(makeValidConfirmationReceipt({ receiptNumber: 'BM-DLV-2026-0001' }))
+  );
+
   // Valid confirmation receipt creation succeeds for enabled admin
   await assertSucceeds(
     ctxAdminEnabled()
@@ -656,3 +705,77 @@ test('Contact submissions allow public create-only and admin-only read/delete', 
   await assertSucceeds(ctxAdminEnabled().doc('contactSubmissions/cnt_001').get());
   await assertSucceeds(ctxAdminEnabled().doc('contactSubmissions/cnt_001').delete());
 });
+
+test('Coupons and couponLookups reject percent values above 100', async () => {
+  await assertFails(
+    ctxAdminEnabled().doc('coupons/cpn_bad_pct').set({
+      id: 'cpn_bad_pct',
+      code: 'BADPCT',
+      type: 'percent',
+      value: 101,
+      minSubtotal: 0,
+      isActive: true,
+      publicOnHomepage: true,
+    })
+  );
+  await assertFails(
+    ctxAdminEnabled().doc('couponLookups/BADPCT').set({
+      id: 'BADPCT',
+      code: 'BADPCT',
+      type: 'percent',
+      value: 101,
+      minSubtotal: 0,
+      isActive: true,
+    })
+  );
+  await assertSucceeds(
+    ctxAdminEnabled().doc('coupons/cpn_good_pct').set({
+      id: 'cpn_good_pct',
+      code: 'GOODPCT',
+      type: 'percent',
+      value: 100,
+      minSubtotal: 0,
+      isActive: true,
+      publicOnHomepage: true,
+    })
+  );
+  await assertSucceeds(
+    ctxAdminEnabled().doc('couponLookups/GOODPCT').set({
+      id: 'GOODPCT',
+      code: 'GOODPCT',
+      type: 'percent',
+      value: 100,
+      minSubtotal: 0,
+      isActive: true,
+    })
+  );
+});
+
+test('Customer profile updates protect immutable uid/createdAt and enforce HTTPS photoURL', async () => {
+  await assertFails(
+    ctxCustA().doc('users/custA').update({
+      uid: 'custB',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    ctxCustA().doc('users/custA').update({
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    ctxCustA().doc('users/custA').update({
+      photoURL: 'http://insecure.example/avatar.png',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    ctxCustA().doc('users/custA').update({
+      displayName: 'Customer A Updated',
+      photoURL: 'https://example.com/avatar.png',
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+

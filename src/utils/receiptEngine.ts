@@ -168,7 +168,7 @@ export function createReceiptSnapshotFromOrder(
     const snapshot: OrderReceipt['items'][number] = {
       productId: String(it.productId || '').trim().slice(0, 128),
       sku: String(it.sku || '').trim().slice(0, 64),
-      name: String(it.name || '').trim().slice(0, 200),
+      name: String(it.name || '').trim().slice(0, 180),
       quantity: qty,
       unitPrice,
       lineTotal: unitPrice * qty,

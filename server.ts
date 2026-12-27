@@ -341,6 +341,10 @@ app.post('/api/orders', orderLimiter, optionalAuth, (req, res) => {
     res.status(400).json({ error: 'Your cart is empty.' });
     return;
   }
+  if (body.items.length > 30) {
+    res.status(400).json({ error: 'Too many distinct items in one order (maximum 30).' });
+    return;
+  }
 
   // Server-authoritative item lookup, stock validation, and price calculation
   const snapshotItems: OrderItemSnapshot[] = [];
@@ -517,20 +521,24 @@ app.post('/api/contact', contactLimiter, (req, res) => {
   const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
   const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
 
-  if (name.length < 2) {
-    res.status(400).json({ error: 'Please enter your name.' });
+  if (name.length < 2 || name.length > 120) {
+    res.status(400).json({ error: 'Please enter a valid name (2–120 characters).' });
     return;
   }
-  if (!email || !isValidEmail(email)) {
+  if (!email || email.length > 180 || !isValidEmail(email)) {
     res.status(400).json({ error: 'Please enter a valid email address.' });
     return;
   }
-  if (subject.length < 3) {
-    res.status(400).json({ error: 'Please provide a brief subject.' });
+  if (mobile.length > 24) {
+    res.status(400).json({ error: 'Please enter a valid mobile number.' });
     return;
   }
-  if (message.length < 10) {
-    res.status(400).json({ error: 'Please enter a message of at least 10 characters.' });
+  if (subject.length < 3 || subject.length > 160) {
+    res.status(400).json({ error: 'Please provide a brief subject (3–160 characters).' });
+    return;
+  }
+  if (message.length < 10 || message.length > 2000) {
+    res.status(400).json({ error: 'Please enter a message between 10 and 2000 characters.' });
     return;
   }
 
@@ -970,7 +978,7 @@ app.post('/api/admin/products', requireAdminAuth, (req, res) => {
 
   const imageUrl = typeof b.imageUrl === 'string' && b.imageUrl.trim() ? b.imageUrl.trim() : '';
   if (imageUrl && !isSafeAssetUrl(imageUrl)) {
-    res.status(400).json({ error: 'Image URL must use http://, https://, or a relative / path.' });
+    res.status(400).json({ error: 'Image URL must use https:// or a safe relative / path.' });
     return;
   }
 
@@ -1295,7 +1303,7 @@ app.post('/api/admin/blog', requireAdminAuth, (req, res) => {
     return;
   }
   if (coverImageUrl && !isSafeAssetUrl(coverImageUrl)) {
-    res.status(400).json({ error: 'Cover image URL must use http://, https://, or a relative / path.' });
+    res.status(400).json({ error: 'Cover image URL must use https:// or a safe relative / path.' });
     return;
   }
 
@@ -1679,6 +1687,10 @@ async function startServer() {
       normalized.includes('/server/') ||
       normalized.startsWith('/.env') ||
       normalized.includes('/.env') ||
+      normalized === '/.git' ||
+      normalized.startsWith('/.git/') ||
+      normalized === '/.github' ||
+      normalized.startsWith('/.github/') ||
       normalized.startsWith('/@fs/');
     if (blocked) {
       res.status(403).json({ error: 'Forbidden.' });

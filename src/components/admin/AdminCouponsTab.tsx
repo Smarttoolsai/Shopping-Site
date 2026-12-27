@@ -7,6 +7,7 @@ import {
   adminToggleCouponActive,
 } from '../../utils/firestoreDb';
 import { formatBDT } from '../../utils/commerce';
+import { toCustomerSafeError } from '../../utils/authErrors';
 import { useLanguage } from '../../context/LanguageContext';
 import type { CouponItem } from '../../types/commerce';
 
@@ -49,8 +50,16 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
       );
       await onRefresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to update homepage visibility.';
-      showToast(msg, 'error');
+      console.error('Failed to update coupon homepage visibility:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'হোমপেজ দৃশ্যমানতা আপডেট করা যায়নি।',
+          'Failed to update homepage visibility.'
+        ),
+        'error'
+      );
     } finally {
       setBusy(false);
     }
@@ -58,14 +67,54 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const numericValue = Number(form.value);
+    const numericMinSubtotal = Number(form.minSubtotal || 0);
+    const numericMaxDiscount =
+      form.type === 'percent' && form.maxDiscount !== '' ? Number(form.maxDiscount) : undefined;
+    if (!Number.isFinite(numericValue) || numericValue < 1 || numericValue > 100000) {
+      showToast(
+        lang === 'bn'
+          ? 'কুপনের মান ১ থেকে ১০০,০০০-এর মধ্যে হতে হবে।'
+          : 'Coupon discount value must be between 1 and 100,000.',
+        'error'
+      );
+      return;
+    }
+    if (form.type === 'percent' && numericValue > 100) {
+      showToast(
+        lang === 'bn'
+          ? 'শতাংশ ডিসকাউন্ট ১০০%-এর বেশি হতে পারবে না।'
+          : 'Percentage discount cannot exceed 100%.',
+        'error'
+      );
+      return;
+    }
+    if (!Number.isFinite(numericMinSubtotal) || numericMinSubtotal < 0) {
+      showToast(
+        lang === 'bn'
+          ? 'ন্যূনতম অর্ডার পরিমাণ ০ বা তার বেশি হতে হবে।'
+          : 'Minimum order amount must be 0 or greater.',
+        'error'
+      );
+      return;
+    }
+    if (numericMaxDiscount !== undefined && (!Number.isFinite(numericMaxDiscount) || numericMaxDiscount < 0)) {
+      showToast(
+        lang === 'bn'
+          ? 'সর্বোচ্চ ডিসকাউন্ট সীমা ০ বা তার বেশি হতে হবে।'
+          : 'Maximum discount cap must be 0 or greater.',
+        'error'
+      );
+      return;
+    }
     setBusy(true);
     try {
       await adminSaveCoupon({
         code: form.code.trim().toUpperCase(),
         type: form.type,
-        value: Number(form.value),
-        minSubtotal: Number(form.minSubtotal || 0),
-        maxDiscount: form.type === 'percent' && form.maxDiscount ? Number(form.maxDiscount) : undefined,
+        value: numericValue,
+        minSubtotal: numericMinSubtotal,
+        maxDiscount: numericMaxDiscount,
         badgeText: form.badgeText.trim() || undefined,
         description: form.description.trim() || undefined,
         isActive: true,
@@ -83,8 +132,16 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
       showToast('Coupon saved to Firestore and synced with checkout lookup.', 'success');
       await onRefresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not create coupon.';
-      showToast(msg, 'error');
+      console.error('Failed to create coupon:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'কুপন তৈরি করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করুন।',
+          'Could not create coupon. Please check your entries.'
+        ),
+        'error'
+      );
     } finally {
       setBusy(false);
     }
@@ -96,8 +153,17 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
       await adminToggleCouponActive(coupon);
       showToast(`${coupon.code} ${coupon.isActive ? 'paused' : 'activated'}.`, 'info');
       await onRefresh();
-    } catch {
-      showToast('Failed to update coupon.', 'error');
+    } catch (err) {
+      console.error('Failed to toggle coupon status:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'কুপনের স্ট্যাটাস আপডেট করা যায়নি।',
+          'Failed to update coupon.'
+        ),
+        'error'
+      );
     } finally {
       setBusy(false);
     }
@@ -113,8 +179,17 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         'info'
       );
       await onRefresh();
-    } catch {
-      showToast(lang === 'bn' ? 'কুপন মুছে ফেলা যায়নি।' : 'Failed to delete coupon.', 'error');
+    } catch (err) {
+      console.error('Failed to delete coupon:', err);
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'কুপন মুছে ফেলা যায়নি।',
+          'Failed to delete coupon.'
+        ),
+        'error'
+      );
     } finally {
       setBusy(false);
     }
