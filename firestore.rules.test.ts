@@ -128,13 +128,18 @@ test('Contact submissions allow public create-only and restrict read/update/dele
 
 test('URL validator blocks path traversal and enforces https or bundled asset paths', () => {
   assert.match(rulesText, /!url\.matches\('\.\*\\\\\.\\\\\.\.\*'\)/);
-  assert.match(rulesText, /url\.matches\('\^https:\/\/\.\*'\)/);
+  assert.match(
+    rulesText,
+    /url\.matches\('\^\(\|https:\/\/\.\*\|\(\/src\)\?\/assets\/\[a-zA-Z0-9_\\\\-\.\/\]\+\)\$'\)/
+  );
 });
 
 test('Order statusHistory[0], admin verification metadata, and contact update fields are strictly typed', () => {
-  assert.match(rulesText, /data\.statusHistory\[0\]\.keys\(\)\.hasOnly\(\['status', 'timestamp', 'note', 'source'\]\)/);
-  assert.match(rulesText, /data\.statusHistory\[0\]\.status == 'pending_manual_review'/);
-  assert.match(rulesText, /data\.statusHistory\[0\]\.source == 'system'/);
+  assert.match(rulesText, /function isValidInitialStatusHistory\(entry\)/);
+  assert.match(rulesText, /entry\.keys\(\)\.hasOnly\(\['status', 'timestamp', 'note', 'source'\]\)/);
+  assert.match(rulesText, /entry\.status == 'pending_manual_review'/);
+  assert.match(rulesText, /entry\.source == 'system'/);
+  assert.match(rulesText, /isValidInitialStatusHistory\(data\.statusHistory\[0\]\)/);
   assert.match(rulesText, /!\('verifiedBy' in data\) \|\| \(data\.verifiedBy is string && data\.verifiedBy\.size\(\) <= 128\)/);
   assert.match(rulesText, /!\('verifiedAt' in data\) \|\| \(data\.verifiedAt is string && data\.verifiedAt\.size\(\) <= 40\)/);
   assert.match(rulesText, /!\('handled' in incoming\(\)\) \|\| incoming\(\)\.handled is bool/);
@@ -142,9 +147,9 @@ test('Order statusHistory[0], admin verification metadata, and contact update fi
   assert.match(rulesText, /!\('updatedAt' in incoming\(\)\) \|\| incoming\(\)\.updatedAt == request\.time/);
 });
 
-test('Candidate rules DRAFT_firestore.rules and PROPOSED_receipts_firestore.rules are byte-identical and separate from live firestore.rules', () => {
+test('firestore.rules, DRAFT_firestore.rules, and PROPOSED_receipts_firestore.rules are byte-identical', () => {
   assert.equal(draftRulesText, candidateRulesText);
-  assert.notEqual(rulesText, candidateRulesText);
+  assert.equal(rulesText, candidateRulesText);
 });
 
 test('Candidate /receipts rules enforce owner-only read, admin create-only, immutability, and cross-document order checks', () => {
@@ -221,7 +226,7 @@ test('Candidate rules harden products, coupons, orders, and contactSubmissions b
   assert.match(candidateRulesText, /incoming\(\)\.get\('mobile', ''\) == existing\(\)\.get\('mobile', ''\)/);
 });
 
-test('Storage rules enforce default deny and firebase.json targets named DB while keeping live firestore.rules untouched', () => {
+test('Storage rules enforce default deny and firebase.json targets named DB and synchronized rules', () => {
   assert.match(storageRulesText, /service firebase\.storage/);
   assert.match(storageRulesText, /allow read, write: if false;/);
 
