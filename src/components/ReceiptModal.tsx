@@ -16,6 +16,7 @@ import { ReceiptDocument } from './ReceiptDocument';
 interface ReceiptModalProps {
   receipt: OrderReceipt;
   rulesPending?: boolean;
+  isAdmin?: boolean;
   onClose: () => void;
   onToast?: (message: string, type: 'success' | 'error' | 'info') => void;
 }
@@ -23,6 +24,7 @@ interface ReceiptModalProps {
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   receipt,
   rulesPending = false,
+  isAdmin = false,
   onClose,
   onToast,
 }) => {
@@ -165,7 +167,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
       {/* Scrollable Preview Area */}
       <div className="receipt-print-scroll flex-1 overflow-y-auto px-3 sm:px-6 py-5 sm:py-8">
-        {rulesPending && (
+        {isAdmin && rulesPending && (
           <div className="receipt-no-print max-w-[794px] mx-auto mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
             <span>{t.rulesPendingNotice}</span>

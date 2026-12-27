@@ -40,18 +40,18 @@ export function isAuthPopupCancelled(code: string): boolean {
   return POPUP_CANCEL_CODES.has(code);
 }
 
+/**
+ * Formats authentication errors into clear, customer-friendly Bengali or English
+ * guidance without exposing internal error codes, Firebase details, or console steps.
+ * The raw code is preserved on `.code` solely for internal logic/logging.
+ */
 export function formatFirebaseAuthError(
   err: unknown,
   lang: 'bn' | 'en',
   context: AuthFlowContext = 'google',
-  hostname?: string
+  _hostname?: string
 ): FormattedAuthError {
   const code = extractFirebaseAuthCode(err);
-  const host =
-    hostname ||
-    (typeof window !== 'undefined' && window.location?.hostname
-      ? window.location.hostname
-      : 'this domain');
 
   if (isAuthPopupCancelled(code)) {
     return {
@@ -63,7 +63,6 @@ export function formatFirebaseAuthError(
   }
 
   const offerRedirectFallback = shouldOfferRedirectFallback(code);
-  const codeSuffix = code ? ` (${code})` : '';
 
   switch (code) {
     case 'auth/popup-blocked':
@@ -71,54 +70,27 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `ব্রাউজার পপআপ ব্লক করেছে${codeSuffix}। পপআপ Allow করুন অথবা নিচের রিডাইরেক্ট বাটনে ক্লিক করে লগইন করুন।`
-            : `Popup was blocked by the browser${codeSuffix}. Allow popups or use redirect sign-in below.`,
+            ? 'আপনার ব্রাউজার লগইন উইন্ডোটি আটকে দিয়েছে। অনুগ্রহ করে পপআপ অনুমতি দিন অথবা নিচের বিকল্প লগইন বাটনটি ব্যবহার করুন।'
+            : 'Your browser blocked the sign-in window. Please allow popups or use the alternative sign-in option below.',
         isCancelled: false,
         offerRedirectFallback: true,
       };
     case 'auth/unauthorized-domain':
-      return {
-        code,
-        message:
-          lang === 'bn'
-            ? `এই ডোমেইনটি (${host}) Firebase Authorized Domains তালিকায় অনুমোদিত নয়${codeSuffix}। Firebase Console → Authentication → Settings → Authorized domains-এ "${host}" যোগ করুন।`
-            : `This domain (${host}) is not authorized for Firebase sign-in${codeSuffix}. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`,
-        isCancelled: false,
-        offerRedirectFallback: false,
-      };
     case 'auth/operation-not-allowed':
+    case 'auth/invalid-api-key':
+    case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
+    case 'auth/configuration-not-found':
+    case 'auth/app-not-authorized':
       return {
         code,
         message:
           context === 'google'
             ? lang === 'bn'
-              ? `Firebase Console → Authentication → Sign-in method থেকে Google provider চালু করা হয়নি${codeSuffix}।`
-              : `Google Sign-In is disabled in Firebase Console (Authentication → Sign-in method)${codeSuffix}.`
+              ? 'এই মুহূর্তে Google দিয়ে লগইন করা যাচ্ছে না। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা ইমেইল দিয়ে লগইন করুন।'
+              : 'Google Sign-In is temporarily unavailable. Please try again shortly or sign in with your email.'
             : lang === 'bn'
-            ? `Firebase Console → Authentication → Sign-in method থেকে Email/Password চালু করুন${codeSuffix}।`
-            : `Email/Password sign-in is disabled in Firebase Console (Authentication → Sign-in method)${codeSuffix}.`,
-        isCancelled: false,
-        offerRedirectFallback: false,
-      };
-    case 'auth/invalid-api-key':
-    case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
-    case 'auth/configuration-not-found':
-      return {
-        code,
-        message:
-          lang === 'bn'
-            ? `Firebase প্রজেক্ট কনফিগারেশন বা API key সঠিক নয়${codeSuffix}। প্রোডাকশন বিল্ডের Firebase কনফিগ যাচাই করুন।`
-            : `Invalid Firebase configuration or API key${codeSuffix}. Verify the production Firebase config.`,
-        isCancelled: false,
-        offerRedirectFallback: false,
-      };
-    case 'auth/app-not-authorized':
-      return {
-        code,
-        message:
-          lang === 'bn'
-            ? `এই অ্যাপ/ডোমেইনটি Firebase API key ব্যবহারের জন্য অনুমোদিত নয়${codeSuffix}। Google Cloud API key HTTP referrer এবং Authorized domains যাচাই করুন।`
-            : `This app/domain is not authorized to use the Firebase API key${codeSuffix}. Check Google Cloud API key referrer restrictions and Authorized domains.`,
+            ? 'এই মুহূর্তে লগইন সেবাটি সাময়িকভাবে অনুপলব্ধ। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
+            : 'Sign-in is temporarily unavailable. Please try again in a moment.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -127,8 +99,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `এই ইমেইল দিয়ে অন্য লগইন পদ্ধতিতে (যেমন Email/Password) আগেই অ্যাকাউন্ট খোলা হয়েছে${codeSuffix}। সেই পদ্ধতিতে লগইন করুন।`
-            : `An account already exists with this email using a different sign-in method${codeSuffix}. Please sign in with that method first.`,
+            ? 'এই ইমেইল দিয়ে অন্য একটি লগইন পদ্ধতিতে আগেই অ্যাকাউন্ট খোলা হয়েছে। অনুগ্রহ করে সেই পদ্ধতিতে লগইন করুন।'
+            : 'An account already exists with this email using a different sign-in method. Please sign in with that method first.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -138,8 +110,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `এই ব্রাউজার পরিবেশে পপআপ লগইন সমর্থিত নয় বা স্টোরেজ ব্লক করা আছে${codeSuffix}। নিচের রিডাইরেক্ট লগইন ব্যবহার করুন বা সাধারণ ব্রাউজারে খুলুন।`
-            : `Popup sign-in is not supported or browser storage is blocked in this environment${codeSuffix}. Try redirect sign-in below or open in a standard browser.`,
+            ? 'এই ব্রাউজারে পপআপ লগইন চালু করা যাচ্ছে না। নিচের বিকল্প লগইন বাটনটি ব্যবহার করুন অথবা সাধারণ ব্রাউজার দিয়ে চেষ্টা করুন।'
+            : 'Popup sign-in is not supported in this browser view. Try the alternative sign-in option below or open in a standard browser.',
         isCancelled: false,
         offerRedirectFallback: true,
       };
@@ -148,8 +120,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `নেটওয়ার্ক সমস্যার কারণে Firebase-এ সংযোগ করা যায়নি${codeSuffix}। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।`
-            : `Network error connecting to Firebase${codeSuffix}. Check your internet connection and try again.`,
+            ? 'ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
+            : 'Please check your internet connection and try again.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -158,8 +130,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `Firebase Authentication থেকে অভ্যন্তরীণ ত্রুটি এসেছে${codeSuffix}। আবার চেষ্টা করুন অথবা অ্যাডব্লকার/ব্রাউজার প্রাইভেসি সেটিংস পরীক্ষা করুন।`
-            : `Firebase Authentication returned an internal error${codeSuffix}. Please try again or check browser privacy/extension settings.`,
+            ? 'এই মুহূর্তে লগইন সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+            : 'We could not complete sign-in right now. Please try again.',
         isCancelled: false,
         offerRedirectFallback: true,
       };
@@ -168,8 +140,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে${codeSuffix}। সাপোর্টে যোগাযোগ করুন।`
-            : `This account has been disabled${codeSuffix}. Please contact support.`,
+            ? 'এই অ্যাকাউন্টটি সাময়িকভাবে বন্ধ আছে। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।'
+            : 'This account is currently disabled. Please contact our support team for assistance.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -178,8 +150,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। লগইন ট্যাব থেকে সাইন ইন করুন${codeSuffix}।`
-            : `An account already exists with this email. Please sign in instead${codeSuffix}.`,
+            ? 'এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। অনুগ্রহ করে লগইন করুন।'
+            : 'An account already exists with this email. Please sign in instead.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -190,8 +162,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `ইমেইল অথবা পাসওয়ার্ড সঠিক নয়${codeSuffix}।`
-            : `Invalid email or password${codeSuffix}.`,
+            ? 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।'
+            : 'Invalid email or password.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -200,8 +172,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড ব্যবহার করুন${codeSuffix}।`
-            : `Please choose a stronger password (minimum 6 characters)${codeSuffix}.`,
+            ? 'কমপক্ষে ৬ অক্ষরের একটি শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।'
+            : 'Please choose a stronger password (minimum 6 characters).',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -210,8 +182,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `সঠিক ইমেইল ঠিকানা লিখুন${codeSuffix}।`
-            : `Please enter a valid email address${codeSuffix}.`,
+            ? 'অনুগ্রহ করে সঠিক ইমেইল ঠিকানা লিখুন।'
+            : 'Please enter a valid email address.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
@@ -220,21 +192,19 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন${codeSuffix}।`
-            : `Too many attempts. Please wait a moment and try again${codeSuffix}.`,
+            ? 'অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।'
+            : 'Too many attempts. Please wait a moment and try again.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
     default: {
-      const detail =
-        code || (err instanceof Error && err.message ? err.message.slice(0, 140) : 'unknown');
       if (context === 'google') {
         return {
           code,
           message:
             lang === 'bn'
-              ? `Google লগইন সম্পন্ন করা যায়নি। ত্রুটির কোড: ${detail}`
-              : `Could not complete Google Sign-In. Error code: ${detail}`,
+              ? 'Google দিয়ে লগইন সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+              : 'Could not complete Google Sign-In right now. Please try again.',
           isCancelled: false,
           offerRedirectFallback,
         };
@@ -244,8 +214,8 @@ export function formatFirebaseAuthError(
           code,
           message:
             lang === 'bn'
-              ? `রিসেট ইমেইল পাঠানো যায়নি। ত্রুটির কোড: ${detail}`
-              : `Could not send reset email. Error code: ${detail}`,
+              ? 'পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+              : 'Could not send the password reset email. Please try again.',
           isCancelled: false,
           offerRedirectFallback: false,
         };
@@ -255,8 +225,8 @@ export function formatFirebaseAuthError(
           code,
           message:
             lang === 'bn'
-              ? `ভেরিফিকেশন ইমেইল পাঠানো যায়নি। ত্রুটির কোড: ${detail}`
-              : `Could not send verification email. Error code: ${detail}`,
+              ? 'ভেরিফিকেশন ইমেইল পাঠানো যায়নি। অনুগ্রহ করে একটু পর আবার চেষ্টা করুন।'
+              : 'Could not send the verification email. Please try again shortly.',
           isCancelled: false,
           offerRedirectFallback: false,
         };
@@ -265,11 +235,61 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? `অথেনটিকেশন সম্পন্ন হয়নি। ত্রুটির কোড: ${detail}`
-            : `Authentication failed. Error code: ${detail}`,
+            ? 'এই মুহূর্তে অনুরোধটি সম্পন্ন করা যাচ্ছে না। অনুগ্রহ করে আবার চেষ্টা করুন।'
+            : 'We could not complete your request right now. Please try again.',
         isCancelled: false,
         offerRedirectFallback: false,
       };
     }
   }
+}
+
+/**
+ * Ensures customer-facing error banners/toasts never display raw JSON blobs,
+ * internal auth/database error codes, stack traces, or implementation details.
+ */
+export function toCustomerSafeError(
+  err: unknown,
+  lang: 'bn' | 'en',
+  fallbackBn: string,
+  fallbackEn: string
+): string {
+  const raw =
+    err && typeof err === 'object' && 'message' in err
+      ? String((err as { message?: unknown }).message || '').trim()
+      : '';
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes('network') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('offline')
+  ) {
+    return lang === 'bn'
+      ? 'ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
+      : 'Please check your internet connection and try again.';
+  }
+
+  const looksTechnical =
+    !raw ||
+    raw.startsWith('{') ||
+    raw.includes('auth/') ||
+    lower.includes('firebase') ||
+    lower.includes('firestore') ||
+    lower.includes('permission-denied') ||
+    lower.includes('permission denied') ||
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('authinfo') ||
+    lower.includes('operationtype') ||
+    lower.includes('invalid document') ||
+    lower.includes('invalid address identifier') ||
+    lower.includes('quota') ||
+    lower.includes('stack');
+
+  if (looksTechnical) {
+    return lang === 'bn' ? fallbackBn : fallbackEn;
+  }
+
+  // Keep short, genuine validation/domain messages intact (e.g., stock or mobile errors).
+  return raw.length <= 200 ? raw : lang === 'bn' ? fallbackBn : fallbackEn;
 }

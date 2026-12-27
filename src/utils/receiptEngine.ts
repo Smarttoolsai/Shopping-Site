@@ -468,7 +468,7 @@ export function getReceiptLabels(lang: ReceiptLanguage): ReceiptLabels {
       thankYouTitle: 'BazarMart BD-এর সাথে কেনাকাটার জন্য আন্তরিক ধন্যবাদ!',
       thankYouBody:
         'ভবিষ্যতে যেকোনো সহায়তা বা তথ্যের জন্য অনুগ্রহ করে এই রশিদটি সংরক্ষণ করুন এবং যোগাযোগের সময় আপনার অর্ডার নম্বর উল্লেখ করুন।',
-      originalRecordNote: 'মূল সংরক্ষিত রশিদ — অপরিবর্তনীয় স্ন্যাপশট।',
+      originalRecordNote: 'মূল সংরক্ষিত রশিদ।',
       translatedCopyBanner:
         'অনুবাদিত অতিরিক্ত কপি — এটি মূল সংরক্ষিত রশিদ বা রশিদ নম্বর পরিবর্তন করে না। মূল রশিদের ভাষা:',
       electronicNotice:
@@ -541,7 +541,7 @@ export function getReceiptLabels(lang: ReceiptLanguage): ReceiptLabels {
     thankYouTitle: 'Thank you for shopping with BazarMart BD!',
     thankYouBody:
       'Please keep this receipt for your records and mention your order number whenever contacting our support team.',
-    originalRecordNote: 'Original stored receipt — immutable snapshot.',
+    originalRecordNote: 'Original issued receipt.',
     translatedCopyBanner:
       'Additional translated copy — does not alter the original receipt record or receipt number. Original receipt language:',
     electronicNotice:

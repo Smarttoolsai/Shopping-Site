@@ -22,13 +22,12 @@ import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
-import { Copy } from 'lucide-react';
 import { fetchCustomerOrders } from '../utils/firestoreDb';
 import { formatOrderStatusLabel } from '../utils/validation';
 import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
-import { formatFirebaseAuthError } from '../utils/authErrors';
+import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
 import type { Order } from '../types/commerce';
 
 const GoogleMark: React.FC = () => (
@@ -267,8 +266,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
         type: 'success',
         message:
           lang === 'bn'
-            ? 'যদি এই ইমেইলে একটি ফায়ারবেস অ্যাকাউন্ট থাকে, তবে পাসওয়ার্ড রিসেট লিংক পাঠানো হয়েছে।'
-            : 'If a Firebase account exists for this email, a password reset link has been sent.',
+            ? 'যদি এই ইমেইলে কোনো অ্যাকাউন্ট থাকে, তবে পাসওয়ার্ড রিসেট লিংক পাঠানো হয়েছে।'
+            : 'If an account exists for this email, a password reset link has been sent.',
       });
     } catch (err) {
       const formatted = formatFirebaseAuthError(err, lang, 'reset');
@@ -328,12 +327,12 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
       });
       showToast(lang === 'bn' ? 'ঠিকানা সেভ হয়েছে।' : 'Address saved.', 'success');
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : lang === 'bn'
-          ? 'ঠিকানা সেভ করা যায়নি।'
-          : 'Failed to save address.';
+      const msg = toCustomerSafeError(
+        err,
+        lang,
+        'ঠিকানা সেভ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+        'Could not save your address right now. Please try again.'
+      );
       showToast(msg, 'error');
     }
   };
@@ -757,22 +756,6 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               {displayEmail}
               {customerProfile?.mobile ? ` · ${customerProfile.mobile}` : ''}
             </p>
-            {firebaseUser && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(firebaseUser.uid).catch(() => undefined);
-                  showToast(
-                    lang === 'bn' ? 'অ্যাকাউন্ট আইডি (UID) কপি হয়েছে।' : 'Firebase Auth UID copied.',
-                    'info'
-                  );
-                }}
-                className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-[#64748B] hover:text-[#131921]"
-              >
-                <Copy className="w-3 h-3" />
-                <span>UID: {firebaseUser.uid}</span>
-              </button>
-            )}
           </div>
         </div>
         <button
@@ -793,7 +776,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             </p>
             <p className="text-xs text-amber-800 mt-0.5">
               {lang === 'bn'
-                ? 'ঠিকানা সেভ, অনলাইন অর্ডার সাবমিট ও অর্ডার হিস্ট্রি দেখতে অনুগ্রহ করে আপনার ইমেইলের ভেরিফিকেশন লিংকে ক্লিক করে নিচের "Verify Status Refresh" বাটনে চাপুন।'
+                ? 'ঠিকানা সেভ, অনলাইন অর্ডার সাবমিট ও অর্ডার হিস্ট্রি দেখতে অনুগ্রহ করে আপনার ইমেইলের ভেরিফিকেশন লিংকে ক্লিক করে নিচের "ভেরিফাই হয়েছে — রিফ্রেশ" বাটনে চাপুন।'
                 : 'Please verify your email address before saving addresses, submitting online orders, or viewing order history.'}
             </p>
           </div>

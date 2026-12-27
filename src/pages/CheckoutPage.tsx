@@ -30,6 +30,7 @@ import {
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
 import type { ParsedBangladeshAddress } from '../utils/addressParser';
+import { toCustomerSafeError } from '../utils/authErrors';
 
 const IDEMPOTENCY_STORAGE_KEY = 'bazarmart_pending_order_key_v1';
 
@@ -368,12 +369,12 @@ export const CheckoutPage: React.FC = () => {
       }
       navigate('/order-confirmation');
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : lang === 'bn'
-          ? 'অর্ডার অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।'
-          : 'Could not submit your order request. Please try again.';
+      const msg = toCustomerSafeError(
+        err,
+        lang,
+        'এই মুহূর্তে অর্ডার অনুরোধটি সম্পন্ন করা যাচ্ছে না। অনুগ্রহ করে আবার চেষ্টা করুন।',
+        'We could not submit your order right now. Please try again.'
+      );
       setSubmitError(msg);
       showToast(msg, 'error');
     } finally {
@@ -673,8 +674,8 @@ export const CheckoutPage: React.FC = () => {
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {lang === 'bn'
-                          ? 'Google Maps থেকে ঠিকানা পূরণ হয়েছে — প্রয়োজনে নিচের যেকোনো ঘর পরিবর্তন করুন।'
-                          : 'Address autofilled from Google Maps — feel free to edit any field below.'}
+                          ? 'ঠিকানা পূরণ হয়েছে — প্রয়োজনে নিচের যেকোনো ঘর পরিবর্তন করুন।'
+                          : 'Address autofilled — feel free to edit any field below.'}
                       </span>
                     </div>
                   )}

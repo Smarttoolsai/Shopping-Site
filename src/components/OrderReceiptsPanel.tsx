@@ -153,7 +153,7 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
         </div>
       )}
 
-      {rulesPending && !loading && (
+      {isAdmin && rulesPending && !loading && (
         <p className="text-[11px] text-amber-800">
           {uiLang === 'bn'
             ? 'যাচাইকৃত অর্ডার থেকে সরাসরি রশিদ দেখানো হচ্ছে (সার্ভার স্ন্যাপশট চালু করতে প্রস্তাবিত নিয়ম ডিপ্লয় করুন)।'
@@ -165,6 +165,7 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
         <ReceiptModal
           receipt={activeReceipt}
           rulesPending={rulesPending}
+          isAdmin={isAdmin}
           onClose={() => setActiveReceipt(null)}
           onToast={onToast}
         />

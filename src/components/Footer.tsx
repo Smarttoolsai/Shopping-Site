@@ -145,11 +145,6 @@ export const Footer: React.FC = () => {
                     </a>
                   ))}
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#CBD5E1] mt-2.5">
-                  {lang === 'bn'
-                    ? 'Facebook ও WhatsApp সরাসরি সংযুক্ত। অফিসিয়াল হ্যান্ডেল যুক্ত না হওয়া পর্যন্ত Instagram, YouTube ও TikTok মূল প্ল্যাটফর্ম হোমপেজে খুলবে।'
-                    : 'Facebook & WhatsApp connect directly. Instagram, YouTube & TikTok currently link to platform homepages until official BazarMart BD handles are configured.'}
-                </p>
               </div>
 
               <div className="pt-3 border-t border-white/15 space-y-2.5 text-xs text-[#E2E8F0]">

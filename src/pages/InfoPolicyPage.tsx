@@ -56,7 +56,7 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
       },
       {
         heading: 'How can I track my order?',
-        body: ['Visit the Track Order page and enter your BazarMart BD Order Number (for example, BM-2026-1001) together with the mobile number used at checkout.'],
+        body: ['Sign in to your BazarMart BD account and visit the Track Order page to view live order updates. For quick help, you can also share your Order Number on WhatsApp.'],
       },
     ],
   },
@@ -73,7 +73,7 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
       {
         heading: 'Shipping Charges',
         body: [
-          'Delivery fees are configurable and displayed automatically during checkout based on your division and district. Rates marked "pending confirmation" are provisional until finalized with courier partners.',
+          'Delivery charges are displayed clearly during checkout based on your delivery area. Any final courier charge is confirmed with you before dispatch.',
         ],
       },
     ],
@@ -105,14 +105,14 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
         heading: 'Information We Collect',
         body: [
           'When you place an order or register an account, we collect your name, Bangladesh mobile number, optional email address, and delivery address strictly to process and deliver your order.',
-          'Account passwords are securely hashed on the server and are never stored in plaintext.',
+          'Account passwords are protected securely and are never stored in plain text.',
         ],
       },
       {
         heading: 'Data Protection',
         body: [
           'Order and contact details are used solely for order fulfillment, delivery coordination, and customer support.',
-          'Optional checkout address search uses Google Maps Platform (Places API (New)) to help suggest Bangladesh delivery addresses. Only the final address text you confirm is saved with your order. Use of address search is also subject to Google’s Privacy Policy (https://policies.google.com/privacy).',
+          'Optional checkout address search uses Google Maps to help suggest Bangladesh delivery addresses. Only the final address text you confirm is saved with your order. Use of address search is also subject to Google’s Privacy Policy (https://policies.google.com/privacy).',
         ],
       },
     ],
@@ -124,7 +124,7 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
       {
         heading: 'Pricing & Order Confirmation',
         body: [
-          'All prices are displayed in Bangladeshi Taka (৳). Final prices, coupon discounts, stock availability, and delivery charges are verified on the server during checkout.',
+          'All prices are displayed in Bangladeshi Taka (৳). Final prices, coupon discounts, stock availability, and delivery charges are confirmed by our team before dispatch.',
           'BazarMart BD reserves the right to confirm or adjust orders in case of stock changes or incomplete delivery details.',
         ],
       },
@@ -150,7 +150,7 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
         heading: 'Essential Browser Storage',
         body: [
           'BazarMart BD stores your shopping cart, wishlist, recently viewed products, recent searches, coupon selection, and delivery zone locally in your browser so they stay ready across visits.',
-          'Authentication session tokens are kept safely in memory only and cleared when you sign out.',
+          'Your login session is handled securely and cleared when you sign out.',
         ],
       },
     ],

@@ -98,8 +98,8 @@ const AutocompleteInner: React.FC<AddressAutocompleteProps> = ({
 
   const label =
     lang === 'bn'
-      ? 'ঠিকানা খুঁজে বের করুন (ঐচ্ছিক — Google Maps)'
-      : 'Search address (Optional — Google Maps)';
+      ? 'ঠিকানা খুঁজে বের করুন (ঐচ্ছিক)'
+      : 'Search address (Optional)';
   const placeholder =
     lang === 'bn'
       ? 'এলাকা, রোড, থানা বা গ্রামের নাম লিখুন...'

@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { submitContactMessage } from '../utils/firestoreDb';
+import { toCustomerSafeError } from '../utils/authErrors';
 
 export const ContactPage: React.FC = () => {
   usePageSeo(
@@ -28,12 +29,12 @@ export const ContactPage: React.FC = () => {
       setResultMsg(t.contact.successMsg);
       setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : lang === 'bn'
-          ? 'বার্তা পাঠানো যায়নি।'
-          : 'Could not submit inquiry.';
+      const msg = toCustomerSafeError(
+        err,
+        lang,
+        'এই মুহূর্তে আপনার বার্তা পাঠানো যাচ্ছে না। অনুগ্রহ করে আবার চেষ্টা করুন অথবা WhatsApp-এ যোগাযোগ করুন।',
+        'We could not send your message right now. Please try again or reach us on WhatsApp.'
+      );
       setError(msg);
     } finally {
       setBusy(false);

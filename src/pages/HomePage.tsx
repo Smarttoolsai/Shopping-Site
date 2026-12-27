@@ -472,12 +472,12 @@ export const HomePage: React.FC = () => {
         ) : featuredProducts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 text-center space-y-3 shadow-sm">
             <h3 className="font-display text-lg font-extrabold text-[#0F1111]">
-              {lang === 'bn' ? 'পণ্য তালিকা লোড হচ্ছে না বা এখনো আমদানি করা হয়নি' : 'Catalog awaiting Firestore setup'}
+              {lang === 'bn' ? 'পণ্য তালিকা এই মুহূর্তে লোড হচ্ছে না' : 'Products are temporarily unavailable'}
             </h3>
             <p className="text-xs sm:text-sm text-[#565959] max-w-xl mx-auto leading-relaxed">
               {lang === 'bn'
-                ? 'নতুন Firestore সিকিউরিটি রুলস ডিপ্লয় এবং অ্যাডমিন প্যানেল থেকে ডেটা মাইগ্রেশন সম্পন্ন হলে পণ্যগুলো এখানে দেখা যাবে। অর্ডার বা সহায়তার জন্য সরাসরি WhatsApp-এ যোগাযোগ করুন।'
-                : 'Products will appear here once the approved Firestore rules are deployed and your one-time import is completed in /admin → Data Migration. No demo data is auto-seeded.'}
+                ? 'অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা অর্ডার ও সহায়তার জন্য সরাসরি WhatsApp-এ যোগাযোগ করুন।'
+                : 'Please try again in a moment, or reach out on WhatsApp for product info and quick orders.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
