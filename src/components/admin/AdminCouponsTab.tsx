@@ -9,10 +9,11 @@ import {
 import { formatBDT } from '../../utils/commerce';
 import { toCustomerSafeError } from '../../utils/authErrors';
 import { useLanguage } from '../../context/LanguageContext';
-import type { CouponItem } from '../../types/commerce';
+import type { CouponItem, Order } from '../../types/commerce';
 
 interface AdminCouponsTabProps {
   coupons: CouponItem[];
+  orders?: Order[];
   showOnHomepage: boolean;
   onRefresh: () => Promise<void>;
   showToast: (text: string, tone?: 'info' | 'success' | 'error') => void;
@@ -20,6 +21,7 @@ interface AdminCouponsTabProps {
 
 export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
   coupons,
+  orders = [],
   showOnHomepage,
   onRefresh,
   showToast,
@@ -33,6 +35,8 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
     maxDiscount: '1000',
     badgeText: '',
     description: '',
+    expiresAt: '',
+    usageLimit: '',
   });
   const [busy, setBusy] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -119,6 +123,8 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         description: form.description.trim() || undefined,
         isActive: true,
         publicOnHomepage: showOnHomepage,
+        expiresAt: form.expiresAt.trim() || undefined,
+        usageLimit: form.usageLimit !== '' ? Number(form.usageLimit) : undefined,
       });
       setForm({
         code: '',
@@ -128,6 +134,8 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         maxDiscount: '1000',
         badgeText: '',
         description: '',
+        expiresAt: '',
+        usageLimit: '',
       });
       showToast('Coupon saved to Firestore and synced with checkout lookup.', 'success');
       await onRefresh();
@@ -331,10 +339,36 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
               className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
             />
           </div>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-xs font-semibold text-[#334155] mb-1">Description</label>
+          <div>
+            <label className="block text-xs font-semibold text-[#334155] mb-1">
+              {lang === 'bn' ? 'মেয়াদোত্তীর্ণের তারিখ (ঐচ্ছিক)' : 'Expiry Date (optional)'}
+            </label>
             <input
-              placeholder="Short customer note about this offer"
+              type="date"
+              value={form.expiresAt}
+              onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))}
+              className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#334155] mb-1">
+              {lang === 'bn' ? 'ব্যবহারের সীমা (ঐচ্ছিক)' : 'Usage Limit (optional)'}
+            </label>
+            <input
+              type="number"
+              min={1}
+              placeholder="e.g. 50"
+              value={form.usageLimit}
+              onChange={(e) => setForm((f) => ({ ...f, usageLimit: e.target.value }))}
+              className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
+            />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label className="block text-xs font-semibold text-[#334155] mb-1">
+              {lang === 'bn' ? 'বিবরণ' : 'Description'}
+            </label>
+            <input
+              placeholder={lang === 'bn' ? 'অফার সম্পর্কে সংক্ষিপ্ত নোট' : 'Short customer note about this offer'}
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
@@ -360,34 +394,61 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {coupons.map((coupon) => (
+            {coupons.map((coupon) => {
+              const usedCount = orders.filter(
+                (o) =>
+                  o.status !== 'Cancelled' &&
+                  (o.couponCode || '').toUpperCase() === coupon.code.toUpperCase()
+              ).length;
+              const isExpired = Boolean(
+                coupon.expiresAt && new Date(`${coupon.expiresAt}T23:59:59`).getTime() < Date.now()
+              );
+              const isLimitReached = Boolean(
+                typeof coupon.usageLimit === 'number' && coupon.usageLimit > 0 && usedCount >= coupon.usageLimit
+              );
+              return (
               <div
                 key={coupon.id}
                 className={`rounded-xl border border-dashed p-4 space-y-2.5 ${
-                  coupon.isActive
+                  coupon.isActive && !isExpired && !isLimitReached
                     ? 'border-[#FA8900] bg-[#FFFBEB]'
                     : 'border-[#CBD5E1] bg-[#F8FAFC] opacity-75'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-base font-extrabold text-[#B12704]">
                         {coupon.code}
                       </span>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          coupon.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-200 text-slate-600'
+                          isExpired
+                            ? 'bg-red-100 text-red-700'
+                            : isLimitReached
+                              ? 'bg-amber-100 text-amber-800'
+                              : coupon.isActive
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-200 text-slate-600'
                         }`}
                       >
-                        {coupon.isActive ? 'Active' : 'Paused'}
+                        {isExpired
+                          ? lang === 'bn' ? 'মেয়াদ শেষ' : 'Expired'
+                          : isLimitReached
+                            ? lang === 'bn' ? 'সীমা পূর্ণ' : 'Limit Reached'
+                            : coupon.isActive
+                              ? lang === 'bn' ? 'সক্রিয়' : 'Active'
+                              : lang === 'bn' ? 'বন্ধ' : 'Paused'}
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-[#78350F] mt-0.5">
-                      {coupon.badgeText} · Min order {formatBDT(coupon.minSubtotal)}
+                    <p className="text-xs font-semibold text-[#78350F] mt-0.5 tabular-nums">
+                      {coupon.badgeText} · {lang === 'bn' ? 'সর্বনিম্ন' : 'Min order'} {formatBDT(coupon.minSubtotal)}
                       {coupon.maxDiscount ? ` · Cap ${formatBDT(coupon.maxDiscount)}` : ''}
+                    </p>
+                    <p className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
+                      {lang === 'bn' ? `ব্যবহার: ${usedCount}` : `Used: ${usedCount}`}
+                      {coupon.usageLimit ? ` / ${coupon.usageLimit}` : ''}
+                      {coupon.expiresAt ? ` · ${lang === 'bn' ? 'মেয়াদ:' : 'Expires:'} ${coupon.expiresAt}` : ''}
                     </p>
                     <p className="text-xs text-[#475569] mt-0.5">{coupon.description}</p>
                   </div>
@@ -441,7 +502,8 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

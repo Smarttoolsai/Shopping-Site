@@ -20,9 +20,8 @@ import { ProductCard } from '../components/ProductCard';
 import { RevealSection } from '../components/RevealSection';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { useAppearanceOverrides } from '../utils/appearance';
 import { formatBDT } from '../utils/commerce';
-
-const HERO_SLIDE_COUNT = 3;
 
 export const HomePage: React.FC = () => {
   const {
@@ -39,8 +38,9 @@ export const HomePage: React.FC = () => {
     setAppliedCouponCode,
   } = useStore();
   const { t, lang } = useLanguage();
+  const appearanceOverrides = useAppearanceOverrides();
 
-  const heroSlides = [
+  const defaultHeroSlides = [
     {
       id: 'fashion',
       eyebrow: t.home.heroSlide1Badge,
@@ -87,6 +87,22 @@ export const HomePage: React.FC = () => {
           : 'Matte slate ceramic pour-over coffee set and steel tumbler on natural oak tray',
     },
   ];
+
+  const heroSlides =
+    appearanceOverrides.heroSlides && appearanceOverrides.heroSlides.length > 0
+      ? appearanceOverrides.heroSlides.map((s, idx) => ({
+          id: s.id || `custom-${idx}`,
+          eyebrow: s.eyebrow || t.home.heroSlide1Badge,
+          headline: s.headline,
+          subtitle: s.subtitle,
+          ctaLabel: s.ctaLabel || t.home.heroSlide1Cta,
+          ctaTo: s.ctaTo || '/search',
+          secondaryLabel: s.secondaryLabel || t.nav.todaysDeals,
+          secondaryTo: s.secondaryTo || '/search?tag=deal',
+          image: s.imageUrl || defaultHeroSlides[idx % defaultHeroSlides.length].image,
+          imageAlt: s.headline,
+        }))
+      : defaultHeroSlides;
 
   const categoryTiles = [
     {
@@ -136,17 +152,25 @@ export const HomePage: React.FC = () => {
     'Shop fashion, electronics, watches, beauty, and home essentials online at BazarMart BD with Cash on Delivery across Bangladesh.'
   );
 
+  const slideCount = heroSlides.length;
+
+  useEffect(() => {
+    if (heroIdx >= slideCount) {
+      setHeroIdx(0);
+    }
+  }, [heroIdx, slideCount]);
+
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
+    if (prefersReduced || slideCount <= 1) return;
     const id = window.setInterval(() => {
       if (document.hidden) return;
-      setHeroIdx((prev) => (prev + 1) % HERO_SLIDE_COUNT);
+      setHeroIdx((prev) => (prev + 1) % slideCount);
     }, 6500);
     return () => window.clearInterval(id);
-  }, []);
+  }, [slideCount]);
 
   const handleHeroTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -164,7 +188,7 @@ export const HomePage: React.FC = () => {
     );
   };
 
-  const activeSlide = heroSlides[heroIdx];
+  const activeSlide = heroSlides[heroIdx] || heroSlides[0];
   const hasDemoItems = products.some((p) => p.isSampleData);
 
   // Deduplicate products across homepage rows so visitors see fresh items in each section

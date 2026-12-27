@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Boxes,
   CheckCircle2,
   Copy,
   Database,
   Download,
   FolderTree,
+  Globe,
+  ImagePlus,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -32,6 +36,9 @@ import { BrandLogo } from '../components/BrandLogo';
 import { AdminCouponsTab } from '../components/admin/AdminCouponsTab';
 import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
+import { AdminAnalyticsPanel } from '../components/admin/AdminAnalyticsPanel';
+import { AdminAppearanceTab } from '../components/admin/AdminAppearanceTab';
+import { ImageUploadButton } from '../components/admin/ImageUploadButton';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
 import { adminEnsureReceiptForOrder, adminFetchAllReceiptsMap } from '../utils/receiptDb';
@@ -86,6 +93,7 @@ type AdminTab =
   | 'categories'
   | 'coupons'
   | 'blog'
+  | 'appearance'
   | 'customers'
   | 'messages'
   | 'inventory'
@@ -104,6 +112,24 @@ const PAYMENT_STATUSES: Array<{ value: OrderPaymentStatus; label: string }> = [
 
 type CustomerRow = CustomerProfile & { orderCount: number };
 
+type ProductVariantDraft = {
+  id: string;
+  type: 'color' | 'size' | 'edition';
+  label: string;
+  value: string;
+  hex?: string;
+};
+
+type ProductImageDraft = {
+  url: string;
+  alt: string;
+};
+
+type ProductSpecDraft = {
+  label: string;
+  value: string;
+};
+
 const EMPTY_PROD_FORM = {
   id: '',
   name: '',
@@ -118,6 +144,13 @@ const EMPTY_PROD_FORM = {
   stock: '10',
   description: '',
   imageUrl: '',
+  images: [{ url: '', alt: '' }] as ProductImageDraft[],
+  features: [] as string[],
+  specs: [] as ProductSpecDraft[],
+  variants: [] as ProductVariantDraft[],
+  deliveryEstimateDhaka: '',
+  deliveryEstimateOutside: '',
+  returnWindowDays: '7',
   tags: ['new'] as string[],
   isArchived: false,
 };
@@ -168,7 +201,7 @@ export const AdminDashboardPage: React.FC = () => {
     navigate,
     showToast,
   } = useStore();
-  const { t, lang } = useLanguage();
+  const { t, lang, toggleLang } = useLanguage();
   usePageSeo('Admin Dashboard', 'Allowlisted BazarMart BD store administration portal.');
 
   const [emailInput, setEmailInput] = useState('');
@@ -378,13 +411,18 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const prodImageUrlValid = isValidImageUrl(prodForm.imageUrl);
+  const invalidGalleryUrls = prodForm.images.some(
+    (img) => img.url.trim() !== '' && !isValidImageUrl(img.url)
+  );
+  const prodImageUrlValid = !invalidGalleryUrls;
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prodImageUrlValid) {
       showToast(
-        'Product image must be an https:// URL or a bundled /assets/ or /src/assets/ path. Base64/data URLs are blocked.',
+        lang === 'bn'
+          ? 'ছবির লিংক অবশ্যই https:// অথবা /assets/ হতে হবে। Base64/data URL গ্রহণযোগ্য নয়।'
+          : 'Product images must be https:// URLs or bundled /assets/ or /src/assets/ paths. Base64/data URLs are blocked.',
         'error'
       );
       return;
@@ -392,6 +430,36 @@ export const AdminDashboardPage: React.FC = () => {
     setProdBusy(true);
     try {
       const cat = categories.find((c) => c.slug === prodForm.categorySlug);
+      const cleanedImages = prodForm.images
+        .map((img) => ({
+          url: img.url.trim(),
+          alt: img.alt.trim() || prodForm.name.trim(),
+        }))
+        .filter((img) => Boolean(img.url))
+        .slice(0, 6);
+      const cleanedFeatures = prodForm.features
+        .map((f) => f.trim())
+        .filter(Boolean)
+        .slice(0, 12);
+      const cleanedSpecs = prodForm.specs
+        .map((s) => ({ label: s.label.trim(), value: s.value.trim() }))
+        .filter((s) => s.label && s.value)
+        .slice(0, 20);
+      const cleanedVariants = prodForm.variants
+        .map((v, idx) => ({
+          id: v.id || `var-${idx + 1}`,
+          type: v.type,
+          label: v.label.trim(),
+          value: (v.value || v.label).trim(),
+          hex: v.hex?.trim() || undefined,
+        }))
+        .filter((v) => v.label)
+        .slice(0, 16);
+      const parsedReturnDays =
+        prodForm.returnWindowDays.trim() === ''
+          ? undefined
+          : Math.min(365, Math.max(0, Math.round(Number(prodForm.returnWindowDays) || 0)));
+
       await adminSaveProduct({
         id: prodForm.id || undefined,
         name: prodForm.name,
@@ -406,11 +474,27 @@ export const AdminDashboardPage: React.FC = () => {
         applicableExpenses: Number(prodForm.applicableExpenses || 0),
         stock: Number(prodForm.stock || 0),
         description: prodForm.description,
-        imageUrl: prodForm.imageUrl.trim(),
+        imageUrl: cleanedImages[0]?.url || '',
+        images: cleanedImages,
+        features: cleanedFeatures,
+        specs: cleanedSpecs,
+        variants: cleanedVariants,
+        deliveryEstimateDhaka: prodForm.deliveryEstimateDhaka.trim() || undefined,
+        deliveryEstimateOutside: prodForm.deliveryEstimateOutside.trim() || undefined,
+        returnWindowDays: parsedReturnDays,
         tags: prodForm.tags as PublicProduct['tags'],
         isArchived: prodForm.isArchived,
       });
-      showToast(prodForm.id ? 'Product updated.' : 'Product created.', 'success');
+      showToast(
+        prodForm.id
+          ? lang === 'bn'
+            ? 'প্রোডাক্ট আপডেট হয়েছে।'
+            : 'Product updated.'
+          : lang === 'bn'
+            ? 'নতুন প্রোডাক্ট তৈরি হয়েছে।'
+            : 'Product created.',
+        'success'
+      );
       setProdForm(EMPTY_PROD_FORM);
       await syncAll();
     } catch (err) {
@@ -430,6 +514,10 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   const handleEditProduct = (p: AdminProduct) => {
+    const gallery: ProductImageDraft[] =
+      p.images && p.images.length > 0
+        ? p.images.slice(0, 6).map((img) => ({ url: img.url || '', alt: img.alt || p.name }))
+        : [{ url: '', alt: '' }];
     setProdForm({
       id: p.id,
       name: p.name,
@@ -443,7 +531,22 @@ export const AdminDashboardPage: React.FC = () => {
       applicableExpenses: String(p.applicableExpenses),
       stock: String(p.stock),
       description: p.description,
-      imageUrl: p.images[0]?.url || '',
+      imageUrl: gallery[0]?.url || '',
+      images: gallery,
+      features: Array.isArray(p.features) ? [...p.features] : [],
+      specs: Array.isArray(p.specs) ? p.specs.map((s) => ({ label: s.label, value: s.value })) : [],
+      variants: Array.isArray(p.variants)
+        ? p.variants.map((v, idx) => ({
+            id: v.id || `var-${idx + 1}`,
+            type: v.type === 'size' || v.type === 'edition' ? v.type : 'color',
+            label: v.label,
+            value: v.value || v.label,
+            hex: v.hex || '',
+          }))
+        : [],
+      deliveryEstimateDhaka: p.deliveryEstimateDhaka || '',
+      deliveryEstimateOutside: p.deliveryEstimateOutside || '',
+      returnWindowDays: String(p.returnWindowDays ?? 7),
       tags: [...p.tags],
       isArchived: Boolean(p.isArchived),
     });
@@ -1179,10 +1282,11 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'categories', label: t.admin.tabCategories, icon: FolderTree },
     { id: 'coupons', label: t.admin.tabCoupons, icon: Tag, badge: stats.activeCoupons },
     { id: 'blog', label: t.admin.tabBlog, icon: Newspaper, badge: stats.totalBlogPosts },
+    { id: 'appearance', label: lang === 'bn' ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social', icon: ImagePlus },
     { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
     { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
     { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
-    { id: 'supplier', label: 'ShopeMart (Manual)', icon: Plug },
+    { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার (ম্যানুয়াল)' : 'ShopeMart (Manual)', icon: Plug },
     { id: 'migration', label: t.admin.tabMigration, icon: Database },
     { id: 'settings', label: t.admin.tabSettings, icon: Settings },
   ];
@@ -1203,7 +1307,16 @@ export const AdminDashboardPage: React.FC = () => {
             </h1>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleLang}
+            aria-label={lang === 'bn' ? 'Switch to English' : 'বাংলায় পরিবর্তন করুন'}
+            className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] inline-flex items-center gap-1.5"
+          >
+            <Globe className="w-3.5 h-3.5 text-[#1D4ED8]" />
+            <span>{lang === 'bn' ? 'EN' : 'বাংলা'}</span>
+          </button>
           <button
             type="button"
             disabled={dataLoading}
@@ -1300,6 +1413,8 @@ export const AdminDashboardPage: React.FC = () => {
                 ))}
               </div>
 
+              <AdminAnalyticsPanel orders={orders} products={products} />
+
               <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-3">
                 <h2 className="font-display text-base font-bold text-[#0F172A]">
                   {lang === 'bn' ? 'দ্রুত কার্যক্রম' : 'Quick Actions'}
@@ -1328,10 +1443,13 @@ export const AdminDashboardPage: React.FC = () => {
                   <button type="button" onClick={() => setTab('products')} className="h-10 px-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-bold text-[#166534]">
                     + {lang === 'bn' ? 'প্রোডাক্ট যোগ করুন' : 'Add Product'}
                   </button>
+                  <button type="button" onClick={() => setTab('appearance')} className="h-10 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
+                    {lang === 'bn' ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social'}
+                  </button>
                   <button type="button" onClick={() => setTab('blog')} className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#0F172A]">
                     + {lang === 'bn' ? 'ব্লগ লিখুন' : 'Publish Blog / Update'}
                   </button>
-                  <button type="button" onClick={() => setTab('migration')} className="h-10 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
+                  <button type="button" onClick={() => setTab('migration')} className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#334155]">
                     {t.admin.tabMigration}
                   </button>
                 </div>
@@ -1339,13 +1457,17 @@ export const AdminDashboardPage: React.FC = () => {
 
               <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-2">
                 <h2 className="font-display text-base font-bold text-[#0F172A]">
-                  Zero-Cost Architecture Status
+                  {lang === 'bn' ? 'জিরো-কস্ট আর্কিটেকচার স্ট্যাটাস' : 'Zero-Cost Architecture Status'}
                 </h2>
                 <p className="text-sm text-[#475569]">
-                  <strong>Mode:</strong> Firebase Spark / Starter Tier (Client SDK + Cloud Firestore only — no <code className="font-mono text-xs">firebase-admin</code>, no billing, no Firebase Storage).
+                  <strong>{lang === 'bn' ? 'মোড:' : 'Mode:'}</strong>{' '}
+                  {lang === 'bn'
+                    ? 'Firebase Spark / Starter Tier (Client SDK + Cloud Firestore মাত্র — কোনো বাড়তি বিলিং বা Firebase Storage নেই)।'
+                    : 'Firebase Spark / Starter Tier (Client SDK + Cloud Firestore only — no billing, no Firebase Storage).'}
                 </p>
                 <p className="text-sm text-[#475569]">
-                  <strong>ShopeMart Bangladesh:</strong> Not configured — manual fulfillment workflow active.
+                  <strong>ShopeMart Bangladesh:</strong>{' '}
+                  {lang === 'bn' ? 'ম্যানুয়াল ফুলফিলমেন্ট চালু আছে।' : 'Not configured — manual fulfillment workflow active.'}
                 </p>
               </div>
             </>
@@ -1354,6 +1476,7 @@ export const AdminDashboardPage: React.FC = () => {
           {tab === 'coupons' && (
             <AdminCouponsTab
               coupons={coupons}
+              orders={orders}
               showOnHomepage={Boolean(settingsForm.showCouponsOnHomepage)}
               onRefresh={syncAll}
               showToast={showToast}
@@ -1369,61 +1492,462 @@ export const AdminDashboardPage: React.FC = () => {
             />
           )}
 
+          {tab === 'appearance' && <AdminAppearanceTab showToast={showToast} />}
+
           {tab === 'migration' && (
             <AdminMigrationTab onRefresh={syncAll} showToast={showToast} />
           )}
 
           {tab === 'products' && (
             <div className="space-y-6">
-              <form onSubmit={handleSaveProduct} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
+              <form onSubmit={handleSaveProduct} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
                     {prodForm.id ? <Pencil className="w-4 h-4 text-[#1D4ED8]" /> : <Plus className="w-4 h-4 text-[#1D4ED8]" />}
-                    <span>{prodForm.id ? 'Edit Product' : 'Add New Product'}</span>
+                    <span>
+                      {prodForm.id
+                        ? lang === 'bn'
+                          ? 'প্রোডাক্ট এডিট করুন'
+                          : 'Edit Product'
+                        : lang === 'bn'
+                          ? 'নতুন প্রোডাক্ট যোগ করুন'
+                          : 'Add New Product'}
+                    </span>
                   </h2>
                   {prodForm.id && (
                     <button type="button" onClick={() => setProdForm(EMPTY_PROD_FORM)} className="text-xs font-semibold text-[#64748B]">
-                      Cancel Edit
+                      {lang === 'bn' ? 'এডিট বাতিল করুন' : 'Cancel Edit'}
                     </button>
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
-                  <input required placeholder="Product Name" value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                  <input placeholder="SKU (optional)" value={prodForm.sku} onChange={(e) => setProdForm((p) => ({ ...p, sku: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
+                  <input required placeholder={lang === 'bn' ? 'প্রোডাক্টের নাম *' : 'Product Name *'} value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
+                  <input placeholder={lang === 'bn' ? 'SKU (ঐচ্ছিক)' : 'SKU (optional)'} value={prodForm.sku} onChange={(e) => setProdForm((p) => ({ ...p, sku: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
                   <select value={prodForm.categorySlug} onChange={(e) => setProdForm((p) => ({ ...p, categorySlug: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white">
                     {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}{c.isArchived ? ' (Archived)' : ''}</option>)}
                   </select>
-                  <input required type="number" min={1} placeholder="Selling Price (৳)" value={prodForm.sellingPrice} onChange={(e) => setProdForm((p) => ({ ...p, sellingPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder="Original Price (৳, optional)" value={prodForm.originalPrice} onChange={(e) => setProdForm((p) => ({ ...p, originalPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder="Stock Quantity" value={prodForm.stock} onChange={(e) => setProdForm((p) => ({ ...p, stock: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder="Supplier Cost (৳, admin-only)" value={prodForm.supplierCost} onChange={(e) => setProdForm((p) => ({ ...p, supplierCost: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder="Expenses (৳, admin-only)" value={prodForm.applicableExpenses} onChange={(e) => setProdForm((p) => ({ ...p, applicableExpenses: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input placeholder="Brand / Author" value={prodForm.brand} onChange={(e) => setProdForm((p) => ({ ...p, brand: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
+                  <input required type="number" min={1} placeholder={lang === 'bn' ? 'বিক্রয় মূল্য (৳) *' : 'Selling Price (৳) *'} value={prodForm.sellingPrice} onChange={(e) => setProdForm((p) => ({ ...p, sellingPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input type="number" min={0} placeholder={lang === 'bn' ? 'আসল মূল্য (৳, ঐচ্ছিক)' : 'Original Price (৳, optional)'} value={prodForm.originalPrice} onChange={(e) => setProdForm((p) => ({ ...p, originalPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input type="number" min={0} placeholder={lang === 'bn' ? 'স্টক পরিমাণ' : 'Stock Quantity'} value={prodForm.stock} onChange={(e) => setProdForm((p) => ({ ...p, stock: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input type="number" min={0} placeholder={lang === 'bn' ? 'সাপ্লায়ার খরচ (৳, প্রাইভেট)' : 'Supplier Cost (৳, admin-only)'} value={prodForm.supplierCost} onChange={(e) => setProdForm((p) => ({ ...p, supplierCost: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input type="number" min={0} placeholder={lang === 'bn' ? 'অন্যান্য খরচ (৳, প্রাইভেট)' : 'Expenses (৳, admin-only)'} value={prodForm.applicableExpenses} onChange={(e) => setProdForm((p) => ({ ...p, applicableExpenses: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
+                  <input placeholder={lang === 'bn' ? 'ব্র্যান্ড / লেখক' : 'Brand / Author'} value={prodForm.brand} onChange={(e) => setProdForm((p) => ({ ...p, brand: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
 
-                  <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+                  <input
+                    placeholder={lang === 'bn' ? 'সাবক্যাটাগরি (ঐচ্ছিক)' : 'Subcategory (optional)'}
+                    value={prodForm.subcategory}
+                    onChange={(e) => setProdForm((p) => ({ ...p, subcategory: e.target.value }))}
+                    className="h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                  <input
+                    placeholder={lang === 'bn' ? 'ঢাকায় ডেলিভারি সময় (যেমন: ১-২ দিন)' : 'Dhaka Delivery (e.g. 1-2 days)'}
+                    value={prodForm.deliveryEstimateDhaka}
+                    onChange={(e) => setProdForm((p) => ({ ...p, deliveryEstimateDhaka: e.target.value }))}
+                    className="h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                  <input
+                    placeholder={lang === 'bn' ? 'ঢাকার বাইরে ডেলিভারি (যেমন: ৩-৫ দিন)' : 'Outside Dhaka Delivery (e.g. 3-5 days)'}
+                    value={prodForm.deliveryEstimateOutside}
+                    onChange={(e) => setProdForm((p) => ({ ...p, deliveryEstimateOutside: e.target.value }))}
+                    className="h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+
+                  <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+                    <label htmlFor="prod-return-days" className="text-xs font-semibold text-[#475569] whitespace-nowrap">
+                      {lang === 'bn' ? 'রিটার্ন (দিন):' : 'Return (days):'}
+                    </label>
                     <input
-                      placeholder="Primary Image URL (https://... or /src/assets/... or /assets/...)"
-                      value={prodForm.imageUrl}
-                      onChange={(e) => setProdForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                      className={`w-full h-10 px-3 rounded-lg border ${
-                        prodImageUrlValid ? 'border-[#CBD5E1]' : 'border-red-400 bg-red-50'
-                      }`}
+                      id="prod-return-days"
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={prodForm.returnWindowDays}
+                      onChange={(e) => setProdForm((p) => ({ ...p, returnWindowDays: e.target.value }))}
+                      className="h-10 w-24 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
                     />
+                  </div>
+
+                  {/* Multi-Image Gallery Editor (up to 6 images) */}
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#0F172A]">
+                          {lang === 'bn' ? 'প্রোডাক্ট গ্যালারি (সর্বোচ্চ ৬টি ছবি)' : 'Product Gallery (Up to 6 Images)'}
+                        </p>
+                        <p className="text-[11px] text-[#64748B]">
+                          {lang === 'bn'
+                            ? 'সরাসরি আপলোড বা https:// লিংক দিন। ১ম ছবিটি মূল থাম্বনেইল হিসেবে দেখাবে।'
+                            : 'Upload directly or paste an https:// URL. The first image is the primary thumbnail.'}
+                        </p>
+                      </div>
+                      {prodForm.images.length < 6 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProdForm((p) => ({
+                              ...p,
+                              images: [...p.images, { url: '', alt: p.name || '' }],
+                            }))
+                          }
+                          className="h-8 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{lang === 'bn' ? 'ছবি যোগ করুন' : 'Add Image'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {prodForm.images.map((img, idx) => {
+                        const rowValid = !img.url.trim() || isValidImageUrl(img.url);
+                        return (
+                          <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                            <div className="w-10 h-10 rounded-lg border border-[#E2E8F0] bg-white overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold text-[#94A3B8]">
+                              {img.url.trim() && rowValid ? (
+                                <img
+                                  src={img.url.trim()}
+                                  alt={img.alt || `Preview ${idx + 1}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span>#{idx + 1}</span>
+                              )}
+                            </div>
+                            <input
+                              placeholder={
+                                idx === 0
+                                  ? lang === 'bn'
+                                    ? 'মূল ছবির URL (https://...)'
+                                    : 'Primary Image URL (https://...)'
+                                  : lang === 'bn'
+                                    ? `অতিরিক্ত ছবি #${idx + 1} URL`
+                                    : `Extra Image #${idx + 1} URL`
+                              }
+                              value={img.url}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProdForm((p) => {
+                                  const next = [...p.images];
+                                  next[idx] = { ...next[idx], url: val };
+                                  return { ...p, images: next, imageUrl: next[0]?.url || '' };
+                                });
+                              }}
+                              className={`flex-1 min-w-[180px] h-9 px-3 rounded-lg border text-xs bg-white ${
+                                rowValid ? 'border-[#CBD5E1]' : 'border-red-400 bg-red-50'
+                              }`}
+                            />
+                            <ImageUploadButton
+                              compact
+                              onUploaded={(url) =>
+                                setProdForm((p) => {
+                                  const next = [...p.images];
+                                  next[idx] = { ...next[idx], url };
+                                  return { ...p, images: next, imageUrl: next[0]?.url || '' };
+                                })
+                              }
+                              onError={(msg) => showToast(msg, 'error')}
+                            />
+                            {idx > 0 && (
+                              <button
+                                type="button"
+                                aria-label="Move image up"
+                                onClick={() =>
+                                  setProdForm((p) => {
+                                    const next = [...p.images];
+                                    [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                    return { ...p, images: next, imageUrl: next[0]?.url || '' };
+                                  })
+                                }
+                                className="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] flex items-center justify-center text-[#475569]"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {idx < prodForm.images.length - 1 && (
+                              <button
+                                type="button"
+                                aria-label="Move image down"
+                                onClick={() =>
+                                  setProdForm((p) => {
+                                    const next = [...p.images];
+                                    [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                    return { ...p, images: next, imageUrl: next[0]?.url || '' };
+                                  })
+                                }
+                                className="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] flex items-center justify-center text-[#475569]"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {prodForm.images.length > 1 && (
+                              <button
+                                type="button"
+                                aria-label="Remove image"
+                                onClick={() =>
+                                  setProdForm((p) => {
+                                    const next = p.images.filter((_, i) => i !== idx);
+                                    return { ...p, images: next, imageUrl: next[0]?.url || '' };
+                                  })
+                                }
+                                className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
                     {!prodImageUrlValid && (
                       <p className="text-[11px] font-semibold text-red-600">
-                        Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed (no base64/data URLs or http://).
+                        {lang === 'bn'
+                          ? 'শুধুমাত্র https:// URL অথবা /assets/ ও /src/assets/ পাথ ব্যবহার করা যাবে।'
+                          : 'Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed (no base64/data URLs or http://).'}
                       </p>
                     )}
                     <p className="text-[11px] text-[#64748B]">
-                      Supplier cost &amp; expenses are saved separately in admin-only <code className="font-mono">productCosts</code>.
+                      {lang === 'bn'
+                        ? 'সাপ্লায়ার খরচ ও অন্যান্য খরচ আলাদাভাবে প্রাইভেট productCosts কালেকশনে সংরক্ষিত হয়।'
+                        : 'Supplier cost & expenses are saved separately in admin-only productCosts.'}
                     </p>
                   </div>
 
-                  <input placeholder="Short description" value={prodForm.description} onChange={(e) => setProdForm((p) => ({ ...p, description: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] sm:col-span-2 lg:col-span-3" />
+                  {/* Multi-line Description */}
+                  <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <label htmlFor="prod-desc" className="font-semibold text-[#334155]">
+                        {lang === 'bn' ? 'বিস্তারিত বিবরণ' : 'Full Description'}
+                      </label>
+                      <span className="text-[11px] text-[#64748B] tabular-nums">
+                        {prodForm.description.length}/1500
+                      </span>
+                    </div>
+                    <textarea
+                      id="prod-desc"
+                      rows={3}
+                      maxLength={1500}
+                      placeholder={
+                        lang === 'bn'
+                          ? 'পণ্যের মান, ব্যবহারবিধি ও গুরুত্বপূর্ণ তথ্য লিখুন...'
+                          : 'Write product quality, usage details, and key information...'
+                      }
+                      value={prodForm.description}
+                      onChange={(e) => setProdForm((p) => ({ ...p, description: e.target.value }))}
+                      className="w-full p-3 rounded-lg border border-[#CBD5E1] text-sm"
+                    />
+                  </div>
+
+                  {/* Variants Editor */}
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#0F172A]">
+                        {lang === 'bn' ? `ভ্যারিয়েন্ট (${prodForm.variants.length}/16)` : `Variants (${prodForm.variants.length}/16)`}
+                      </p>
+                      {prodForm.variants.length < 16 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProdForm((p) => ({
+                              ...p,
+                              variants: [
+                                ...p.variants,
+                                { id: `var-${Date.now()}`, type: 'size', label: '', value: '', hex: '' },
+                              ],
+                            }))
+                          }
+                          className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{lang === 'bn' ? 'ভ্যারিয়েন্ট যোগ করুন' : 'Add Variant'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {prodForm.variants.map((v, idx) => (
+                      <div key={v.id} className="grid grid-cols-12 gap-2 items-center">
+                        <select
+                          value={v.type}
+                          onChange={(e) =>
+                            setProdForm((p) => {
+                              const next = [...p.variants];
+                              next[idx] = { ...next[idx], type: e.target.value as 'color' | 'size' | 'edition' };
+                              return { ...p, variants: next };
+                            })
+                          }
+                          className="col-span-4 sm:col-span-2 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-xs"
+                        >
+                          <option value="size">Size</option>
+                          <option value="color">Color</option>
+                          <option value="edition">Edition</option>
+                        </select>
+                        <input
+                          placeholder={lang === 'bn' ? 'লেবেল (যেমন: XL / Black)' : 'Label (e.g. XL / Black)'}
+                          value={v.label}
+                          onChange={(e) =>
+                            setProdForm((p) => {
+                              const next = [...p.variants];
+                              next[idx] = { ...next[idx], label: e.target.value, value: e.target.value };
+                              return { ...p, variants: next };
+                            })
+                          }
+                          className="col-span-6 sm:col-span-6 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
+                        />
+                        {v.type === 'color' ? (
+                          <input
+                            type="text"
+                            placeholder="#000000"
+                            value={v.hex || ''}
+                            onChange={(e) =>
+                              setProdForm((p) => {
+                                const next = [...p.variants];
+                                next[idx] = { ...next[idx], hex: e.target.value };
+                                return { ...p, variants: next };
+                              })
+                            }
+                            className="col-span-10 sm:col-span-3 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono"
+                          />
+                        ) : (
+                          <span className="hidden sm:block sm:col-span-3" />
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Remove variant"
+                          onClick={() =>
+                            setProdForm((p) => ({
+                              ...p,
+                              variants: p.variants.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="col-span-2 sm:col-span-1 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Features / Highlights Editor */}
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#0F172A]">
+                        {lang === 'bn' ? `হাইলাইট / ফিচার (${prodForm.features.length}/12)` : `Highlights / Features (${prodForm.features.length}/12)`}
+                      </p>
+                      {prodForm.features.length < 12 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProdForm((p) => ({ ...p, features: [...p.features, ''] }))
+                          }
+                          className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{lang === 'bn' ? 'ফিচার যোগ করুন' : 'Add Feature'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {prodForm.features.map((feat, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          maxLength={160}
+                          placeholder={lang === 'bn' ? 'মূল বৈশিষ্ট্য লিখুন...' : 'Enter a key bullet point...'}
+                          value={feat}
+                          onChange={(e) =>
+                            setProdForm((p) => {
+                              const next = [...p.features];
+                              next[idx] = e.target.value;
+                              return { ...p, features: next };
+                            })
+                          }
+                          className="flex-1 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove feature"
+                          onClick={() =>
+                            setProdForm((p) => ({
+                              ...p,
+                              features: p.features.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Specs Editor */}
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#0F172A]">
+                        {lang === 'bn' ? `স্পেসিফিকেশন (${prodForm.specs.length}/20)` : `Specifications (${prodForm.specs.length}/20)`}
+                      </p>
+                      {prodForm.specs.length < 20 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProdForm((p) => ({
+                              ...p,
+                              specs: [...p.specs, { label: '', value: '' }],
+                            }))
+                          }
+                          className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{lang === 'bn' ? 'স্পেক যোগ করুন' : 'Add Spec'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {prodForm.specs.map((spec, idx) => (
+                      <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <input
+                          maxLength={60}
+                          placeholder={lang === 'bn' ? 'নাম (যেমন: ম্যাটেরিয়াল)' : 'Label (e.g. Material)'}
+                          value={spec.label}
+                          onChange={(e) =>
+                            setProdForm((p) => {
+                              const next = [...p.specs];
+                              next[idx] = { ...next[idx], label: e.target.value };
+                              return { ...p, specs: next };
+                            })
+                          }
+                          className="w-full sm:w-44 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
+                        />
+                        <input
+                          maxLength={140}
+                          placeholder={lang === 'bn' ? 'মান (যেমন: ১০০% কটন)' : 'Value (e.g. 100% Cotton)'}
+                          value={spec.value}
+                          onChange={(e) =>
+                            setProdForm((p) => {
+                              const next = [...p.specs];
+                              next[idx] = { ...next[idx], value: e.target.value };
+                              return { ...p, specs: next };
+                            })
+                          }
+                          className="flex-1 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove spec"
+                          onClick={() =>
+                            setProdForm((p) => ({
+                              ...p,
+                              specs: p.specs.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
 
                   <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-4">
-                    <span className="text-xs font-semibold text-[#475569]">Tags:</span>
+                    <span className="text-xs font-semibold text-[#475569]">{lang === 'bn' ? 'ট্যাগ:' : 'Tags:'}</span>
                     {PRODUCT_TAGS.map((tag) => {
                       const active = prodForm.tags.includes(tag);
                       return (
@@ -1450,12 +1974,22 @@ export const AdminDashboardPage: React.FC = () => {
                         onChange={(e) => setProdForm((p) => ({ ...p, isArchived: e.target.checked }))}
                         className="accent-amber-600"
                       />
-                      <span>Archived (hidden from storefront)</span>
+                      <span>{lang === 'bn' ? 'আর্কাইভ (স্টোরফ্রন্টে লুকানো)' : 'Archived (hidden from storefront)'}</span>
                     </label>
                   </div>
                 </div>
                 <button type="submit" disabled={prodBusy || !prodImageUrlValid} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
-                  {prodBusy ? 'Saving...' : prodForm.id ? 'Update Product' : 'Save Product'}
+                  {prodBusy
+                    ? lang === 'bn'
+                      ? 'সংরক্ষণ হচ্ছে...'
+                      : 'Saving...'
+                    : prodForm.id
+                      ? lang === 'bn'
+                        ? 'প্রোডাক্ট আপডেট করুন'
+                        : 'Update Product'
+                      : lang === 'bn'
+                        ? 'প্রোডাক্ট সেভ করুন'
+                        : 'Save Product'}
                 </button>
               </form>
 
@@ -2189,30 +2723,169 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'settings' && (
-            <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#0F172A]">Store, Delivery &amp; Homepage Controls</h2>
+            <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
+              <h2 className="font-display text-lg font-bold text-[#0F172A]">
+                {lang === 'bn' ? 'স্টোর, ব্র্যান্ড, ডেলিভারি ও হোমপেজ সেটিংস' : 'Store, Brand, Delivery & Homepage Controls'}
+              </h2>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div className="sm:col-span-2 pb-1 border-b border-[#F1F5F9]">
+                  <p className="text-xs font-bold text-[#0F172A]">
+                    {lang === 'bn' ? 'ব্র্যান্ড ও যোগাযোগের তথ্য (লাইভ Firestore)' : 'Brand & Contact Info (Live Firestore)'}
+                  </p>
+                </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">Inside Dhaka Delivery (৳)</label>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'স্টোরের নাম' : 'Store Name'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={settingsForm.storeName || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, storeName: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'ডোমেইন' : 'Store Domain'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={settingsForm.domain || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, domain: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'ট্যাগলাইন' : 'Tagline'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={settingsForm.tagline || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, tagline: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'সাপোর্ট ফোন নম্বর' : 'Support Phone Display'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="+880 1XXX-XXXXXX"
+                    value={settingsForm.supportPhoneDisplay || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, supportPhoneDisplay: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'WhatsApp নম্বর' : 'WhatsApp Number Display'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="+880 1XXX-XXXXXX"
+                    value={settingsForm.supportWhatsAppDisplay || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, supportWhatsAppDisplay: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'সাপোর্ট ইমেইল' : 'Support Email Display'}
+                  </label>
+                  <input
+                    type="email"
+                    maxLength={120}
+                    placeholder="support@yourdomain.com"
+                    value={settingsForm.supportEmailDisplay || ''}
+                    onChange={(e) => setSettingsForm((s) => ({ ...s, supportEmailDisplay: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap gap-5 text-xs text-[#334155]">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsForm.isPhoneConfigured)}
+                      onChange={(e) => setSettingsForm((s) => ({ ...s, isPhoneConfigured: e.target.checked }))}
+                      className="w-4 h-4 accent-[#1D4ED8]"
+                    />
+                    <span>{lang === 'bn' ? 'ফোন নম্বর যাচাইকৃত' : 'Phone Verified'}</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsForm.isWhatsAppConfigured)}
+                      onChange={(e) => setSettingsForm((s) => ({ ...s, isWhatsAppConfigured: e.target.checked }))}
+                      className="w-4 h-4 accent-[#1D4ED8]"
+                    />
+                    <span>{lang === 'bn' ? 'WhatsApp সক্রিয়' : 'WhatsApp Active'}</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsForm.isEmailVerified)}
+                      onChange={(e) => setSettingsForm((s) => ({ ...s, isEmailVerified: e.target.checked }))}
+                      className="w-4 h-4 accent-[#1D4ED8]"
+                    />
+                    <span>{lang === 'bn' ? 'ইমেইল যাচাইকৃত' : 'Email Verified'}</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-emerald-800">
+                    <input
+                      type="checkbox"
+                      checked={settingsForm.codEnabled !== false}
+                      onChange={(e) => setSettingsForm((s) => ({ ...s, codEnabled: e.target.checked }))}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <span>{lang === 'bn' ? 'ক্যাশ অন ডেলিভারি (COD) চালু' : 'Cash on Delivery (COD) Enabled'}</span>
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2 pt-3 pb-1 border-b border-[#F1F5F9]">
+                  <p className="text-xs font-bold text-[#0F172A]">
+                    {lang === 'bn' ? 'ডেলিভারি চার্জ ও রিটার্ন নীতিমালা' : 'Delivery Charges & Return Policy'}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'ঢাকার ভেতরে ডেলিভারি (৳)' : 'Inside Dhaka Delivery (৳)'}
+                  </label>
                   <input type="number" min={0} value={settingsForm.deliveryChargeInsideDhaka} onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryChargeInsideDhaka: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">Outside Dhaka Delivery (৳)</label>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'ঢাকার বাইরে ডেলিভারি (৳)' : 'Outside Dhaka Delivery (৳)'}
+                  </label>
                   <input type="number" min={0} value={settingsForm.deliveryChargeOutsideDhaka} onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryChargeOutsideDhaka: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">Free Delivery Threshold (৳)</label>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'ফ্রি ডেলিভারি ন্যূনতম অর্ডার (৳)' : 'Free Delivery Threshold (৳)'}
+                  </label>
                   <input type="number" min={0} value={settingsForm.freeDeliveryThreshold} onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryThreshold: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">Return Window (Days)</label>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'রিটার্ন সময়সীমা (দিন)' : 'Return Window (Days)'}
+                  </label>
                   <input type="number" min={0} value={settingsForm.defaultReturnDays} onChange={(e) => setSettingsForm((s) => ({ ...s, defaultReturnDays: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                 </div>
                 <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
                   <div>
-                    <p className="text-xs font-bold text-[#0F172A]">Delivery Rate Verification Status</p>
+                    <p className="text-xs font-bold text-[#0F172A]">
+                      {lang === 'bn' ? 'ডেলিভারি রেট যাচাইয়ের অবস্থা' : 'Delivery Rate Verification Status'}
+                    </p>
                     <p className="text-[11px] text-[#64748B]">
-                      Keep unverified rates marked as pending until confirmed with your courier or supplier.
+                      {lang === 'bn'
+                        ? 'কুরিয়ার বা সাপ্লায়ারের সাথে নিশ্চিত না হওয়া পর্যন্ত Pending রাখুন।'
+                        : 'Keep unverified rates marked as pending until confirmed with your courier or supplier.'}
                     </p>
                   </div>
                   <span
@@ -2222,7 +2895,13 @@ export const AdminDashboardPage: React.FC = () => {
                         : 'bg-amber-50 border-amber-200 text-amber-800'
                     }`}
                   >
-                    {settingsForm.deliveryRatesConfirmed ? 'Confirmed Rates' : 'Pending Confirmation'}
+                    {settingsForm.deliveryRatesConfirmed
+                      ? lang === 'bn'
+                        ? 'নিশ্চিতকৃত রেট'
+                        : 'Confirmed Rates'
+                      : lang === 'bn'
+                        ? 'নিশ্চিতকরণ বাকি'
+                        : 'Pending Confirmation'}
                   </span>
                 </div>
                 <div className="sm:col-span-2 space-y-2">
@@ -2233,7 +2912,7 @@ export const AdminDashboardPage: React.FC = () => {
                       onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryEnabled: e.target.checked }))}
                       className="w-4 h-4 accent-[#1D4ED8]"
                     />
-                    <span>Enable Free Delivery Threshold</span>
+                    <span>{lang === 'bn' ? 'ফ্রি ডেলিভারি সুবিধা চালু করুন' : 'Enable Free Delivery Threshold'}</span>
                   </label>
                   <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
                     <input
@@ -2242,12 +2921,12 @@ export const AdminDashboardPage: React.FC = () => {
                       onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryRatesConfirmed: e.target.checked }))}
                       className="w-4 h-4 accent-[#1D4ED8]"
                     />
-                    <span>Mark delivery charges as confirmed by courier/supplier</span>
+                    <span>{lang === 'bn' ? 'কুরিয়ার চার্জ নিশ্চিত হয়েছে হিসেবে চিহ্নিত করুন' : 'Mark delivery charges as confirmed by courier/supplier'}</span>
                   </label>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    Delivery Rate Internal Note (stored privately in <code className="font-mono">settings/private</code>)
+                    {lang === 'bn' ? 'ডেলিভারি রেট ইন্টারনাল নোট (প্রাইভেট)' : 'Delivery Rate Internal Note (private settings/private)'}
                   </label>
                   <input
                     type="text"
@@ -2259,28 +2938,38 @@ export const AdminDashboardPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">Announcement Bar Text</label>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {lang === 'bn' ? 'ঘোষণা বার (Announcement Bar) টেক্সট' : 'Announcement Bar Text'}
+                  </label>
                   <input type="text" value={settingsForm.announcementText} onChange={(e) => setSettingsForm((s) => ({ ...s, announcementText: e.target.value }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]" />
                 </div>
 
                 <div className="sm:col-span-2 space-y-2.5 pt-2 border-t border-[#F1F5F9]">
-                  <p className="text-xs font-bold text-[#0F172A]">Homepage Section Visibility</p>
+                  <p className="text-xs font-bold text-[#0F172A]">
+                    {lang === 'bn' ? 'হোমপেজ সেকশন দৃশ্যমানতা' : 'Homepage Section Visibility'}
+                  </p>
                   <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
                     <input type="checkbox" checked={settingsForm.showAnnouncementBar !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showAnnouncementBar: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
-                    <span>Show Top Announcement Bar</span>
+                    <span>{lang === 'bn' ? 'উপরের ঘোষণা বার দেখান' : 'Show Top Announcement Bar'}</span>
                   </label>
                   <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
                     <input type="checkbox" checked={Boolean(settingsForm.showCouponsOnHomepage)} onChange={(e) => setSettingsForm((s) => ({ ...s, showCouponsOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
-                    <span>Show Exclusive Discount Coupons on Homepage</span>
+                    <span>{lang === 'bn' ? 'হোমপেজে ডিসকাউন্ট কুপন দেখান' : 'Show Exclusive Discount Coupons on Homepage'}</span>
                   </label>
                   <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
                     <input type="checkbox" checked={settingsForm.showBlogOnHomepage !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showBlogOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
-                    <span>Show Blog &amp; Latest Updates on Homepage</span>
+                    <span>{lang === 'bn' ? 'হোমপেজে ব্লগ ও আপডেট দেখান' : 'Show Blog & Latest Updates on Homepage'}</span>
                   </label>
                 </div>
               </div>
               <button type="submit" disabled={savingSettings} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
-                {savingSettings ? 'Saving...' : 'Save Settings'}
+                {savingSettings
+                  ? lang === 'bn'
+                    ? 'সংরক্ষণ হচ্ছে...'
+                    : 'Saving...'
+                  : lang === 'bn'
+                    ? 'সেটিংস সংরক্ষণ করুন'
+                    : 'Save Settings'}
               </button>
             </form>
           )}

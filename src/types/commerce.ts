@@ -295,6 +295,8 @@ export interface CouponItem {
   badgeText: string;
   isActive: boolean;
   publicOnHomepage?: boolean;
+  expiresAt?: string;
+  usageLimit?: number;
   createdAt: string;
   updatedAt: string;
 }

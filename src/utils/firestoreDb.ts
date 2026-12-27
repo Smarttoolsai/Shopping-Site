@@ -143,6 +143,8 @@ function mapCouponDoc(id: string, d: Record<string, unknown>): CouponItem {
     badgeText: String(d.badgeText || ''),
     isActive: d.isActive !== false,
     publicOnHomepage: Boolean(d.publicOnHomepage),
+    expiresAt: typeof d.expiresAt === 'string' && d.expiresAt.trim() ? d.expiresAt.trim() : undefined,
+    usageLimit: typeof d.usageLimit === 'number' && d.usageLimit > 0 ? Math.round(d.usageLimit) : undefined,
     createdAt: toIso(d.createdAt),
     updatedAt: toIso(d.updatedAt),
   };
@@ -563,6 +565,13 @@ export async function adminSaveProduct(input: {
   stock: number;
   description: string;
   imageUrl?: string;
+  images?: PublicProduct['images'];
+  features?: string[];
+  specs?: PublicProduct['specs'];
+  variants?: PublicProduct['variants'];
+  deliveryEstimateDhaka?: string;
+  deliveryEstimateOutside?: string;
+  returnWindowDays?: number;
   tags: PublicProduct['tags'];
   isArchived?: boolean;
 }): Promise<string> {
@@ -582,7 +591,15 @@ export async function adminSaveProduct(input: {
     ? (existingCostSnap.data() as Record<string, unknown>)
     : null;
 
-  const images = safeUrl
+  const images = Array.isArray(input.images)
+    ? input.images
+        .map((img) => ({
+          url: sanitizeImageUrl(img.url),
+          alt: clip(img.alt || input.name, 140),
+        }))
+        .filter((img) => Boolean(img.url) && isValidImageUrl(img.url))
+        .slice(0, 6)
+    : safeUrl
     ? [
         {
           url: safeUrl,
@@ -596,6 +613,38 @@ export async function adminSaveProduct(input: {
     ? (existingData.images as PublicProduct['images']).filter((img) => img && isValidImageUrl(img.url)).slice(0, 6)
     : [];
 
+  const features = Array.isArray(input.features)
+    ? input.features.map((f) => clip(f.trim(), 160)).filter(Boolean).slice(0, 12)
+    : Array.isArray(existingData?.features)
+    ? (existingData.features as string[]).slice(0, 12)
+    : [];
+
+  const specs = Array.isArray(input.specs)
+    ? input.specs
+        .map((s) => ({ label: clip(s.label.trim(), 60), value: clip(s.value.trim(), 140) }))
+        .filter((s) => s.label && s.value)
+        .slice(0, 20)
+    : Array.isArray(existingData?.specs)
+    ? (existingData.specs as PublicProduct['specs']).slice(0, 20)
+    : [];
+
+  const variants = Array.isArray(input.variants)
+    ? input.variants
+        .map((v, idx) =>
+          stripUndefined({
+            id: isSafeDocumentId(v.id) ? v.id : `var-${idx + 1}`,
+            label: clip(v.label.trim(), 60),
+            type: v.type === 'size' || v.type === 'edition' ? v.type : ('color' as const),
+            value: clip((v.value || v.label).trim(), 60),
+            hex: v.hex && /^#[0-9a-fA-F]{6}$/.test(v.hex.trim()) ? v.hex.trim() : undefined,
+          })
+        )
+        .filter((v) => v.label)
+        .slice(0, 16)
+    : Array.isArray(existingData?.variants)
+    ? (existingData.variants as PublicProduct['variants']).slice(0, 16)
+    : [];
+
   const publicDoc: Record<string, unknown> = stripUndefined({
     id,
     sku: clip(input.sku || `BM-${id.slice(-6).toUpperCase()}`, 64),
@@ -606,8 +655,8 @@ export async function adminSaveProduct(input: {
     subcategory: clip(input.subcategory || '', 80),
     brand: clip(input.brand || 'BazarMart BD', 80),
     description: clip(input.description || '', 1500),
-    features: Array.isArray(existingData?.features) ? (existingData.features as string[]).slice(0, 12) : [],
-    specs: Array.isArray(existingData?.specs) ? (existingData.specs as PublicProduct['specs']).slice(0, 20) : [],
+    features,
+    specs,
     sellingPrice: Math.max(1, Math.round(Number(input.sellingPrice) || 1)),
     originalPrice:
       typeof input.originalPrice === 'number' && input.originalPrice > 0
@@ -615,11 +664,20 @@ export async function adminSaveProduct(input: {
         : undefined,
     stock: Math.max(0, Math.round(Number(input.stock) || 0)),
     images,
-    variants: Array.isArray(existingData?.variants) ? (existingData.variants as PublicProduct['variants']).slice(0, 16) : [],
+    variants,
     tags: input.tags.slice(0, 5),
-    deliveryEstimateDhaka: clip(existingData?.deliveryEstimateDhaka || 'Pending confirmation', 60),
-    deliveryEstimateOutside: clip(existingData?.deliveryEstimateOutside || 'Pending confirmation', 60),
-    returnWindowDays: Number(existingData?.returnWindowDays ?? 7),
+    deliveryEstimateDhaka: clip(
+      input.deliveryEstimateDhaka ?? existingData?.deliveryEstimateDhaka ?? 'Pending confirmation',
+      60
+    ),
+    deliveryEstimateOutside: clip(
+      input.deliveryEstimateOutside ?? existingData?.deliveryEstimateOutside ?? 'Pending confirmation',
+      60
+    ),
+    returnWindowDays: Math.min(
+      365,
+      Math.max(0, Math.round(Number(input.returnWindowDays ?? existingData?.returnWindowDays ?? 7)))
+    ),
     isSampleData: existingData ? Boolean(existingData.isSampleData) : false,
     isArchived: Boolean(input.isArchived),
     createdAt: existingData?.createdAt || nowIso,
@@ -728,6 +786,8 @@ export async function adminSaveCoupon(input: {
   description?: string;
   isActive: boolean;
   publicOnHomepage: boolean;
+  expiresAt?: string;
+  usageLimit?: number;
 }): Promise<string> {
   const code = input.code.trim().toUpperCase();
   if (!/^[A-Z0-9_-]{2,32}$/.test(code)) {
@@ -759,6 +819,11 @@ export async function adminSaveCoupon(input: {
     description: clip(input.description || '', 200),
     isActive: Boolean(input.isActive),
     publicOnHomepage: Boolean(input.publicOnHomepage),
+    expiresAt: input.expiresAt && input.expiresAt.trim() ? clip(input.expiresAt.trim(), 40) : undefined,
+    usageLimit:
+      typeof input.usageLimit === 'number' && Number.isFinite(input.usageLimit) && input.usageLimit > 0
+        ? Math.round(input.usageLimit)
+        : undefined,
     createdAt: nowIso,
     updatedAt: serverTimestamp(),
   });

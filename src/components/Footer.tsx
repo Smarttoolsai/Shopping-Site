@@ -5,11 +5,57 @@ import { SocialIcon } from './SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG, getDisplayCopyrightYear } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useAppearanceOverrides } from '../utils/appearance';
 
 export const Footer: React.FC = () => {
   const { navigate, blogPosts, settings } = useStore();
   const { t, lang } = useLanguage();
+  const appearance = useAppearanceOverrides();
   const year = getDisplayCopyrightYear();
+
+  const tagline = settings.tagline?.trim() || SITE_CONFIG.tagline;
+  const officeAddress = appearance.officeAddress?.trim() || SITE_CONFIG.contact.address;
+  const phoneDisplay =
+    (settings.isPhoneConfigured && settings.supportPhoneDisplay?.trim()) ||
+    settings.supportPhoneDisplay?.trim() ||
+    SITE_CONFIG.contact.phoneDisplay;
+  const phoneHref =
+    settings.isPhoneConfigured && settings.supportPhoneDisplay?.trim()
+      ? `tel:${settings.supportPhoneDisplay.replace(/[^\d+]/g, '')}`
+      : SITE_CONFIG.contact.phoneHref;
+  const whatsappDisplay =
+    (settings.isWhatsAppConfigured && settings.supportWhatsAppDisplay?.trim()) ||
+    settings.supportWhatsAppDisplay?.trim() ||
+    SITE_CONFIG.contact.whatsappDisplay;
+  const whatsappDigits =
+    settings.isWhatsAppConfigured && settings.supportWhatsAppDisplay?.trim()
+      ? settings.supportWhatsAppDisplay.replace(/\D/g, '')
+      : '';
+  const whatsappHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits.startsWith('880') ? whatsappDigits : whatsappDigits.replace(/^0/, '880')}`
+    : buildWhatsAppUrl();
+  const emailText =
+    (settings.isEmailVerified && settings.supportEmailDisplay?.trim()) ||
+    settings.supportEmailDisplay?.trim() ||
+    SITE_CONFIG.contact.emailText;
+  const emailHref =
+    settings.isEmailVerified && settings.supportEmailDisplay?.trim()
+      ? `mailto:${settings.supportEmailDisplay.trim()}`
+      : SITE_CONFIG.contact.emailHref;
+
+  const resolvedSocialLinks = SITE_CONFIG.socialLinks.map((item) => {
+    const customHref =
+      item.id === 'facebook' ||
+      item.id === 'instagram' ||
+      item.id === 'youtube' ||
+      item.id === 'tiktok'
+        ? appearance.socialLinks?.[item.id]?.trim()
+        : undefined;
+    if (customHref && (customHref.startsWith('https://') || customHref.startsWith('http://'))) {
+      return { ...item, href: customHref, external: true };
+    }
+    return item;
+  });
 
   const go = (to: string) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -40,14 +86,14 @@ export const Footer: React.FC = () => {
               <a href="/" onClick={go('/')} aria-label="BazarMart BD Home" className="inline-block">
                 <BrandLogo variant="light" transparent />
               </a>
-              <p className="text-sm font-bold text-[#F3A847]">{SITE_CONFIG.tagline}</p>
+              <p className="text-sm font-bold text-[#F3A847]">{tagline}</p>
               <p className="text-sm leading-relaxed text-[#E2E8F0] max-w-xs">
                 {t.footer.description}
               </p>
               <div className="pt-1 space-y-2 text-xs text-[#CBD5E1]">
                 <p className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
-                  <span>{SITE_CONFIG.contact.address}</span>
+                  <span>{officeAddress}</span>
                 </p>
                 <p className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-[#FF9900] shrink-0" />
@@ -119,7 +165,7 @@ export const Footer: React.FC = () => {
               <div>
                 <h2 className="text-sm font-bold text-white mb-4">{t.footer.connectWithUs}</h2>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  {SITE_CONFIG.socialLinks.map((item) => (
+                  {resolvedSocialLinks.map((item) => (
                     <a
                       key={item.id}
                       href={item.href}
@@ -149,17 +195,17 @@ export const Footer: React.FC = () => {
 
               <div className="pt-3 border-t border-white/15 space-y-2.5 text-xs text-[#E2E8F0]">
                 <a
-                  href={SITE_CONFIG.contact.phoneHref}
+                  href={phoneHref}
                   className="flex items-start gap-2.5 hover:text-[#F3A847] transition-colors"
                 >
                   <PhoneCall className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
                   <span>
                     <span className="text-[#CBD5E1] block">{t.footer.directCall}</span>
-                    <span className="font-bold text-white">{SITE_CONFIG.contact.phoneDisplay}</span>
+                    <span className="font-bold text-white">{phoneDisplay}</span>
                   </span>
                 </a>
                 <a
-                  href={buildWhatsAppUrl()}
+                  href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-start gap-2.5 hover:text-[#4ADE80] transition-colors"
@@ -167,17 +213,17 @@ export const Footer: React.FC = () => {
                   <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0 mt-0.5" />
                   <span>
                     <span className="text-[#CBD5E1] block">{t.footer.whatsappCare}</span>
-                    <span className="font-bold text-white">{SITE_CONFIG.contact.whatsappDisplay}</span>
+                    <span className="font-bold text-white">{whatsappDisplay}</span>
                   </span>
                 </a>
                 <a
-                  href={SITE_CONFIG.contact.emailHref}
+                  href={emailHref}
                   className="flex items-start gap-2.5 hover:text-[#F3A847] transition-colors"
                 >
                   <Mail className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
                   <span>
                     <span className="text-[#CBD5E1] block">{t.footer.emailSupport}</span>
-                    <span className="font-semibold text-white">{SITE_CONFIG.contact.emailText}</span>
+                    <span className="font-semibold text-white">{emailText}</span>
                   </span>
                 </a>
                 <a
