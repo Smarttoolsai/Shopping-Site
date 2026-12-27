@@ -380,25 +380,37 @@ test('Public catalog, coupons, settings, and blog enforce visibility and admin i
 });
 
 test('Product validation blocks unsafe image URLs across images[1..5]', async () => {
+  await assertSucceeds(
+    ctxAdminEnabled().doc('products/prod_good_img').set({
+      id: 'prod_good_img',
+      slug: 'good-img',
+      name: 'Good Image Product',
+      description: 'desc',
+      categorySlug: 'electronics',
+      sellingPrice: 100,
+      stock: 5,
+      isArchived: false,
+      images: [
+        { url: 'https://bazarmartbd.com/ok1.jpg', alt: 'ok1' },
+        { url: 'https://bazarmartbd.com/ok2.jpg', alt: 'ok2' },
+      ],
+    })
+  );
+
   await assertFails(
     ctxAdminEnabled().doc('products/prod_bad_img').set({
       id: 'prod_bad_img',
       slug: 'bad-img',
       name: 'Bad Image Product',
       description: 'desc',
-      categoryId: 'cat_live',
-      categoryName: 'Electronics',
-      sku: 'SKU-BAD',
-      price: 100,
+      categorySlug: 'electronics',
+      sellingPrice: 100,
       stock: 5,
       isArchived: false,
-      isFeatured: false,
       images: [
         { url: 'https://bazarmartbd.com/ok.jpg', alt: 'ok' },
         { url: 'javascript:alert(1)', alt: 'bad' },
       ],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
     })
   );
 });
