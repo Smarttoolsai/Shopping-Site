@@ -32,10 +32,10 @@
 }
 
 :root {
-  /* Reserve unobstructed clearance for the hosting badge (bottom-right) plus mobile safe-area inset */
-  --netlify-badge-clearance: 72px;
+  /* Sit snugly above the bottom-right Netlify badge without leaving a large gap or double-adding safe-area inset */
+  --netlify-badge-clearance: 58px;
   --mobile-nav-height: 56px;
-  --mobile-nav-offset: calc(var(--netlify-badge-clearance) + env(safe-area-inset-bottom, 0px));
+  --mobile-nav-offset: max(var(--netlify-badge-clearance), calc(38px + env(safe-area-inset-bottom, 0px)));
   --mobile-nav-top: calc(var(--mobile-nav-offset) + var(--mobile-nav-height));
 }
 
