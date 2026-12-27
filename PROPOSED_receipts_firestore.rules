@@ -51,16 +51,12 @@ service cloud.firestore {
 
     function isValidId(id) {
       return id is string &&
-        id.size() >= 1 &&
-        id.size() <= 128 &&
-        id.matches('^[a-zA-Z0-9_\\-]+$');
+        id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
     }
 
     function isValidCouponCode(code) {
       return code is string &&
-        code.size() >= 2 &&
-        code.size() <= 32 &&
-        code.matches('^[A-Z0-9_\\-]+$');
+        code.matches('^[A-Z0-9_\\-]{2,32}$');
     }
 
     function isOwner(userId) {
@@ -82,10 +78,7 @@ service cloud.firestore {
       return url is string &&
         url.size() <= 500 &&
         !url.matches('.*\\.\\..*') &&
-        (url.size() == 0 ||
-          url.matches('^https://.*') ||
-          url.matches('^/assets/[a-zA-Z0-9_\\-./]+$') ||
-          url.matches('^/src/assets/[a-zA-Z0-9_\\-./]+$'));
+        url.matches('^(|https://.*|(/src)?/assets/[a-zA-Z0-9_\\-./]+)$');
     }
 
     function hasValidOptionalPhotoUrl(data) {
@@ -315,9 +308,9 @@ service cloud.firestore {
     }
 
     // Validation Blueprint: Order address map
+    // All 4 required keys are explicitly accessed (missing keys deny); hasOnly rejects unexpected keys.
     function isValidOrderAddress(addr) {
       return addr is map &&
-        addr.keys().hasAll(['division', 'district', 'upazila', 'fullAddress']) &&
         addr.keys().hasOnly(['division', 'district', 'upazila', 'fullAddress', 'instructions']) &&
         addr.division is string && addr.division.size() >= 2 && addr.division.size() <= 60 &&
         addr.district is string && addr.district.size() >= 2 && addr.district.size() <= 60 &&
@@ -327,32 +320,39 @@ service cloud.firestore {
     }
 
     // Validation Blueprint: Order item snapshot shape
+    // All 7 required keys are explicitly accessed (missing keys deny); hasOnly rejects unexpected keys.
     function isValidOrderItem(item) {
       return item is map &&
-        item.keys().hasAll(['productId', 'sku', 'name', 'quantity', 'unitPrice', 'lineTotal', 'imageUrl']) &&
         item.keys().hasOnly(['productId', 'sku', 'name', 'variantLabel', 'quantity', 'unitPrice', 'lineTotal', 'imageUrl']) &&
-        item.productId is string && isValidId(item.productId) &&
+        isValidId(item.productId) &&
         item.sku is string && item.sku.size() <= 64 &&
         item.name is string && item.name.size() >= 1 && item.name.size() <= 180 &&
         item.quantity is number && item.quantity >= 1 && item.quantity <= 99 &&
         isNonNegNumber(item.unitPrice, 10000000) &&
-        isNonNegNumber(item.lineTotal, 100000000) &&
         item.lineTotal == item.unitPrice * item.quantity &&
+        item.lineTotal <= 100000000 &&
         (!('variantLabel' in item) || (item.variantLabel is string && item.variantLabel.size() <= 80)) &&
         isValidOptionalUrl(item.imageUrl);
     }
 
+    // Validates initial statusHistory[0] entry without repeated list indexing.
+    function isValidInitialStatusHistory(entry) {
+      return entry is map &&
+        entry.keys().hasOnly(['status', 'timestamp', 'note', 'source']) &&
+        entry.status == 'pending_manual_review' &&
+        entry.source == 'system' &&
+        entry.timestamp is string && entry.timestamp.size() <= 40 &&
+        entry.note is string && entry.note.size() <= 400;
+    }
+
     // Validation Blueprint: Order creation by verified customer (STRICT manual-review initial state)
+    // Eliminates redundant re-evaluations while preserving every security guarantee:
+    //   - All 26 required fields are explicitly accessed/checked (missing keys deny); hasOnly rejects extras.
+    //   - orderId already passes isValidId(orderId) in match rule; data.id == orderId guarantees valid ID.
+    //   - data.ownerId == request.auth.uid guarantees authenticated owner ID without duplicate regex.
+    //   - estimated* fields are verified by exact equality to validated subtotal/discount/delivery/total.
     function isValidCustomerOrderCreate(data, orderId) {
-      return data.keys().hasAll([
-          'id', 'orderNumber', 'ownerId', 'customerId', 'customerName', 'mobile',
-          'address', 'items', 'subtotal', 'discountAmount', 'deliveryCharge',
-          'deliveryZone', 'total', 'estimatedSubtotal', 'estimatedDiscountAmount',
-          'estimatedDeliveryCharge', 'estimatedTotal', 'pricingVerified',
-          'paymentMethod', 'paymentStatus', 'status', 'supplierSyncStatus',
-          'stockDeductedManually', 'statusHistory', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
+      return data.keys().hasOnly([
           'id', 'orderNumber', 'ownerId', 'customerId', 'customerName', 'mobile',
           'email', 'address', 'items', 'subtotal', 'couponCode', 'discountAmount',
           'deliveryCharge', 'deliveryZone', 'total', 'estimatedSubtotal',
@@ -361,50 +361,36 @@ service cloud.firestore {
           'supplierSyncStatus', 'stockDeductedManually', 'statusHistory',
           'idempotencyKey', 'createdAt', 'updatedAt'
         ]) &&
-        data.id is string && isValidId(data.id) && data.id.size() <= 105 && data.id == orderId &&
+        data.id == orderId &&
+        data.ownerId == request.auth.uid &&
+        data.customerId == request.auth.uid &&
         data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
-        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
-        data.customerId is string && data.customerId == request.auth.uid &&
         data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
         data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 24 &&
         hasValidOptionalEmail(data) &&
-        isValidOrderAddress(data.address) &&
-        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && isValidOrderItem(data.items[0]) &&
         data.deliveryZone in ['inside-dhaka', 'outside-dhaka'] &&
-        isNonNegNumber(data.subtotal, 100000000) &&
-        isNonNegNumber(data.discountAmount, 100000000) &&
-        isNonNegNumber(data.deliveryCharge, 100000) &&
-        isNonNegNumber(data.total, 100000000) &&
-        isNonNegNumber(data.estimatedSubtotal, 100000000) &&
-        isNonNegNumber(data.estimatedDiscountAmount, 100000000) &&
-        isNonNegNumber(data.estimatedDeliveryCharge, 100000) &&
-        isNonNegNumber(data.estimatedTotal, 100000000) &&
-        data.discountAmount <= data.subtotal &&
-        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
-        data.estimatedSubtotal == data.subtotal &&
-        data.estimatedDiscountAmount == data.discountAmount &&
-        data.estimatedDeliveryCharge == data.deliveryCharge &&
-        data.estimatedTotal == data.total &&
-        (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
-        (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
         data.pricingVerified == false &&
         data.paymentMethod == 'COD' &&
         data.paymentStatus == 'unpaid_cod_pending' &&
         data.status == 'pending_manual_review' &&
         data.supplierSyncStatus == 'manual_required' &&
         data.stockDeductedManually == false &&
-        data.statusHistory is list &&
-        data.statusHistory.size() == 1 &&
-        data.statusHistory[0] is map &&
-        data.statusHistory[0].keys().hasOnly(['status', 'timestamp', 'note', 'source']) &&
-        data.statusHistory[0].status == 'pending_manual_review' &&
-        data.statusHistory[0].source == 'system' &&
-        data.statusHistory[0].timestamp is string &&
-        data.statusHistory[0].timestamp.size() <= 40 &&
-        data.statusHistory[0].note is string &&
-        data.statusHistory[0].note.size() <= 400 &&
         data.createdAt == request.time &&
-        data.updatedAt == request.time;
+        data.updatedAt == request.time &&
+        isNonNegNumber(data.subtotal, 100000000) &&
+        data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= data.subtotal &&
+        isNonNegNumber(data.deliveryCharge, 100000) &&
+        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
+        data.total <= 100000000 &&
+        data.estimatedSubtotal == data.subtotal &&
+        data.estimatedDiscountAmount == data.discountAmount &&
+        data.estimatedDeliveryCharge == data.deliveryCharge &&
+        data.estimatedTotal == data.total &&
+        (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
+        (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
+        data.statusHistory is list && data.statusHistory.size() == 1 && isValidInitialStatusHistory(data.statusHistory[0]) &&
+        isValidOrderAddress(data.address) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && isValidOrderItem(data.items[0]);
     }
 
     // Allowed server-side order status transitions (mirrors src/utils/orderWorkflow.ts)
@@ -515,10 +501,9 @@ service cloud.firestore {
     }
 
     // Validation Blueprint: Digital Receipt Issuer Info
-    // Uses size() == 8 && keys().hasOnly(...) (equivalent to hasAll + hasOnly) to stay well within CEL budget.
+    // All 8 keys are explicitly accessed (missing keys deny); hasOnly rejects unexpected keys.
     function isValidReceiptIssuer(issuer) {
       return issuer is map &&
-        issuer.size() == 8 &&
         issuer.keys().hasOnly([
           'brandName', 'tagline', 'address', 'phoneDisplay',
           'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
@@ -573,7 +558,7 @@ service cloud.firestore {
           'issuedAt', 'version', 'createdAt'
         ]) &&
         data.id == receiptId &&
-        data.orderId is string && isValidId(data.orderId) && data.orderId.size() <= 105 &&
+        data.orderId is string && data.orderId.size() <= 105 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.stage in ['confirmation', 'delivery'] &&
         data.id == 'rcpt_' + data.orderId + '_' + data.stage &&
         data.receiptNumber is string &&
@@ -765,7 +750,7 @@ service cloud.firestore {
       allow get: if isValidId(orderId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
       allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
       allow create: if isVerified() &&
-        isValidId(orderId) &&
+        orderId.matches('^[a-zA-Z0-9_\\-]{1,105}$') &&
         isValidCustomerOrderCreate(incoming(), orderId);
       allow update: if isAdmin() &&
         isValidId(orderId) &&

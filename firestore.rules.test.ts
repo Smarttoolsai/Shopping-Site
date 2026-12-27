@@ -198,8 +198,9 @@ test('Candidate rules harden products, coupons, orders, and contactSubmissions b
   assert.match(candidateRulesText, /data\.estimatedDiscountAmount == data\.discountAmount/);
   assert.match(candidateRulesText, /data\.estimatedDeliveryCharge == data\.deliveryCharge/);
   assert.match(candidateRulesText, /data\.estimatedTotal == data\.total/);
-  assert.match(candidateRulesText, /data\.statusHistory\[0\]\.note\.size\(\) <= 400/);
-  assert.match(candidateRulesText, /data\.statusHistory\[0\]\.timestamp\.size\(\) <= 40/);
+  assert.match(candidateRulesText, /isValidInitialStatusHistory\(data\.statusHistory\[0\]\)/);
+  assert.match(candidateRulesText, /entry\.note\.size\(\) <= 400/);
+  assert.match(candidateRulesText, /entry\.timestamp\.size\(\) <= 40/);
 
   // Hardened order status transitions, pricingVerified, arithmetic, verifiedBy, and receipt item checks
   assert.match(candidateRulesText, /function isAllowedOrderStatusTransition\(fromStatus, toStatus\)/);
