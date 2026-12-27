@@ -112,6 +112,7 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
         heading: 'Data Protection',
         body: [
           'Order and contact details are used solely for order fulfillment, delivery coordination, and customer support.',
+          'Optional checkout address search uses Google Maps Platform (Places API (New)) to help suggest Bangladesh delivery addresses. Only the final address text you confirm is saved with your order. Use of address search is also subject to Google’s Privacy Policy (https://policies.google.com/privacy).',
         ],
       },
     ],
@@ -131,6 +132,12 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
         heading: 'Trademarks & Ownership',
         body: [
           'BazarMart BD and its original branding elements identify this shopping platform. Third-party product names and trademarks remain the property of their respective owners.',
+        ],
+      },
+      {
+        heading: 'Maps & Address Search Terms',
+        body: [
+          'Optional checkout address suggestions are powered by Google Maps Platform. By using the address search box, you agree to be bound by the Google Maps/Google Earth Additional Terms of Service (https://cloud.google.com/maps-platform/terms).',
         ],
       },
     ],

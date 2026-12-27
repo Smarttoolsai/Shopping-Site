@@ -593,5 +593,37 @@ service cloud.firestore {
         (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
       allow delete: if isAdmin() && isValidId(submissionId);
     }
+
+    // -----------------------------------------------------------------------
+    // 11. PROPOSED (DRAFT ONLY — NOT DEPLOYED): PRIVATE ORDER NOTES
+    //     (/orderPrivateNotes/{orderId})
+    //
+    // Purpose:
+    //   Currently `/orders/{orderId}.adminReviewNote` is readable by the order
+    //   owner because `allow get` on `/orders/{orderId}` permits owner reads.
+    //   Deploying this proposed subcollection keeps internal staff/supplier
+    //   notes strictly admin-only while keeping customer-facing status history
+    //   notes on `/orders/{orderId}`.
+    //
+    // Optional future status expansion note (requires matching UI/workflow change):
+    //   To support a separate 'Rejected' status alongside 'Cancelled', add
+    //   'Rejected' to `isValidAdminOrderUpdate(data)` status allowlist above.
+    //
+    // Uncomment before deploying DRAFT_firestore.rules via Firebase CLI:
+    //
+    // match /orderPrivateNotes/{orderId} {
+    //   allow get: if isAdmin() && isValidId(orderId);
+    //   allow list: if isAdmin();
+    //   allow create, update: if isAdmin() &&
+    //     isValidId(orderId) &&
+    //     incoming().keys().hasOnly(['orderId', 'internalNote', 'supplierRef', 'updatedBy', 'updatedAt']) &&
+    //     incoming().orderId == orderId &&
+    //     (!('internalNote' in incoming()) || (incoming().internalNote is string && incoming().internalNote.size() <= 1000)) &&
+    //     (!('supplierRef' in incoming()) || (incoming().supplierRef is string && incoming().supplierRef.size() <= 100)) &&
+    //     (!('updatedBy' in incoming()) || (incoming().updatedBy is string && incoming().updatedBy.size() <= 128)) &&
+    //     incoming().updatedAt == request.time;
+    //   allow delete: if isAdmin() && isValidId(orderId);
+    // }
+    // -----------------------------------------------------------------------
   }
 }

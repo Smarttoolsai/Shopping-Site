@@ -72,8 +72,8 @@ export function composeDeliveryAddress(params: {
 
   const fullAddress =
     area && !baseAddress.toLowerCase().includes(area.toLowerCase())
-      ? `${area}, ${baseAddress}`.slice(0, 400)
-      : baseAddress.slice(0, 400);
+      ? `${area}, ${baseAddress}`.slice(0, 300)
+      : baseAddress.slice(0, 300);
 
   const instructionParts: string[] = [];
   if (landmark) instructionParts.push(`Landmark: ${landmark}`);
@@ -81,7 +81,7 @@ export function composeDeliveryAddress(params: {
 
   return {
     fullAddress,
-    instructions: instructionParts.join(' | ').slice(0, 400),
+    instructions: instructionParts.join(' | ').slice(0, 240),
   };
 }
 

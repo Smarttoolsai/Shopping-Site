@@ -23,33 +23,41 @@ import { formatBDT } from '../utils/commerce';
 
 const MEGA_MENU_GROUPS = [
   {
+    key: 'fashion',
     title: 'Fashion & Apparel',
+    titleBn: 'ফ্যাশন ও পোশাক',
     links: [
-      { label: "Men's Fashion", to: '/category/mens-fashion' },
-      { label: "Women's Fashion", to: '/category/womens-fashion' },
-      { label: 'Clothing & Accessories', to: '/category/fashion-clothing' },
+      { label: "Men's Fashion", labelBn: 'পুরুষদের ফ্যাশন', to: '/category/mens-fashion' },
+      { label: "Women's Fashion", labelBn: 'মহিলাদের ফ্যাশন', to: '/category/womens-fashion' },
+      { label: 'Clothing & Accessories', labelBn: 'পোশাক ও এক্সেসরিজ', to: '/category/fashion-clothing' },
     ],
   },
   {
+    key: 'electronics',
     title: 'Electronics & Technology',
+    titleBn: 'ইলেকট্রনিক্স ও প্রযুক্তি',
     links: [
-      { label: 'Mobile Accessories', to: '/category/mobile-accessories' },
-      { label: 'Audio & Gadgets', to: '/category/electronics' },
+      { label: 'Mobile Accessories', labelBn: 'মোবাইল এক্সেসরিজ', to: '/category/mobile-accessories' },
+      { label: 'Audio & Gadgets', labelBn: 'অডিও ও গ্যাজেটস', to: '/category/electronics' },
     ],
   },
   {
+    key: 'home',
     title: 'Home & Living',
+    titleBn: 'ঘর ও লিভিং',
     links: [
-      { label: 'Home & Living', to: '/category/home-living' },
-      { label: 'Kitchen & Dining', to: '/category/kitchen-dining' },
+      { label: 'Home & Living', labelBn: 'ঘর ও লিভিং', to: '/category/home-living' },
+      { label: 'Kitchen & Dining', labelBn: 'কিচেন ও ডাইনিং', to: '/category/kitchen-dining' },
     ],
   },
   {
+    key: 'lifestyle',
     title: 'Care & Lifestyle',
+    titleBn: 'কেয়ার ও লাইফস্টাইল',
     links: [
-      { label: 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
-      { label: 'Watches & Accessories', to: '/category/watches-accessories' },
-      { label: 'Lifestyle Products', to: '/category/lifestyle-products' },
+      { label: 'Beauty & Personal Care', labelBn: 'বিউটি ও পার্সোনাল কেয়ার', to: '/category/beauty-personal-care' },
+      { label: 'Watches & Accessories', labelBn: 'ঘড়ি ও এক্সেসরিজ', to: '/category/watches-accessories' },
+      { label: 'Lifestyle Products', labelBn: 'লাইফস্টাইল পণ্য', to: '/category/lifestyle-products' },
     ],
   },
 ];
@@ -263,11 +271,19 @@ export const Header: React.FC = () => {
               {locationMenuOpen && (
                 <div className="absolute left-0 top-full mt-1.5 w-64 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-2.5 z-50 animate-menu-in">
                   <p className="px-2.5 py-1.5 text-xs font-bold text-[#131921]">
-                    Choose your delivery zone
+                    {lang === 'bn' ? 'আপনার ডেলিভারি জোন নির্বাচন করুন' : 'Choose your delivery zone'}
                   </p>
                   {[
-                    { label: 'Dhaka City', fee: settings.deliveryChargeInsideDhaka },
-                    { label: 'Outside Dhaka', fee: settings.deliveryChargeOutsideDhaka },
+                    {
+                      label: 'Dhaka City',
+                      display: lang === 'bn' ? 'ঢাকা শহর' : 'Dhaka City',
+                      fee: settings.deliveryChargeInsideDhaka,
+                    },
+                    {
+                      label: 'Outside Dhaka',
+                      display: lang === 'bn' ? 'ঢাকার বাইরে' : 'Outside Dhaka',
+                      fee: settings.deliveryChargeOutsideDhaka,
+                    },
                   ].map((zone) => (
                     <button
                       key={zone.label}
@@ -282,17 +298,21 @@ export const Header: React.FC = () => {
                           : 'text-[#0F1111] hover:bg-[#F3F4F6]'
                       }`}
                     >
-                      <span>{zone.label}</span>
+                      <span>{zone.display}</span>
                       <span className="tabular-nums font-semibold">{formatBDT(zone.fee)}</span>
                     </button>
                   ))}
                   <p className="px-2.5 pt-2 pb-1 text-[11px] text-[#565959] border-t border-[#E5E7EB] mt-1.5">
                     {settings.freeDeliveryEnabled !== false && settings.freeDeliveryThreshold > 0
-                      ? `Free delivery on orders ${formatBDT(settings.freeDeliveryThreshold)}+`
+                      ? lang === 'bn'
+                        ? `${formatBDT(settings.freeDeliveryThreshold)}+ অর্ডারে ফ্রি ডেলিভারি`
+                        : `Free delivery on orders ${formatBDT(settings.freeDeliveryThreshold)}+`
+                      : lang === 'bn'
+                      ? 'প্রতি অর্ডারে ডেলিভারি চার্জ প্রযোজ্য।'
                       : 'Delivery rates apply per order.'}
                     {settings.deliveryRatesConfirmed === false && (
                       <span className="block text-[10px] font-semibold text-amber-700 mt-0.5">
-                        Rates pending final confirmation
+                        {lang === 'bn' ? 'ডেলিভারি চার্জ চূড়ান্ত যাচাই সাপেক্ষে' : 'Rates pending final confirmation'}
                       </span>
                     )}
                   </p>
@@ -375,7 +395,7 @@ export const Header: React.FC = () => {
                   suggestions.length > 0 ? (
                     <div className="py-1.5">
                       <p className="px-3.5 py-1 text-[11px] font-bold text-[#565959] uppercase tracking-wider">
-                        Matching products
+                        {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matching products'}
                       </p>
                       {suggestions.map((p) => (
                         <button
@@ -402,12 +422,16 @@ export const Header: React.FC = () => {
                         onClick={() => executeSearch()}
                         className="w-full px-3.5 py-2.5 text-xs font-bold text-[#007185] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-left transition-colors"
                       >
-                        See all results for &ldquo;{searchQuery.trim()}&rdquo;
+                        {lang === 'bn'
+                          ? `“${searchQuery.trim()}” এর সব ফলাফল দেখুন`
+                          : `See all results for “${searchQuery.trim()}”`}
                       </button>
                     </div>
                   ) : (
                     <div className="p-4 text-sm text-[#565959]">
-                      No instant matches for &ldquo;{searchQuery.trim()}&rdquo;. Press Enter to browse all results.
+                      {lang === 'bn'
+                        ? `“${searchQuery.trim()}” এর জন্য তাৎক্ষণিক মিল পাওয়া যায়নি। Enter চাপুন সব ফলাফল দেখতে।`
+                        : `No instant matches for “${searchQuery.trim()}”. Press Enter to browse all results.`}
                     </div>
                   )
                 ) : (
@@ -416,14 +440,14 @@ export const Header: React.FC = () => {
                       <div className="pb-2">
                         <div className="flex items-center justify-between px-3.5 py-1">
                           <p className="text-[11px] font-bold text-[#565959] uppercase tracking-wider">
-                            Recent searches
+                            {lang === 'bn' ? 'সাম্প্রতিক সার্চ' : 'Recent searches'}
                           </p>
                           <button
                             type="button"
                             onClick={clearRecentSearches}
                             className="text-[11px] font-semibold text-[#007185] hover:underline"
                           >
-                            Clear
+                            {lang === 'bn' ? 'মুছুন' : 'Clear'}
                           </button>
                         </div>
                         {recentSearches.map((term) => (
@@ -446,7 +470,7 @@ export const Header: React.FC = () => {
                     <div className="pt-2">
                       <p className="px-3.5 py-1 text-[11px] font-bold text-[#CC0C39] uppercase tracking-wider flex items-center gap-1.5">
                         <Flame className="w-3.5 h-3.5" />
-                        <span>Popular Picks</span>
+                        <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
                       </p>
                       <div className="mt-0.5">
                         {popularProducts.slice(0, 5).map((p) => (
@@ -664,9 +688,9 @@ export const Header: React.FC = () => {
                   >
                     <div className="w-[780px] bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-6 grid grid-cols-4 gap-6 animate-menu-in">
                       {MEGA_MENU_GROUPS.map((group) => (
-                        <div key={group.title}>
+                        <div key={group.key}>
                           <h3 className="text-xs font-bold text-[#131921] uppercase tracking-wide mb-2.5 pb-1.5 border-b border-[#E5E7EB]">
-                            {group.title}
+                            {lang === 'bn' ? group.titleBn : group.title}
                           </h3>
                           <ul className="space-y-2">
                             {group.links.map((link) => (
@@ -676,7 +700,7 @@ export const Header: React.FC = () => {
                                   onClick={() => handleLink(link.to)}
                                   className="text-[13px] text-[#374151] hover:text-[#B45309] hover:translate-x-0.5 transition-all text-left"
                                 >
-                                  {link.label}
+                                  {lang === 'bn' ? link.labelBn : link.label}
                                 </button>
                               </li>
                             ))}
@@ -685,7 +709,9 @@ export const Header: React.FC = () => {
                       ))}
                       <div className="col-span-4 pt-4 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
                         <span className="text-[#565959]">
-                          Browse all {categories.length} departments with Cash on Delivery nationwide.
+                          {lang === 'bn'
+                            ? `সারা দেশে ক্যাশ অন ডেলিভারিসহ ${categories.length}টি বিভাগ দেখুন।`
+                            : `Browse all ${categories.length} departments with Cash on Delivery nationwide.`}
                         </span>
                         <button
                           type="button"
@@ -795,7 +821,7 @@ export const Header: React.FC = () => {
             {searchQuery.trim() && suggestions.length > 0 && (
               <div>
                 <p className="text-xs font-bold text-[#565959] uppercase tracking-wider mb-2">
-                  Matches
+                  {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matches'}
                 </p>
                 <div className="divide-y divide-[#F1F5F9]">
                   {suggestions.map((p) => (
@@ -825,14 +851,14 @@ export const Header: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-bold text-[#565959] uppercase tracking-wider">
-                    Recent searches
+                    {lang === 'bn' ? 'সাম্প্রতিক সার্চ' : 'Recent searches'}
                   </p>
                   <button
                     type="button"
                     onClick={clearRecentSearches}
                     className="text-xs font-semibold text-[#007185]"
                   >
-                    Clear
+                    {lang === 'bn' ? 'মুছুন' : 'Clear'}
                   </button>
                 </div>
                 <div className="space-y-1">
@@ -858,7 +884,7 @@ export const Header: React.FC = () => {
               <div>
                 <p className="text-xs font-bold text-[#CC0C39] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
                   <Flame className="w-3.5 h-3.5" />
-                  <span>Popular Picks</span>
+                  <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
                 </p>
                 <div className="divide-y divide-[#F1F5F9]">
                   {popularProducts.map((p) => (
@@ -982,14 +1008,14 @@ export const Header: React.FC = () => {
                 {MEGA_MENU_GROUPS.map((group) => {
                   const isOpen = expandedMobileGroup === group.title;
                   return (
-                    <div key={group.title} className="border-b border-[#F1F5F9] last:border-b-0">
+                    <div key={group.key} className="border-b border-[#F1F5F9] last:border-b-0">
                       <button
                         type="button"
                         aria-expanded={isOpen}
                         onClick={() => setExpandedMobileGroup(isOpen ? null : group.title)}
                         className="w-full py-3 flex items-center justify-between text-sm font-medium text-[#0F1111]"
                       >
-                        <span>{group.title}</span>
+                        <span>{lang === 'bn' ? group.titleBn : group.title}</span>
                         <ChevronDown
                           className={`w-4 h-4 text-[#565959] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
                         />
@@ -1003,7 +1029,7 @@ export const Header: React.FC = () => {
                               onClick={() => handleLink(link.to)}
                               className="block w-full text-left py-1 text-sm text-[#374151] hover:text-[#007185]"
                             >
-                              {link.label}
+                              {lang === 'bn' ? link.labelBn : link.label}
                             </button>
                           ))}
                         </div>
@@ -1060,7 +1086,11 @@ export const Header: React.FC = () => {
                   className="w-full py-2 text-left text-sm font-semibold text-[#007185] flex items-center gap-2"
                 >
                   <Phone className="w-4 h-4" />
-                  <span>Call {SITE_CONFIG.contact.phoneDisplay}</span>
+                  <span>
+                    {lang === 'bn'
+                      ? `কল করুন ${SITE_CONFIG.contact.phoneDisplay}`
+                      : `Call ${SITE_CONFIG.contact.phoneDisplay}`}
+                  </span>
                 </a>
               </div>
             </div>

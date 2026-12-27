@@ -322,6 +322,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
       const msg =
         err && typeof err === 'object' && 'message' in err
           ? String((err as { message: string }).message)
+          : lang === 'bn'
+          ? 'ঠিকানা সেভ করা যায়নি।'
           : 'Failed to save address.';
       showToast(msg, 'error');
     }
@@ -751,7 +753,10 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(firebaseUser.uid).catch(() => undefined);
-                  showToast('Firebase Auth UID copied.', 'info');
+                  showToast(
+                    lang === 'bn' ? 'অ্যাকাউন্ট আইডি (UID) কপি হয়েছে।' : 'Firebase Auth UID copied.',
+                    'info'
+                  );
                 }}
                 className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-[#64748B] hover:text-[#131921]"
               >
@@ -793,7 +798,11 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                   const u = await refreshFirebaseAuthUser();
                   showToast(
                     u?.emailVerified
-                      ? 'Email verified! All protected features are now unlocked.'
+                      ? lang === 'bn'
+                        ? 'ইমেইল ভেরিফাই হয়েছে! এখন সব সুবিধা ব্যবহার করতে পারবেন।'
+                        : 'Email verified! All protected features are now unlocked.'
+                      : lang === 'bn'
+                      ? 'ইমেইল এখনো ভেরিফাই হয়নি। অনুগ্রহ করে আগে আপনার ইনবক্সের লিংকে ক্লিক করুন।'
                       : 'Email is not verified yet. Please click the link in your inbox first.',
                     u?.emailVerified ? 'success' : 'info'
                   );
@@ -869,7 +878,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 type="text"
                 required
                 maxLength={40}
-                placeholder="Label (Home / Office)"
+                placeholder={lang === 'bn' ? 'লেবেল (বাসা / অফিস)' : 'Label (Home / Office)'}
                 value={addrForm.label}
                 onChange={(e) => setAddrForm((a) => ({ ...a, label: e.target.value }))}
                 className="w-full h-9 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
@@ -878,7 +887,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 type="text"
                 required
                 maxLength={120}
-                placeholder="Recipient name"
+                placeholder={lang === 'bn' ? 'প্রাপকের নাম' : 'Recipient name'}
                 value={addrForm.recipientName}
                 onChange={(e) => setAddrForm((a) => ({ ...a, recipientName: e.target.value }))}
                 className="w-full h-9 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
@@ -887,7 +896,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 type="tel"
                 required
                 maxLength={24}
-                placeholder="Mobile (017XXXXXXXX)"
+                placeholder={lang === 'bn' ? 'মোবাইল (017XXXXXXXX)' : 'Mobile (017XXXXXXXX)'}
                 value={addrForm.mobile}
                 onChange={(e) => setAddrForm((a) => ({ ...a, mobile: e.target.value }))}
                 className="w-full h-9 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
@@ -927,7 +936,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 type="text"
                 required
                 maxLength={80}
-                placeholder="Upazila / Thana"
+                placeholder={lang === 'bn' ? 'উপজেলা / থানা' : 'Upazila / Thana'}
                 value={addrForm.upazila}
                 onChange={(e) => setAddrForm((a) => ({ ...a, upazila: e.target.value }))}
                 className="w-full h-10 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
@@ -936,7 +945,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 type="text"
                 required
                 maxLength={300}
-                placeholder="House, road, area"
+                placeholder={lang === 'bn' ? 'বাসা, রোড, এলাকা' : 'House, road, area'}
                 value={addrForm.fullAddress}
                 onChange={(e) => setAddrForm((a) => ({ ...a, fullAddress: e.target.value }))}
                 className="w-full h-10 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
@@ -1011,10 +1020,15 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                   <div>
                     <p className="font-mono font-bold text-[#131921]">{order.orderNumber}</p>
                     <p className="text-xs text-[#565959]">
-                      {new Date(order.createdAt).toLocaleDateString()} · {order.items.length} item(s) ·{' '}
-                      <span className="font-semibold text-[#007185]">{formatOrderStatusLabel(order.status)}</span>
+                      {new Date(order.createdAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB')} ·{' '}
+                      {lang === 'bn' ? `${order.items.length}টি পণ্য` : `${order.items.length} item(s)`} ·{' '}
+                      <span className="font-semibold text-[#007185]">
+                        {formatOrderStatusLabel(order.status, lang)}
+                      </span>
                       {order.pricingVerified === false && (
-                        <span className="ml-1.5 text-[10px] font-bold text-amber-700">(Estimate pending review)</span>
+                        <span className="ml-1.5 text-[10px] font-bold text-amber-700">
+                          {lang === 'bn' ? '(যাচাই সাপেক্ষে)' : '(Estimate pending review)'}
+                        </span>
                       )}
                     </p>
                   </div>

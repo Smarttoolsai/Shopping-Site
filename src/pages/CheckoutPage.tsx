@@ -27,6 +27,8 @@ import {
   createIdempotencyKey,
 } from '../utils/orderWorkflow';
 import { buildWhatsAppUrl } from '../config/siteConfig';
+import { AddressAutocomplete } from '../components/AddressAutocomplete';
+import type { ParsedBangladeshAddress } from '../utils/addressParser';
 
 const IDEMPOTENCY_STORAGE_KEY = 'bazarmart_pending_order_key_v1';
 
@@ -92,6 +94,7 @@ export const CheckoutPage: React.FC = () => {
     instructions: '',
   });
   const [autofilledNotice, setAutofilledNotice] = useState(false);
+  const [mapsAutofilledNotice, setMapsAutofilledNotice] = useState(false);
   const autofilledOnceRef = useRef(false);
 
   // Autofill empty fields when customerProfile finishes loading asynchronously after mount.
@@ -622,6 +625,53 @@ export const CheckoutPage: React.FC = () => {
                   </div>
                 )}
 
+                <div className="mb-4">
+                  <AddressAutocomplete
+                    lang={lang}
+                    fallbackDivision={form.division}
+                    fallbackDistrict={form.district}
+                    onSelectAddress={(parsed: ParsedBangladeshAddress) => {
+                      setForm((prev) => {
+                        const matchedDiv =
+                          BANGLADESH_DIVISIONS.find((d) => d.name === parsed.division) ||
+                          BANGLADESH_DIVISIONS.find((d) => d.name === prev.division);
+                        const nextDivision = matchedDiv?.name || prev.division;
+                        const nextDistrict =
+                          matchedDiv && matchedDiv.districts.includes(parsed.district)
+                            ? parsed.district
+                            : matchedDiv?.districts.includes(prev.district)
+                            ? prev.district
+                            : matchedDiv?.districts[0] || prev.district;
+                        return {
+                          ...prev,
+                          division: nextDivision,
+                          district: nextDistrict,
+                          upazila: parsed.upazila || prev.upazila,
+                          areaVillage: parsed.areaVillage || prev.areaVillage,
+                          fullAddress: parsed.fullAddress.slice(0, 300) || prev.fullAddress,
+                          landmark: parsed.landmark ? parsed.landmark.slice(0, 120) : prev.landmark,
+                        };
+                      });
+                      setErrors((prev) => ({
+                        ...prev,
+                        upazila: undefined,
+                        fullAddress: undefined,
+                      }));
+                      setMapsAutofilledNotice(true);
+                    }}
+                  />
+                  {mapsAutofilledNotice && (
+                    <div className="mt-2 bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {lang === 'bn'
+                          ? 'Google Maps থেকে ঠিকানা পূরণ হয়েছে — প্রয়োজনে নিচের যেকোনো ঘর পরিবর্তন করুন।'
+                          : 'Address autofilled from Google Maps — feel free to edit any field below.'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="chk-division" className="block text-xs font-bold text-[#0F1111] mb-1.5">
@@ -666,6 +716,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       id="chk-upazila"
                       type="text"
+                      maxLength={80}
                       value={form.upazila}
                       onChange={(e) => updateField('upazila', e.target.value)}
                       placeholder={t.checkout.upazilaPlaceholder}
@@ -697,6 +748,7 @@ export const CheckoutPage: React.FC = () => {
                     <textarea
                       id="chk-address"
                       rows={3}
+                      maxLength={300}
                       value={form.fullAddress}
                       onChange={(e) => updateField('fullAddress', e.target.value)}
                       placeholder={t.checkout.fullAddressPlaceholder}
@@ -714,6 +766,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       id="chk-landmark"
                       type="text"
+                      maxLength={120}
                       value={form.landmark}
                       onChange={(e) => updateField('landmark', e.target.value)}
                       placeholder={t.checkout.landmarkPlaceholder}
@@ -728,6 +781,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       id="chk-note"
                       type="text"
+                      maxLength={200}
                       value={form.instructions}
                       onChange={(e) => updateField('instructions', e.target.value)}
                       placeholder={t.checkout.instructionsPlaceholder}

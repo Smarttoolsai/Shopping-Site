@@ -160,7 +160,8 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/settings', (_req, res) => {
   const db = loadDb();
-  res.json(db.settings);
+  const { deliveryRatesNote: _privateNote, ...publicSettings } = db.settings;
+  res.json(publicSettings);
 });
 
 app.get('/api/categories', (_req, res) => {
