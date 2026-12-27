@@ -183,7 +183,7 @@ export const HomePage: React.FC = () => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(code).catch(() => undefined);
     }
-    showToast(`Coupon ${code} copied & ready for your order!`, 'success');
+    showToast(t.common.couponCopied.replace('{code}', code), 'success');
   };
 
   return (
@@ -365,7 +365,7 @@ export const HomePage: React.FC = () => {
               onClick={() => void refreshCatalog()}
               className="px-4 py-2 rounded-lg bg-[#FFD814] text-[#0F1111] text-xs font-bold btn-press"
             >
-              Retry
+              {t.common.retry}
             </button>
           </div>
         </section>
@@ -433,11 +433,13 @@ export const HomePage: React.FC = () => {
               </span>
               <div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-                  Today&apos;s Top Deals
+                  {lang === 'bn' ? 'আজকের সেরা অফার' : "Today's Top Deals"}
                 </h2>
                 <p className="text-xs text-[#565959]">
                   {hasDemoItems
-                    ? 'Demo catalog pricing — original and selling prices calculated automatically.'
+                    ? t.common.manualStockNotice
+                    : lang === 'bn'
+                    ? 'আসল মূল্যের পাশাপাশি বিক্রয় মূল্য ও সাশ্রয় দেখানো হয়েছে।'
                     : 'Clear savings with original prices displayed alongside selling prices.'}
                 </p>
               </div>
@@ -447,7 +449,7 @@ export const HomePage: React.FC = () => {
               onClick={() => navigate('/search?tag=deal')}
               className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
             >
-              See all deals →
+              {lang === 'bn' ? 'সব অফার দেখুন →' : 'See all deals →'}
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -535,28 +537,30 @@ export const HomePage: React.FC = () => {
         <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
           <div className="flex items-end justify-between gap-4 mb-4">
             <div>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-                Best Sellers &amp; Popular Picks
-              </h2>
-              <p className="text-xs text-[#565959] mt-0.5">
-                Everyday favorites ready for quick Cash on Delivery checkout.
-              </p>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  {lang === 'bn' ? 'সেরা বিক্রিত ও জনপ্রিয় পণ্য' : 'Best Sellers & Popular Picks'}
+                </h2>
+                <p className="text-xs text-[#565959] mt-0.5">
+                  {lang === 'bn'
+                    ? 'ক্যাশ অন ডেলিভারিতে দ্রুত অর্ডারের জন্য জনপ্রিয় পণ্যসমূহ।'
+                    : 'Everyday favorites ready for quick Cash on Delivery checkout.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/search?tag=bestseller')}
+                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+              >
+                {lang === 'bn' ? 'সব দেখুন →' : 'Explore all →'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/search?tag=bestseller')}
-              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
-            >
-              Explore all →
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {bestSellers.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        </section>
-      )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {bestSellers.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        )}
 
       {/* New Arrivals */}
       {newArrivals.length > 0 && (
@@ -564,10 +568,12 @@ export const HomePage: React.FC = () => {
           <div className="flex items-end justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-                New Arrivals
+                {t.nav.newArrivals}
               </h2>
               <p className="text-xs text-[#565959] mt-0.5">
-                Fresh additions across apparel, homeware, skincare, and mobile tech.
+                {lang === 'bn'
+                  ? 'ফ্যাশন, হোমওয়ার, স্কিনকেয়ার ও টেকনোলজিতে নতুন সংযোজন।'
+                  : 'Fresh additions across apparel, homeware, skincare, and mobile tech.'}
               </p>
             </div>
             <button
@@ -575,7 +581,7 @@ export const HomePage: React.FC = () => {
               onClick={() => navigate('/search?tag=new')}
               className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
             >
-              Browse new →
+              {lang === 'bn' ? 'নতুন দেখুন →' : 'Browse new →'}
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

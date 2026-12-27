@@ -10,18 +10,21 @@ interface ProductCardProps {
   product: PublicProduct;
 }
 
-function getDealLabel(tags: PublicProduct['tags']): { label: string; style: string } | null {
+function getDealLabel(
+  tags: PublicProduct['tags'],
+  labels: { hotSeller: string; topDeal: string; newArrival: string; featured: string }
+): { label: string; style: string } | null {
   if (tags.includes('bestseller')) {
-    return { label: 'Hot Seller', style: 'bg-[#FF9900] text-[#131921]' };
+    return { label: labels.hotSeller, style: 'bg-[#FF9900] text-[#131921]' };
   }
   if (tags.includes('deal')) {
-    return { label: 'Top Deal', style: 'bg-[#FA8900] text-white' };
+    return { label: labels.topDeal, style: 'bg-[#FA8900] text-white' };
   }
   if (tags.includes('new')) {
-    return { label: 'New Arrival', style: 'bg-[#232F3E] text-white' };
+    return { label: labels.newArrival, style: 'bg-[#232F3E] text-white' };
   }
   if (tags.includes('featured')) {
-    return { label: 'Featured', style: 'bg-[#007185] text-white' };
+    return { label: labels.featured, style: 'bg-[#007185] text-white' };
   }
   return null;
 }
@@ -36,7 +39,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     product.originalPrice && product.originalPrice > product.sellingPrice
       ? Math.round(product.originalPrice - product.sellingPrice)
       : 0;
-  const dealTag = getDealLabel(product.tags);
+  const dealTag = getDealLabel(product.tags, t.common);
   const wished = isWishlisted(product.id);
   const inStock = product.stock > 0;
   const primaryImage = product.images[0];
@@ -190,7 +193,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               {justAdded ? (
                 <>
                   <Check className="w-3.5 h-3.5 shrink-0" />
-                  <span>✓</span>
+                  <span>{t.common.added}</span>
                 </>
               ) : (
                 <>

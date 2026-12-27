@@ -902,11 +902,24 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                     district: div?.districts[0] || '',
                   }));
                 }}
-                className="w-full h-9 px-2 rounded border border-[#D5D9D9] text-xs bg-white"
+                className="w-full h-10 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
               >
                 {BANGLADESH_DIVISIONS.map((d) => (
                   <option key={d.name} value={d.name}>
                     {d.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={addrForm.district}
+                onChange={(e) => setAddrForm((a) => ({ ...a, district: e.target.value }))}
+                className="w-full h-10 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
+              >
+                {(
+                  BANGLADESH_DIVISIONS.find((d) => d.name === addrForm.division)?.districts || []
+                ).map((dist) => (
+                  <option key={dist} value={dist}>
+                    {dist}
                   </option>
                 ))}
               </select>
@@ -917,7 +930,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 placeholder="Upazila / Thana"
                 value={addrForm.upazila}
                 onChange={(e) => setAddrForm((a) => ({ ...a, upazila: e.target.value }))}
-                className="w-full h-9 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
+                className="w-full h-10 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
               />
               <input
                 type="text"
@@ -926,7 +939,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 placeholder="House, road, area"
                 value={addrForm.fullAddress}
                 onChange={(e) => setAddrForm((a) => ({ ...a, fullAddress: e.target.value }))}
-                className="w-full h-9 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
+                className="w-full h-10 px-2.5 rounded border border-[#D5D9D9] text-xs bg-white"
               />
               <button
                 type="submit"

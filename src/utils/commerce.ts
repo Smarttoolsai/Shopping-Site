@@ -139,29 +139,39 @@ export interface CheckoutFormInput {
 }
 
 export function validateCheckoutForm(
-  input: CheckoutFormInput
+  input: CheckoutFormInput,
+  lang: 'en' | 'bn' = 'en'
 ): Partial<Record<keyof CheckoutFormInput, string>> {
+  const isBn = lang === 'bn';
   const errors: Partial<Record<keyof CheckoutFormInput, string>> = {};
   if (input.fullName.trim().length < 2) {
-    errors.fullName = 'Please enter your full name (at least 2 characters).';
+    errors.fullName = isBn
+      ? 'আপনার পূর্ণ নাম লিখুন (কমপক্ষে ২টি অক্ষর)।'
+      : 'Please enter your full name (at least 2 characters).';
   }
   if (!isValidBangladeshMobile(input.mobile)) {
-    errors.mobile = 'Enter a valid Bangladesh mobile number (e.g. 017XXXXXXXX).';
+    errors.mobile = isBn
+      ? 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন 017XXXXXXXX)।'
+      : 'Enter a valid Bangladesh mobile number (e.g. 017XXXXXXXX).';
   }
   if (input.email.trim() && !isValidEmail(input.email)) {
-    errors.email = 'Enter a valid email address or leave this blank.';
+    errors.email = isBn
+      ? 'সঠিক ইমেইল দিন অথবা ঘরটি ফাঁকা রাখুন।'
+      : 'Enter a valid email address or leave this blank.';
   }
   if (!input.division.trim()) {
-    errors.division = 'Select a division.';
+    errors.division = isBn ? 'বিভাগ নির্বাচন করুন।' : 'Select a division.';
   }
   if (!input.district.trim()) {
-    errors.district = 'Select a district.';
+    errors.district = isBn ? 'জেলা নির্বাচন করুন।' : 'Select a district.';
   }
   if (input.upazila.trim().length < 2) {
-    errors.upazila = 'Enter your upazila or thana.';
+    errors.upazila = isBn ? 'আপনার উপজেলা বা থানা লিখুন।' : 'Enter your upazila or thana.';
   }
   if (input.fullAddress.trim().length < 8) {
-    errors.fullAddress = 'Enter your full delivery address (house, road, area).';
+    errors.fullAddress = isBn
+      ? 'সম্পূর্ণ ডেলিভারি ঠিকানা লিখুন (বাসা, রোড, এলাকা)।'
+      : 'Enter your full delivery address (house, road, area).';
   }
   return errors;
 }

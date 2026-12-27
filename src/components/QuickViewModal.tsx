@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from './ProductVisual';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 
 export const QuickViewModal: React.FC = () => {
   const { quickViewProduct, openQuickView, addToCart, navigate } = useStore();
+  const { t } = useLanguage();
   const [selectedVariantId, setSelectedVariantId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export const QuickViewModal: React.FC = () => {
         <button
           type="button"
           onClick={() => openQuickView(null)}
-          aria-label="Close quick view"
+          aria-label={t.quickView.close}
           className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/95 border border-[#E2E8F0] text-[#334155] hover:text-[#0F172A] flex items-center justify-center"
         >
           <X className="w-4 h-4" />
@@ -62,7 +64,7 @@ export const QuickViewModal: React.FC = () => {
         <div className="p-6 flex flex-col justify-between gap-5">
           <div className="space-y-3">
             <p className="text-xs text-[#64748B]">
-              {quickViewProduct.categoryName} · {quickViewProduct.stock > 0 ? `${quickViewProduct.stock} in stock` : 'Out of stock'}
+              {quickViewProduct.categoryName} · {quickViewProduct.stock > 0 ? `${quickViewProduct.stock} ${t.quickView.inStockCount}` : t.quickView.outOfStock}
             </p>
             <h2 className="font-display text-xl font-bold text-[#0F172A] leading-snug">
               {quickViewProduct.name}
@@ -86,7 +88,7 @@ export const QuickViewModal: React.FC = () => {
 
             {quickViewProduct.variants.length > 0 && (
               <div className="pt-1">
-                <p className="text-xs font-semibold text-[#334155] mb-2">Select option</p>
+                <p className="text-xs font-semibold text-[#334155] mb-2">{t.quickView.selectOption}</p>
                 <div className="flex flex-wrap gap-2">
                   {quickViewProduct.variants.map((v) => (
                     <button
@@ -132,7 +134,7 @@ export const QuickViewModal: React.FC = () => {
               className="w-full h-11 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#CBD5E1] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
             >
               <ShoppingBag className="w-4 h-4" />
-              <span>Add to Cart</span>
+              <span>{t.product.addToCart}</span>
             </button>
             <button
               type="button"
@@ -143,7 +145,7 @@ export const QuickViewModal: React.FC = () => {
               }}
               className="w-full h-10 rounded-lg border border-[#CBD5E1] hover:border-[#1D4ED8] text-[#0F172A] hover:text-[#1D4ED8] text-sm font-semibold transition-colors"
             >
-              View Full Product Details
+              {t.quickView.viewFullDetails}
             </button>
           </div>
         </div>

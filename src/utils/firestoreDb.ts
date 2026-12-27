@@ -5,7 +5,9 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -30,6 +32,12 @@ import type {
   StoreSettings,
 } from '../types/commerce';
 import { evaluateCoupon, type CouponEvaluationResult } from './coupons';
+import {
+  buildDeterministicOrderId,
+  formatAuditHistoryNote,
+  getStockActionForTransition,
+  isValidOrderTransition,
+} from './orderWorkflow';
 import {
   buildOrderRequestPayload,
   generateOrderNumber,
@@ -285,30 +293,57 @@ export async function fetchHomepageCoupons(): Promise<CouponItem[]> {
 }
 
 // Single-code lookup prevents enumerating hidden coupons while supporting shared codes
-export async function lookupCouponByCode(rawCode: string, subtotal: number): Promise<CouponEvaluationResult> {
+export async function lookupCouponByCode(
+  rawCode: string,
+  subtotal: number,
+  lang: 'en' | 'bn' = 'en'
+): Promise<CouponEvaluationResult> {
+  const isBn = lang === 'bn';
   const code = rawCode.trim().toUpperCase();
   if (!code || !/^[A-Z0-9_-]{2,32}$/.test(code)) {
-    return { valid: false, error: 'Please enter a valid coupon code.' };
+    return {
+      valid: false,
+      error: isBn ? 'অনুগ্রহ করে সঠিক কুপন কোড লিখুন।' : 'Please enter a valid coupon code.',
+    };
   }
   try {
     const snap = await getDoc(doc(db, 'couponLookups', code));
     if (!snap.exists()) {
-      return { valid: false, error: `Invalid or inactive coupon code "${code}".` };
+      return {
+        valid: false,
+        error: isBn
+          ? `অবৈধ বা নিষ্ক্রিয় কুপন কোড "${code}"।`
+          : `Invalid or inactive coupon code "${code}".`,
+      };
     }
     const def = mapCouponDoc(snap.id, snap.data() as Record<string, unknown>);
     if (!def.isActive) {
-      return { valid: false, error: `Coupon code "${code}" is currently inactive.` };
+      return {
+        valid: false,
+        error: isBn
+          ? `কুপন কোড "${code}" বর্তমানে নিষ্ক্রিয়।`
+          : `Coupon code "${code}" is currently inactive.`,
+      };
     }
-    const result = evaluateCoupon(code, subtotal, [def]);
-    return result;
+    return evaluateCoupon(code, subtotal, [def], lang);
   } catch {
-    return { valid: false, error: `Invalid or inactive coupon code "${code}".` };
+    return {
+      valid: false,
+      error: isBn
+        ? `অবৈধ বা নিষ্ক্রিয় কুপন কোড "${code}"।`
+        : `Invalid or inactive coupon code "${code}".`,
+    };
   }
 }
 
 // ---------------------------------------------------------------------------
 // CUSTOMER ORDERS & CONTACT MESSAGES
 // ---------------------------------------------------------------------------
+
+export interface SubmitOrderResult {
+  order: Order;
+  duplicatePrevented: boolean;
+}
 
 export async function submitCustomerOrderRequest(input: {
   ownerId: string;
@@ -323,8 +358,10 @@ export async function submitCustomerOrderRequest(input: {
   deliveryZone: 'inside-dhaka' | 'outside-dhaka';
   couponCode?: string;
   idempotencyKey?: string;
-}): Promise<Order> {
-  const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}): Promise<SubmitOrderResult> {
+  const orderId = input.idempotencyKey
+    ? buildDeterministicOrderId(input.ownerId, input.idempotencyKey)
+    : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const orderNumber = generateOrderNumber();
   const basePayload = buildOrderRequestPayload({
     orderId,
@@ -341,14 +378,32 @@ export async function submitCustomerOrderRequest(input: {
   try {
     await setDoc(doc(db, 'orders', orderId), payload);
   } catch (err) {
+    // Firestore rules route duplicate creates on the same deterministic orderId to `allow update`
+    // (admin-only), producing permission-denied. Confirm whether this order already exists for the owner.
+    if (isPermissionDenied(err) && input.idempotencyKey) {
+      try {
+        const existingOrders = await fetchCustomerOrders(input.ownerId);
+        const existing = existingOrders.find(
+          (o) => o.id === orderId || (input.idempotencyKey && o.idempotencyKey === input.idempotencyKey)
+        );
+        if (existing) {
+          return { order: existing, duplicatePrevented: true };
+        }
+      } catch {
+        // Fall through to original error handler below
+      }
+    }
     handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
   }
 
-  return mapOrderDoc(orderId, {
-    ...basePayload,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  });
+  return {
+    order: mapOrderDoc(orderId, {
+      ...basePayload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }),
+    duplicatePrevented: false,
+  };
 }
 
 export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
@@ -361,6 +416,24 @@ export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'orders');
   }
+}
+
+export function subscribeCustomerOrders(
+  uid: string,
+  onOrders: (orders: Order[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const q = query(collection(db, 'orders'), where('ownerId', '==', uid), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const orders = snap.docs
+        .map((d) => mapOrderDoc(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onOrders(orders);
+    },
+    (err) => onError(err)
+  );
 }
 
 export async function submitContactMessage(input: {
@@ -840,23 +913,35 @@ export async function adminUpdateOrderReview(
     supplierSyncStatus?: Order['supplierSyncStatus'];
     supplierOrderRef?: string;
   }
-): Promise<void> {
+): Promise<{ stockAdjusted: 'deduct' | 'release' | 'none' }> {
+  if (!isValidOrderTransition(order.status, updates.status)) {
+    throw new Error(
+      `Invalid status transition from "${order.status}" to "${updates.status}". Follow the allowed workflow order.`
+    );
+  }
+
   const adminUid = auth.currentUser?.uid || 'admin';
-  const note =
+  const adminActor = auth.currentUser?.email || adminUid.slice(0, 10);
+  const rawNote =
     updates.adminReviewNote?.trim() ||
     (updates.pricingVerified
-      ? `Manually verified by admin. Status set to ${updates.status}.`
+      ? `Manually verified. Status set to ${updates.status}.`
       : `Status updated to ${updates.status}.`);
+  const stampedNote = formatAuditHistoryNote(rawNote, adminActor);
 
-  const nextHistory = [
-    ...order.statusHistory.slice(-19),
-    {
-      status: updates.status,
-      timestamp: new Date().toISOString(),
-      note: clip(note, 280),
-      source: 'admin' as const,
-    },
-  ];
+  const stockAction = getStockActionForTransition(
+    order.status,
+    updates.status,
+    Boolean(order.stockDeductedManually)
+  );
+
+  // Aggregate quantities per productId so multi-variant items adjust accurately inside one transaction.
+  const qtyByProduct = new Map<string, number>();
+  for (const item of order.items) {
+    if (!item.productId || !isSafeDocumentId(item.productId)) continue;
+    const prev = qtyByProduct.get(item.productId) || 0;
+    qtyByProduct.set(item.productId, prev + Math.max(0, Math.round(item.quantity || 0)));
+  }
 
   const vSub = typeof updates.verifiedSubtotal === 'number' ? Math.max(0, Math.round(updates.verifiedSubtotal)) : order.verifiedSubtotal;
   const vDel = typeof updates.verifiedDeliveryCharge === 'number' ? Math.max(0, Math.round(updates.verifiedDeliveryCharge)) : order.verifiedDeliveryCharge;
@@ -867,6 +952,125 @@ export async function adminUpdateOrderReview(
       : typeof vSub === 'number' && typeof vDel === 'number'
       ? Math.max(0, vSub + vDel - (vDisc || 0))
       : order.verifiedTotal;
+
+  const shouldUseStockTx = stockAction !== 'none' && qtyByProduct.size > 0;
+
+  if (shouldUseStockTx) {
+    let appliedAction: 'deduct' | 'release' | 'none' = 'none';
+    try {
+      await runTransaction(db, async (tx) => {
+        const orderRef = doc(db, 'orders', order.id);
+        const orderSnap = await tx.get(orderRef);
+        if (!orderSnap.exists()) {
+          throw new Error('Order no longer exists.');
+        }
+        const liveOrder = orderSnap.data() as Record<string, unknown>;
+        const liveStockFlag = Boolean(liveOrder.stockDeductedManually);
+
+        const productEntries: Array<{ ref: ReturnType<typeof doc>; qty: number; currentStock: number; name: string }> = [];
+        for (const [productId, qty] of qtyByProduct.entries()) {
+          if (qty <= 0) continue;
+          const pRef = doc(db, 'products', productId);
+          const pSnap = await tx.get(pRef);
+          if (!pSnap.exists()) continue;
+          const pData = pSnap.data() as Record<string, unknown>;
+          productEntries.push({
+            ref: pRef,
+            qty,
+            currentStock: Math.max(0, Math.round(Number(pData.stock || 0))),
+            name: String(pData.name || productId),
+          });
+        }
+
+        let nextStockFlag = updates.stockDeductedManually ?? liveStockFlag;
+        let finalHistoryNote = stampedNote;
+
+        if (stockAction === 'deduct' && !liveStockFlag) {
+          for (const entry of productEntries) {
+            if (entry.currentStock < entry.qty) {
+              throw new Error(
+                `Insufficient stock for "${entry.name}" (available: ${entry.currentStock}, ordered: ${entry.qty}).`
+              );
+            }
+          }
+          for (const entry of productEntries) {
+            tx.update(entry.ref, {
+              stock: Math.max(0, entry.currentStock - entry.qty),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          nextStockFlag = true;
+          appliedAction = 'deduct';
+          finalHistoryNote = formatAuditHistoryNote(`${rawNote} (stock reserved)`, adminActor);
+        } else if (stockAction === 'release' && liveStockFlag) {
+          for (const entry of productEntries) {
+            tx.update(entry.ref, {
+              stock: Math.max(0, entry.currentStock + entry.qty),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          nextStockFlag = false;
+          appliedAction = 'release';
+          finalHistoryNote = formatAuditHistoryNote(`${rawNote} (stock released)`, adminActor);
+        }
+
+        const nextHistory = [
+          ...order.statusHistory.slice(-19),
+          {
+            status: updates.status,
+            timestamp: new Date().toISOString(),
+            note: clip(finalHistoryNote, 320),
+            source: 'admin' as const,
+          },
+        ];
+
+        const payload = stripUndefined({
+          status: updates.status,
+          statusHistory: nextHistory,
+          pricingVerified: updates.pricingVerified ?? order.pricingVerified ?? false,
+          paymentStatus: updates.paymentStatus ?? order.paymentStatus ?? 'unpaid_cod_pending',
+          verifiedSubtotal: vSub,
+          verifiedDeliveryCharge: vDel,
+          verifiedDiscountAmount: vDisc,
+          verifiedTotal: vTot,
+          ...(updates.pricingVerified
+            ? {
+                subtotal: vSub ?? order.subtotal,
+                deliveryCharge: vDel ?? order.deliveryCharge,
+                discountAmount: vDisc ?? order.discountAmount ?? 0,
+                total: vTot ?? order.total,
+                verifiedBy: adminUid,
+                verifiedAt: new Date().toISOString(),
+              }
+            : {}),
+          stockDeductedManually: nextStockFlag,
+          adminReviewNote: clip(updates.adminReviewNote ?? order.adminReviewNote ?? '', 400),
+          supplierSyncStatus: updates.supplierSyncStatus ?? order.supplierSyncStatus ?? 'manual_required',
+          supplierOrderRef:
+            updates.supplierOrderRef !== undefined ? clip(updates.supplierOrderRef, 80) : order.supplierOrderRef,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.update(orderRef, payload);
+      });
+      return { stockAdjusted: appliedAction };
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Insufficient stock')) {
+        throw err;
+      }
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
+    }
+  }
+
+  const nextHistory = [
+    ...order.statusHistory.slice(-19),
+    {
+      status: updates.status,
+      timestamp: new Date().toISOString(),
+      note: clip(stampedNote, 320),
+      source: 'admin' as const,
+    },
+  ];
 
   const payload = stripUndefined({
     status: updates.status,
@@ -896,6 +1100,7 @@ export async function adminUpdateOrderReview(
 
   try {
     await updateDoc(doc(db, 'orders', order.id), payload);
+    return { stockAdjusted: 'none' };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
   }

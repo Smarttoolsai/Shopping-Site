@@ -53,11 +53,16 @@ export const COUPON_DEFINITIONS: CouponDefinition[] = [
 export function evaluateCoupon(
   rawCode: string,
   subtotal: number,
-  customDefinitions?: Array<CouponDefinition & { isActive?: boolean }>
+  customDefinitions?: Array<CouponDefinition & { isActive?: boolean }>,
+  lang: 'en' | 'bn' = 'en'
 ): CouponEvaluationResult {
+  const isBn = lang === 'bn';
   const code = (rawCode || '').trim().toUpperCase();
   if (!code) {
-    return { valid: false, error: 'Please enter a coupon code.' };
+    return {
+      valid: false,
+      error: isBn ? 'অনুগ্রহ করে কুপন কোড লিখুন।' : 'Please enter a coupon code.',
+    };
   }
 
   const list = customDefinitions ?? COUPON_DEFINITIONS;
@@ -66,14 +71,18 @@ export function evaluateCoupon(
   if (!def) {
     return {
       valid: false,
-      error: `Invalid or inactive coupon code "${code}".`,
+      error: isBn
+        ? `অবৈধ বা নিষ্ক্রিয় কুপন কোড "${code}"।`
+        : `Invalid or inactive coupon code "${code}".`,
     };
   }
 
   if (safeSubtotal < def.minSubtotal) {
     return {
       valid: false,
-      error: `Code ${def.code} requires a minimum order of ৳${def.minSubtotal.toLocaleString('en-BD')}.`,
+      error: isBn
+        ? `${def.code} ব্যবহার করতে কমপক্ষে ৳${def.minSubtotal.toLocaleString('en-BD')} টাকার অর্ডার প্রয়োজন।`
+        : `Code ${def.code} requires a minimum order of ৳${def.minSubtotal.toLocaleString('en-BD')}.`,
     };
   }
 

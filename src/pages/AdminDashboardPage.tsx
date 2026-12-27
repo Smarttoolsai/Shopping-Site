@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdminCouponsTab } from '../components/admin/AdminCouponsTab';
 import { AdminBlogTab } from '../components/admin/AdminBlogTab';
@@ -54,6 +55,11 @@ import {
 } from '../utils/firestoreDb';
 import { calculateExpectedProfit, formatBDT } from '../utils/commerce';
 import { escapeCsvCell, formatOrderStatusLabel, isValidImageUrl } from '../utils/validation';
+import {
+  getAllowedNextOrderStatuses,
+  hasVerifiedPriceChange,
+  normalizeOrderStatus,
+} from '../utils/orderWorkflow';
 import {
   ORDER_STATUSES,
   type AdminProduct,
@@ -158,6 +164,7 @@ export const AdminDashboardPage: React.FC = () => {
     navigate,
     showToast,
   } = useStore();
+  const { t, lang } = useLanguage();
   usePageSeo('Admin Dashboard', 'Allowlisted BazarMart BD store administration portal.');
 
   const [emailInput, setEmailInput] = useState('');
@@ -197,6 +204,15 @@ export const AdminDashboardPage: React.FC = () => {
   const [custSearch, setCustSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    type: 'product' | 'category' | 'order' | 'contact';
+    id: string;
+  } | null>(null);
+
+  const publicSettingsRef = useRef(publicSettings);
+  useEffect(() => {
+    publicSettingsRef.current = publicSettings;
+  }, [publicSettings]);
 
   const loadAdminData = useCallback(async () => {
     setDataLoading(true);
@@ -220,7 +236,7 @@ export const AdminDashboardPage: React.FC = () => {
       setBlogPosts(posts);
       setCustomers(custs);
       setContacts(msgs);
-      const baseCfg = cfg || publicSettings;
+      const baseCfg = cfg || publicSettingsRef.current;
       setSettingsForm({
         ...baseCfg,
         deliveryRatesNote: privateNote || baseCfg.deliveryRatesNote || '',
@@ -231,7 +247,7 @@ export const AdminDashboardPage: React.FC = () => {
     } finally {
       setDataLoading(false);
     }
-  }, [publicSettings]);
+  }, []);
 
   useEffect(() => {
     if (isAdmin) {
@@ -245,10 +261,19 @@ export const AdminDashboardPage: React.FC = () => {
 
   const stats = useMemo(() => {
     const activeOrders = orders.filter((o) => o.status !== 'Cancelled' && o.status !== 'Returned');
-    const pendingReview = orders.filter((o) => o.status === 'pending_manual_review' || o.status === 'Pending');
+    const pendingReview = orders.filter((o) => normalizeOrderStatus(o.status) === 'pending_manual_review');
+    const confirmedOrders = orders.filter((o) => o.status === 'Confirmed');
+    const processingOrders = orders.filter((o) => o.status === 'Processing');
+    const shippedOrders = orders.filter((o) => o.status === 'Shipped');
+    const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
+    const cancelledOrders = orders.filter((o) => o.status === 'Cancelled' || o.status === 'Returned');
     const verifiedRevenue = activeOrders
       .filter((o) => o.pricingVerified)
       .reduce((sum, o) => sum + (o.verifiedTotal ?? o.total ?? 0), 0);
+    const estActiveRevenue = activeOrders.reduce(
+      (sum, o) => sum + (o.estimatedTotal ?? o.total ?? 0),
+      0
+    );
     const estimatedPipeline = activeOrders
       .filter((o) => !o.pricingVerified)
       .reduce((sum, o) => sum + (o.estimatedTotal ?? o.total ?? 0), 0);
@@ -257,7 +282,13 @@ export const AdminDashboardPage: React.FC = () => {
     return {
       totalOrders: orders.length,
       pendingOrders: pendingReview.length,
+      confirmedOrders: confirmedOrders.length,
+      processingOrders: processingOrders.length,
+      shippedOrders: shippedOrders.length,
+      deliveredOrders: deliveredOrders.length,
+      cancelledOrders: cancelledOrders.length,
       verifiedRevenue,
+      estActiveRevenue,
       estimatedPipeline,
       totalProducts: products.length,
       archivedCount,
@@ -413,10 +444,14 @@ export const AdminDashboardPage: React.FC = () => {
   const handleDeleteProduct = async (id: string) => {
     try {
       await adminDeleteProduct(id);
-      showToast('Product and private cost record deleted.', 'info');
+      setConfirmDelete(null);
+      showToast(
+        lang === 'bn' ? 'প্রোডাক্ট মুছে ফেলা হয়েছে।' : 'Product and private cost record deleted.',
+        'info'
+      );
       await syncAll();
     } catch {
-      showToast('Failed to delete product.', 'error');
+      showToast(lang === 'bn' ? 'প্রোডাক্ট মুছে ফেলা যায়নি।' : 'Failed to delete product.', 'error');
     }
   };
 
@@ -441,10 +476,14 @@ export const AdminDashboardPage: React.FC = () => {
   const handleDeleteCategory = async (cat: Category) => {
     try {
       await adminDeleteCategory(cat.id);
-      showToast(`Deleted category ${cat.name}.`, 'info');
+      setConfirmDelete(null);
+      showToast(
+        lang === 'bn' ? `ক্যাটাগরি ${cat.name} মুছে ফেলা হয়েছে।` : `Deleted category ${cat.name}.`,
+        'info'
+      );
       await syncAll();
     } catch {
-      showToast('Failed to delete category.', 'error');
+      showToast(lang === 'bn' ? 'ক্যাটাগরি মুছে ফেলা যায়নি।' : 'Failed to delete category.', 'error');
     }
   };
 
@@ -466,7 +505,7 @@ export const AdminDashboardPage: React.FC = () => {
     const vTot = Math.max(0, vSub + vDel - vDisc);
     setOrderBusyId(order.id);
     try {
-      await adminUpdateOrderReview(order, {
+      const res = await adminUpdateOrderReview(order, {
         status: draft.status,
         pricingVerified: draft.pricingVerified,
         verifiedSubtotal: vSub,
@@ -478,10 +517,74 @@ export const AdminDashboardPage: React.FC = () => {
         adminReviewNote: draft.adminReviewNote,
         supplierOrderRef: draft.supplierOrderRef,
       });
-      showToast(`Saved verification & status for ${order.orderNumber}.`, 'success');
+      const stockSuffix =
+        res.stockAdjusted === 'deduct'
+          ? lang === 'bn'
+            ? ' (স্টক স্বয়ংক্রিয়ভাবে কমানো হয়েছে)'
+            : ' (stock deducted atomically)'
+          : res.stockAdjusted === 'release'
+          ? lang === 'bn'
+            ? ' (স্টক পুনরায় ফেরত দেওয়া হয়েছে)'
+            : ' (stock released atomically)'
+          : '';
+      showToast(
+        lang === 'bn'
+          ? `${order.orderNumber}-এর তথ্য সংরক্ষিত হয়েছে${stockSuffix}।`
+          : `Saved verification & status for ${order.orderNumber}${stockSuffix}.`,
+        'success'
+      );
       await loadAdminData();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to update order.', 'error');
+      showToast(
+        err instanceof Error ? err.message : t.admin.stockInsufficientError,
+        'error'
+      );
+    } finally {
+      setOrderBusyId(null);
+    }
+  };
+
+  const handleQuickOrderAction = async (order: Order, nextStatus: 'Confirmed' | 'Cancelled') => {
+    const draft = getDraft(order);
+    const vSub = Math.max(0, Math.round(Number(draft.verifiedSubtotal) || 0));
+    const vDel = Math.max(0, Math.round(Number(draft.verifiedDeliveryCharge) || 0));
+    const vDisc = Math.max(0, Math.round(Number(draft.verifiedDiscountAmount) || 0));
+    const vTot = Math.max(0, vSub + vDel - vDisc);
+    setOrderBusyId(order.id);
+    try {
+      const res = await adminUpdateOrderReview(order, {
+        status: nextStatus,
+        pricingVerified: nextStatus === 'Confirmed' ? true : draft.pricingVerified,
+        verifiedSubtotal: vSub,
+        verifiedDeliveryCharge: vDel,
+        verifiedDiscountAmount: vDisc,
+        verifiedTotal: vTot,
+        paymentStatus: nextStatus === 'Confirmed' ? 'verified_cod' : draft.paymentStatus,
+        stockDeductedManually: draft.stockDeductedManually,
+        adminReviewNote:
+          draft.adminReviewNote.trim() ||
+          (nextStatus === 'Confirmed'
+            ? 'Order confirmed after manual review.'
+            : 'Order cancelled by store admin.'),
+        supplierOrderRef: draft.supplierOrderRef,
+      });
+      const stockNote =
+        res.stockAdjusted === 'deduct'
+          ? lang === 'bn'
+            ? ' স্টক কমানো হয়েছে।'
+            : ' Stock deducted atomically.'
+          : res.stockAdjusted === 'release'
+          ? lang === 'bn'
+            ? ' স্টক ফেরত দেওয়া হয়েছে।'
+            : ' Stock released back to inventory.'
+          : '';
+      showToast(
+        `${order.orderNumber} → ${formatOrderStatusLabel(nextStatus, lang)}.${stockNote}`,
+        'success'
+      );
+      await loadAdminData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t.admin.stockInsufficientError, 'error');
     } finally {
       setOrderBusyId(null);
     }
@@ -490,10 +593,11 @@ export const AdminDashboardPage: React.FC = () => {
   const handleDeleteOrder = async (orderId: string) => {
     try {
       await adminDeleteOrder(orderId);
-      showToast('Order removed.', 'info');
+      setConfirmDelete(null);
+      showToast(lang === 'bn' ? 'অর্ডার মুছে ফেলা হয়েছে।' : 'Order removed.', 'info');
       await loadAdminData();
     } catch {
-      showToast('Failed to delete order.', 'error');
+      showToast(lang === 'bn' ? 'অর্ডার মুছে ফেলা যায়নি।' : 'Failed to delete order.', 'error');
     }
   };
 
@@ -546,10 +650,11 @@ export const AdminDashboardPage: React.FC = () => {
   const handleDeleteContact = async (id: string) => {
     try {
       await adminDeleteContact(id);
-      showToast('Message removed.', 'info');
+      setConfirmDelete(null);
+      showToast(lang === 'bn' ? 'বার্তা মুছে ফেলা হয়েছে।' : 'Message removed.', 'info');
       await loadAdminData();
     } catch {
-      showToast('Could not delete message.', 'error');
+      showToast(lang === 'bn' ? 'বার্তা মুছে ফেলা যায়নি।' : 'Could not delete message.', 'error');
     }
   };
 
@@ -865,18 +970,18 @@ export const AdminDashboardPage: React.FC = () => {
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }> = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'orders', label: 'Orders', icon: ShoppingCart, badge: stats.pendingOrders },
-    { id: 'products', label: 'Products', icon: Package },
-    { id: 'categories', label: 'Categories', icon: FolderTree },
-    { id: 'coupons', label: 'Coupons', icon: Tag, badge: stats.activeCoupons },
-    { id: 'blog', label: 'Blog / Updates', icon: Newspaper, badge: stats.totalBlogPosts },
-    { id: 'customers', label: 'Customers', icon: Users },
-    { id: 'messages', label: 'Messages', icon: Mail, badge: contacts.length },
-    { id: 'inventory', label: 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
+    { id: 'overview', label: t.admin.tabOverview, icon: LayoutDashboard },
+    { id: 'orders', label: t.admin.tabOrders, icon: ShoppingCart, badge: stats.pendingOrders },
+    { id: 'products', label: t.admin.tabProducts, icon: Package },
+    { id: 'categories', label: t.admin.tabCategories, icon: FolderTree },
+    { id: 'coupons', label: t.admin.tabCoupons, icon: Tag, badge: stats.activeCoupons },
+    { id: 'blog', label: t.admin.tabBlog, icon: Newspaper, badge: stats.totalBlogPosts },
+    { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
+    { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
+    { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
     { id: 'supplier', label: 'ShopeMart (Manual)', icon: Plug },
-    { id: 'migration', label: 'Data Migration', icon: Database },
-    { id: 'settings', label: 'Store Settings', icon: Settings },
+    { id: 'migration', label: t.admin.tabMigration, icon: Database },
+    { id: 'settings', label: t.admin.tabSettings, icon: Settings },
   ];
 
   return (
@@ -888,10 +993,10 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
           <div>
             <p className="text-xs text-[#64748B]">
-              Allowlisted Owner Portal · {firebaseUser.email}
+              {t.admin.subtitle} · {firebaseUser.email}
             </p>
             <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A]">
-              BazarMart BD Command Center
+              {t.admin.title}
             </h1>
           </div>
         </div>
@@ -903,14 +1008,14 @@ export const AdminDashboardPage: React.FC = () => {
             className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
+            <span>{t.admin.refreshData}</span>
           </button>
           <button
             type="button"
             onClick={() => navigate('/')}
             className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
           >
-            View Store
+            {lang === 'bn' ? 'স্টোর দেখুন' : 'View Store'}
           </button>
           <button
             type="button"
@@ -918,7 +1023,7 @@ export const AdminDashboardPage: React.FC = () => {
             className="h-9 px-3.5 rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-[#DC2626] hover:bg-red-100 inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
+            <span>{t.nav.signOut}</span>
           </button>
         </div>
       </div>
@@ -962,20 +1067,30 @@ export const AdminDashboardPage: React.FC = () => {
         <section className="lg:col-span-9 space-y-6">
           {tab === 'overview' && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-bold text-amber-900">{t.admin.manualModeBannerTitle}</p>
+                  <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">{t.admin.manualModeBannerDesc}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
                 {[
-                  { label: 'Total Orders', value: String(stats.totalOrders) },
-                  { label: 'Pending Manual Review', value: String(stats.pendingOrders) },
-                  { label: 'Verified Revenue', value: formatBDT(stats.verifiedRevenue) },
-                  { label: 'Unverified Estimates', value: formatBDT(stats.estimatedPipeline) },
-                  { label: 'Products (Total)', value: String(stats.totalProducts) },
-                  { label: 'Archived Records', value: String(stats.archivedCount) },
-                  { label: 'Blog Posts', value: `${stats.publishedBlogPosts} / ${stats.totalBlogPosts}` },
-                  { label: 'Active Coupons', value: `${stats.activeCoupons} (${settingsForm.showCouponsOnHomepage ? 'Shown' : 'Hidden'})` },
+                  { label: t.admin.kpiTotalOrders, value: String(stats.totalOrders), tone: 'text-[#0B1F3A]' },
+                  { label: t.admin.kpiPendingReview, value: String(stats.pendingOrders), tone: 'text-amber-700' },
+                  { label: t.admin.kpiConfirmed, value: String(stats.confirmedOrders), tone: 'text-blue-700' },
+                  { label: t.admin.kpiProcessing, value: String(stats.processingOrders), tone: 'text-indigo-700' },
+                  { label: t.admin.kpiShipped, value: String(stats.shippedOrders), tone: 'text-cyan-700' },
+                  { label: t.admin.kpiDelivered, value: String(stats.deliveredOrders), tone: 'text-emerald-700' },
+                  { label: t.admin.kpiCancelled, value: String(stats.cancelledOrders), tone: 'text-red-700' },
+                  { label: t.admin.kpiEstRevenue, value: formatBDT(stats.estActiveRevenue), tone: 'text-[#0B1F3A]' },
+                  { label: t.admin.kpiVerifiedRevenue, value: formatBDT(stats.verifiedRevenue), tone: 'text-emerald-700' },
+                  { label: t.admin.kpiLowStock, value: String(stats.lowStockProducts), tone: stats.lowStockProducts > 0 ? 'text-amber-700' : 'text-[#0B1F3A]' },
                 ].map((kpi) => (
                   <div key={kpi.label} className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-sm">
                     <p className="text-xs text-[#64748B]">{kpi.label}</p>
-                    <p className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1F3A] tabular-nums mt-1">
+                    <p className={`font-display text-xl sm:text-2xl font-extrabold tabular-nums mt-1 ${kpi.tone}`}>
                       {kpi.value}
                     </p>
                   </div>
@@ -983,19 +1098,38 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
 
               <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-3">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">Quick Actions</h2>
+                <h2 className="font-display text-base font-bold text-[#0F172A]">
+                  {lang === 'bn' ? 'দ্রুত কার্যক্রম' : 'Quick Actions'}
+                </h2>
                 <div className="flex flex-wrap gap-2.5">
-                  <button type="button" onClick={() => setTab('orders')} className="h-9 px-4 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs font-bold text-[#92400E]">
-                    Review Pending Orders ({stats.pendingOrders})
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderStatusFilter('pending_manual_review');
+                      setTab('orders');
+                    }}
+                    className="h-10 px-4 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs font-bold text-[#92400E]"
+                  >
+                    {t.admin.reviewPendingNow} ({stats.pendingOrders})
                   </button>
-                  <button type="button" onClick={() => setTab('migration')} className="h-9 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
-                    Open Data Migration
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLowStockOnly(true);
+                      setTab('inventory');
+                    }}
+                    className="h-10 px-4 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-800"
+                  >
+                    {t.admin.kpiLowStock}: {stats.lowStockProducts}
                   </button>
-                  <button type="button" onClick={() => setTab('products')} className="h-9 px-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-bold text-[#166534]">
-                    + Add Product
+                  <button type="button" onClick={() => setTab('products')} className="h-10 px-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-bold text-[#166534]">
+                    + {lang === 'bn' ? 'প্রোডাক্ট যোগ করুন' : 'Add Product'}
                   </button>
-                  <button type="button" onClick={() => setTab('blog')} className="h-9 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#0F172A]">
-                    + Publish Blog / Update
+                  <button type="button" onClick={() => setTab('blog')} className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#0F172A]">
+                    + {lang === 'bn' ? 'ব্লগ লিখুন' : 'Publish Blog / Update'}
+                  </button>
+                  <button type="button" onClick={() => setTab('migration')} className="h-10 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
+                    {t.admin.tabMigration}
                   </button>
                 </div>
               </div>
@@ -1176,12 +1310,33 @@ export const AdminDashboardPage: React.FC = () => {
                             </div>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
-                            <button type="button" onClick={() => handleEditProduct(p)} aria-label={`Edit ${p.name}`} className="text-[#1D4ED8] hover:bg-[#EFF6FF] p-1.5 rounded-lg">
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button type="button" onClick={() => void handleDeleteProduct(p.id)} aria-label={`Delete ${p.name}`} className="text-[#94A3B8] hover:text-[#DC2626] p-1.5 rounded-lg">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {confirmDelete?.type === 'product' && confirmDelete.id === p.id ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteProduct(p.id)}
+                                  className="h-7 px-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold"
+                                >
+                                  {t.common.confirmDelete}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDelete(null)}
+                                  className="h-7 px-2 rounded-lg border border-[#CBD5E1] bg-white text-[11px] font-semibold text-[#334155]"
+                                >
+                                  {t.common.cancel}
+                                </button>
+                              </span>
+                            ) : (
+                              <>
+                                <button type="button" onClick={() => handleEditProduct(p)} aria-label={`Edit ${p.name}`} className="text-[#1D4ED8] hover:bg-[#EFF6FF] p-1.5 rounded-lg">
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button type="button" onClick={() => setConfirmDelete({ type: 'product', id: p.id })} aria-label={`Delete ${p.name}`} className="text-[#94A3B8] hover:text-[#DC2626] p-1.5 rounded-lg">
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1231,22 +1386,43 @@ export const AdminDashboardPage: React.FC = () => {
                       <span className="text-xs text-[#475569] tabular-nums">
                         {products.filter((p) => p.categorySlug === cat.slug).length} items
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => { setEditingCatId(cat.id); setNewCatName(cat.name); setNewCatGroup(cat.parentGroup); }}
-                        aria-label={`Edit ${cat.name}`}
-                        className="p-1.5 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-lg"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteCategory(cat)}
-                        aria-label={`Delete ${cat.name}`}
-                        className="p-1.5 text-[#94A3B8] hover:text-[#DC2626] rounded-lg"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmDelete?.type === 'category' && confirmDelete.id === cat.id ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCategory(cat)}
+                            className="h-7 px-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold"
+                          >
+                            {t.common.confirmDelete}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(null)}
+                            className="h-7 px-2 rounded-lg border border-[#CBD5E1] bg-white text-[11px] font-semibold text-[#334155]"
+                          >
+                            {t.common.cancel}
+                          </button>
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => { setEditingCatId(cat.id); setNewCatName(cat.name); setNewCatGroup(cat.parentGroup); }}
+                            aria-label={`Edit ${cat.name}`}
+                            className="p-1.5 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-lg"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete({ type: 'category', id: cat.id })}
+                            aria-label={`Delete ${cat.name}`}
+                            className="p-1.5 text-[#94A3B8] hover:text-[#DC2626] rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1255,230 +1431,398 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'orders' && (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                 <div>
-                  <h2 className="font-display text-base font-bold text-[#0F172A]">Orders ({filteredOrders.length})</h2>
-                  <p className="text-xs text-[#64748B]">
-                    Manually verify prices, delivery charge, stock availability, and customer details before confirming orders.
-                  </p>
+                  <p className="text-sm font-bold text-amber-900">{t.admin.manualModeBannerTitle}</p>
+                  <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">{t.admin.manualModeBannerDesc}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export CSV</span>
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input placeholder="Search order #, name, mobile..." value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-xs" />
-                </div>
-                <select value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderStatus)} className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white">
-                  <option value="all">All Statuses</option>
-                  {ORDER_STATUSES.map((st) => <option key={st} value={st}>{formatOrderStatusLabel(st)}</option>)}
-                </select>
               </div>
 
-              {filteredOrders.length === 0 ? (
-                <p className="text-sm text-[#64748B]">No matching orders in Firestore.</p>
-              ) : (
-                <div className="space-y-3.5">
-                  {filteredOrders.map((order) => {
-                    const expanded = expandedOrderId === order.id;
-                    const draft = getDraft(order);
-                    const computedVerifiedTotal = Math.max(
-                      0,
-                      (Number(draft.verifiedSubtotal) || 0) +
-                        (Number(draft.verifiedDeliveryCharge) || 0) -
-                        (Number(draft.verifiedDiscountAmount) || 0)
-                    );
-                    return (
-                      <div key={order.id} className="border border-[#E2E8F0] rounded-xl p-4 space-y-3 text-sm">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <button type="button" onClick={() => setExpandedOrderId(expanded ? null : order.id)} className="text-left">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-bold text-[#0B1F3A]">{order.orderNumber}</span>
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  order.pricingVerified
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
-                              >
-                                {order.pricingVerified ? 'Verified Price' : 'Estimate — Pending Review'}
-                              </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                                {formatOrderStatusLabel(order.status)}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#64748B] mt-0.5">
-                              {order.customerName} · {order.mobile} · {order.address.district}
-                            </p>
-                          </button>
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-[#0F172A]">
+                      {t.admin.tabOrders} ({filteredOrders.length})
+                    </h2>
+                    <p className="text-xs text-[#64748B]">
+                      {lang === 'bn'
+                        ? 'নিশ্চিত করার আগে মূল্য, ডেলিভারি চার্জ ও স্টক যাচাই করুন। কনফার্ম করলে স্টক স্বয়ংক্রিয়ভাবে কমবে।'
+                        : 'Manually verify prices, delivery charge, and stock before confirming. Confirming deducts stock atomically.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t.admin.exportCsv}</span>
+                  </button>
+                </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold tabular-nums mr-1">
-                              {formatBDT(order.pricingVerified ? order.verifiedTotal ?? order.total : order.estimatedTotal ?? order.total)}
-                            </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { value: 'pending_manual_review', label: `${t.admin.kpiPendingReview} (${stats.pendingOrders})` },
+                      { value: 'all', label: `${t.admin.filterAll} (${stats.totalOrders})` },
+                      { value: 'Confirmed', label: `${t.admin.kpiConfirmed} (${stats.confirmedOrders})` },
+                      { value: 'Processing', label: `${t.admin.kpiProcessing} (${stats.processingOrders})` },
+                      { value: 'Shipped', label: `${t.admin.kpiShipped} (${stats.shippedOrders})` },
+                      { value: 'Delivered', label: `${t.admin.kpiDelivered} (${stats.deliveredOrders})` },
+                      { value: 'Cancelled', label: `${t.admin.kpiCancelled} (${stats.cancelledOrders})` },
+                    ] as Array<{ value: 'all' | OrderStatus; label: string }>
+                  ).map((pill) => (
+                    <button
+                      key={pill.value}
+                      type="button"
+                      onClick={() => setOrderStatusFilter(pill.value)}
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-colors ${
+                        orderStatusFilter === pill.value
+                          ? 'bg-[#131921] text-white border-[#131921]'
+                          : pill.value === 'pending_manual_review' && stats.pendingOrders > 0
+                          ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                          : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      placeholder={t.admin.searchOrders}
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-xs"
+                    />
+                  </div>
+                  <select
+                    value={orderStatusFilter}
+                    onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderStatus)}
+                    className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                  >
+                    <option value="all">{t.admin.filterAll}</option>
+                    {ORDER_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {formatOrderStatusLabel(st, lang)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {filteredOrders.length === 0 ? (
+                  <p className="text-sm text-[#64748B]">{t.admin.noOrdersFound}</p>
+                ) : (
+                  <div className="space-y-3.5">
+                    {filteredOrders.map((order) => {
+                      const expanded = expandedOrderId === order.id;
+                      const draft = getDraft(order);
+                      const computedVerifiedTotal = Math.max(
+                        0,
+                        (Number(draft.verifiedSubtotal) || 0) +
+                          (Number(draft.verifiedDeliveryCharge) || 0) -
+                          (Number(draft.verifiedDiscountAmount) || 0)
+                      );
+                      const allowedStatuses = getAllowedNextOrderStatuses(order.status);
+                      const isPending = normalizeOrderStatus(order.status) === 'pending_manual_review';
+                      const canCancelRelease =
+                        Boolean(order.stockDeductedManually) &&
+                        (order.status === 'Confirmed' || order.status === 'Processing');
+                      const estTotal = Math.round(order.estimatedTotal ?? order.total ?? 0);
+                      const priceDiff =
+                        hasVerifiedPriceChange(order) || Math.round(computedVerifiedTotal) !== estTotal;
+
+                      return (
+                        <div key={order.id} className="border border-[#E2E8F0] rounded-xl p-4 space-y-3 text-sm">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
                             <button
                               type="button"
                               onClick={() => setExpandedOrderId(expanded ? null : order.id)}
-                              className="h-8 px-3 rounded-lg border border-[#CBD5E1] hover:border-[#1D4ED8] text-xs font-semibold text-[#0F172A]"
+                              className="text-left"
                             >
-                              {expanded ? 'Hide Review' : 'Review & Verify'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteOrder(order.id)}
-                              aria-label={`Delete order ${order.orderNumber}`}
-                              className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {expanded && (
-                          <div className="pt-3 border-t border-[#F1F5F9] space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-[#475569] bg-[#F8FAFC] rounded-xl p-3">
-                              <div className="space-y-1">
-                                <p><strong>Address:</strong> {order.address.fullAddress}, {order.address.upazila}, {order.address.district}, {order.address.division}</p>
-                                {order.email && <p><strong>Email:</strong> {order.email}</p>}
-                                {order.couponCode && <p><strong>Customer Coupon Code:</strong> {order.couponCode}</p>}
-                              </div>
-                              <div className="space-y-1">
-                                <p><strong>Requested Items:</strong></p>
-                                <ul className="list-disc pl-4">
-                                  {order.items.map((it, idx) => (
-                                    <li key={idx}>
-                                      {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity} — Est. {formatBDT(it.lineTotal)}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                              <div>
-                                <label className="block font-semibold text-[#334155] mb-1">Order Status</label>
-                                <select
-                                  value={draft.status}
-                                  onChange={(e) => patchDraft(order, { status: e.target.value as OrderStatus })}
-                                  className="w-full h-9 px-2 rounded-lg border border-[#CBD5E1] bg-white"
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono font-bold text-[#0B1F3A]">{order.orderNumber}</span>
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    order.pricingVerified
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
                                 >
-                                  {ORDER_STATUSES.map((st) => (
-                                    <option key={st} value={st}>{formatOrderStatusLabel(st)}</option>
-                                  ))}
-                                </select>
+                                  {order.pricingVerified
+                                    ? lang === 'bn'
+                                      ? 'মূল্য যাচাইকৃত'
+                                      : 'Verified Price'
+                                    : lang === 'bn'
+                                    ? 'আনুমানিক — পর্যালোচনা বাকি'
+                                    : 'Estimate — Pending Review'}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                  {formatOrderStatusLabel(order.status, lang)}
+                                </span>
+                                {order.stockDeductedManually && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                                    {lang === 'bn' ? 'স্টক কাটা হয়েছে' : 'Stock Deducted'}
+                                  </span>
+                                )}
                               </div>
-                              <div>
-                                <label className="block font-semibold text-[#334155] mb-1">Payment Status</label>
-                                <select
-                                  value={draft.paymentStatus}
-                                  onChange={(e) => patchDraft(order, { paymentStatus: e.target.value as OrderPaymentStatus })}
-                                  className="w-full h-9 px-2 rounded-lg border border-[#CBD5E1] bg-white"
-                                >
-                                  {PAYMENT_STATUSES.map((ps) => (
-                                    <option key={ps.value} value={ps.value}>{ps.label}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="block font-semibold text-[#334155] mb-1">Verified Subtotal (৳)</label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={draft.verifiedSubtotal}
-                                  onChange={(e) => patchDraft(order, { verifiedSubtotal: e.target.value })}
-                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
-                                />
-                              </div>
-                              <div>
-                                <label className="block font-semibold text-[#334155] mb-1">Verified Delivery (৳)</label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={draft.verifiedDeliveryCharge}
-                                  onChange={(e) => patchDraft(order, { verifiedDeliveryCharge: e.target.value })}
-                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
-                                />
-                              </div>
-                              <div>
-                                <label className="block font-semibold text-[#334155] mb-1">Verified Discount (৳)</label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={draft.verifiedDiscountAmount}
-                                  onChange={(e) => patchDraft(order, { verifiedDiscountAmount: e.target.value })}
-                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
-                                />
-                              </div>
-                              <div>
-                                <label className="block font-semibold text-[#334155] mb-1">Computed Verified Total</label>
-                                <div className="h-9 px-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center font-bold text-[#0B1F3A] tabular-nums">
-                                  {formatBDT(computedVerifiedTotal)}
-                                </div>
-                              </div>
-                              <div className="sm:col-span-2">
-                                <label className="block font-semibold text-[#334155] mb-1">Manual Supplier Order Ref (ShopeMart)</label>
-                                <input
-                                  placeholder="Optional external order ID"
-                                  value={draft.supplierOrderRef}
-                                  onChange={(e) => patchDraft(order, { supplierOrderRef: e.target.value })}
-                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
-                                />
-                              </div>
-                              <div className="sm:col-span-2 lg:col-span-4">
-                                <label className="block font-semibold text-[#334155] mb-1">Admin Review Note</label>
-                                <input
-                                  placeholder="Note saved in order history (visible to customer only if appropriate)"
-                                  value={draft.adminReviewNote}
-                                  onChange={(e) => patchDraft(order, { adminReviewNote: e.target.value })}
-                                  className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
-                                />
-                              </div>
-                            </div>
+                              <p className="text-xs text-[#64748B] mt-0.5">
+                                {order.customerName} · {order.mobile} · {order.address.district}
+                              </p>
+                            </button>
 
-                            <div className="flex flex-wrap items-center gap-4 pt-1">
-                              <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={draft.pricingVerified}
-                                  onChange={(e) => patchDraft(order, { pricingVerified: e.target.checked })}
-                                  className="w-4 h-4 accent-emerald-600"
-                                />
-                                <span>Mark pricing &amp; delivery verified</span>
-                              </label>
-                              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={draft.stockDeductedManually}
-                                  onChange={(e) => patchDraft(order, { stockDeductedManually: e.target.checked })}
-                                  className="w-4 h-4 accent-[#1D4ED8]"
-                                />
-                                <span>Stock adjusted manually in Inventory tab</span>
-                              </label>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold tabular-nums mr-1">
+                                {formatBDT(order.pricingVerified ? order.verifiedTotal ?? order.total : estTotal)}
+                              </span>
                               <button
                                 type="button"
-                                disabled={orderBusyId === order.id}
-                                onClick={() => void handleSaveOrderReview(order)}
-                                className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center gap-1.5 ml-auto disabled:opacity-60"
+                                onClick={() => setExpandedOrderId(expanded ? null : order.id)}
+                                className="h-8 px-3 rounded-lg border border-[#CBD5E1] hover:border-[#1D4ED8] text-xs font-semibold text-[#0F172A]"
                               >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{orderBusyId === order.id ? 'Saving...' : 'Save Verification'}</span>
+                                {expanded
+                                  ? lang === 'bn'
+                                    ? 'বন্ধ করুন'
+                                    : 'Hide Review'
+                                  : lang === 'bn'
+                                  ? 'পর্যালোচনা করুন'
+                                  : 'Review & Verify'}
                               </button>
+                              {confirmDelete?.type === 'order' && confirmDelete.id === order.id ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteOrder(order.id)}
+                                    className="h-8 px-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold"
+                                  >
+                                    {t.common.confirmDelete}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDelete(null)}
+                                    className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155]"
+                                  >
+                                    {t.common.cancel}
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDelete({ type: 'order', id: order.id })}
+                                  aria-label={`Delete order ${order.orderNumber}`}
+                                  className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+
+                          {expanded && (
+                            <div className="pt-3 border-t border-[#F1F5F9] space-y-4">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-[#475569] bg-[#F8FAFC] rounded-xl p-3">
+                                <div className="space-y-1">
+                                  <p>
+                                    <strong>{lang === 'bn' ? 'ঠিকানা:' : 'Address:'}</strong>{' '}
+                                    {order.address.fullAddress}, {order.address.upazila}, {order.address.district}, {order.address.division}
+                                  </p>
+                                  {order.address.instructions && (
+                                    <p>
+                                      <strong>{lang === 'bn' ? 'নির্দেশনা:' : 'Instructions:'}</strong> {order.address.instructions}
+                                    </p>
+                                  )}
+                                  {order.email && <p><strong>Email:</strong> {order.email}</p>}
+                                  {order.couponCode && <p><strong>Coupon:</strong> {order.couponCode}</p>}
+                                </div>
+                                <div className="space-y-1">
+                                  <p><strong>{lang === 'bn' ? 'পণ্যসমূহ:' : 'Requested Items:'}</strong></p>
+                                  <ul className="list-disc pl-4">
+                                    {order.items.map((it, idx) => (
+                                      <li key={idx}>
+                                        {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity} — Est. {formatBDT(it.lineTotal)}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              </div>
+
+                              {priceDiff && (
+                                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-bold">{t.admin.estVsVerified}:</span>
+                                  <span className="tabular-nums font-semibold">
+                                    {formatBDT(estTotal)} → <strong className="text-[#0B1F3A]">{formatBDT(computedVerifiedTotal)}</strong>
+                                  </span>
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                                <div>
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'অর্ডার স্ট্যাটাস' : 'Order Status'}
+                                  </label>
+                                  <select
+                                    value={draft.status}
+                                    onChange={(e) => patchDraft(order, { status: e.target.value as OrderStatus })}
+                                    className="w-full h-9 px-2 rounded-lg border border-[#CBD5E1] bg-white"
+                                  >
+                                    {allowedStatuses.map((st) => (
+                                      <option key={st} value={st}>
+                                        {formatOrderStatusLabel(st, lang)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'পেমেন্ট স্ট্যাটাস' : 'Payment Status'}
+                                  </label>
+                                  <select
+                                    value={draft.paymentStatus}
+                                    onChange={(e) => patchDraft(order, { paymentStatus: e.target.value as OrderPaymentStatus })}
+                                    className="w-full h-9 px-2 rounded-lg border border-[#CBD5E1] bg-white"
+                                  >
+                                    {PAYMENT_STATUSES.map((ps) => (
+                                      <option key={ps.value} value={ps.value}>{ps.label}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'যাচাইকৃত সাবটোটাল (৳)' : 'Verified Subtotal (৳)'}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={draft.verifiedSubtotal}
+                                    onChange={(e) => patchDraft(order, { verifiedSubtotal: e.target.value })}
+                                    className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'যাচাইকৃত ডেলিভারি (৳)' : 'Verified Delivery (৳)'}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={draft.verifiedDeliveryCharge}
+                                    onChange={(e) => patchDraft(order, { verifiedDeliveryCharge: e.target.value })}
+                                    className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'যাচাইকৃত ছাড় (৳)' : 'Verified Discount (৳)'}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={draft.verifiedDiscountAmount}
+                                    onChange={(e) => patchDraft(order, { verifiedDiscountAmount: e.target.value })}
+                                    className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] tabular-nums"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'চূড়ান্ত যাচাইকৃত মোট' : 'Computed Verified Total'}
+                                  </label>
+                                  <div className="h-9 px-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center font-bold text-[#0B1F3A] tabular-nums">
+                                    {formatBDT(computedVerifiedTotal)}
+                                  </div>
+                                </div>
+                                <div className="sm:col-span-2">
+                                  <label className="block font-semibold text-[#334155] mb-1">
+                                    {lang === 'bn' ? 'ম্যানুয়াল সাপ্লায়ার রেফ (ShopeMart)' : 'Manual Supplier Order Ref (ShopeMart)'}
+                                  </label>
+                                  <input
+                                    placeholder="Optional external order ID"
+                                    value={draft.supplierOrderRef}
+                                    onChange={(e) => patchDraft(order, { supplierOrderRef: e.target.value })}
+                                    className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
+                                  />
+                                </div>
+                                <div className="sm:col-span-2 lg:col-span-4 space-y-1">
+                                  <label className="block font-semibold text-[#334155]">
+                                    {t.admin.customerVisibleNoteLabel}
+                                  </label>
+                                  <input
+                                    placeholder={t.admin.customerVisibleNoteHint}
+                                    value={draft.adminReviewNote}
+                                    onChange={(e) => patchDraft(order, { adminReviewNote: e.target.value })}
+                                    className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
+                                  />
+                                  <p className="text-[11px] text-amber-700 font-medium">
+                                    {t.admin.customerVisibleNoteHint}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-3 pt-1">
+                                <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.pricingVerified}
+                                    onChange={(e) => patchDraft(order, { pricingVerified: e.target.checked })}
+                                    className="w-4 h-4 accent-emerald-600"
+                                  />
+                                  <span>{lang === 'bn' ? 'মূল্য ও ডেলিভারি যাচাইকৃত' : 'Mark pricing & delivery verified'}</span>
+                                </label>
+                                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.stockDeductedManually}
+                                    onChange={(e) => patchDraft(order, { stockDeductedManually: e.target.checked })}
+                                    className="w-4 h-4 accent-[#1D4ED8]"
+                                  />
+                                  <span>{lang === 'bn' ? 'স্টক ইতিমধ্যে সমন্বয় করা হয়েছে' : 'Stock already adjusted'}</span>
+                                </label>
+
+                                <div className="flex flex-wrap items-center gap-2 ml-auto">
+                                  {isPending && (
+                                    <button
+                                      type="button"
+                                      disabled={orderBusyId === order.id}
+                                      onClick={() => void handleQuickOrderAction(order, 'Confirmed')}
+                                      className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>{t.admin.quickConfirmDeduct}</span>
+                                    </button>
+                                  )}
+                                  {canCancelRelease && (
+                                    <button
+                                      type="button"
+                                      disabled={orderBusyId === order.id}
+                                      onClick={() => void handleQuickOrderAction(order, 'Cancelled')}
+                                      className="h-9 px-3.5 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold disabled:opacity-60"
+                                    >
+                                      {t.admin.quickCancelRelease}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={orderBusyId === order.id}
+                                    onClick={() => void handleSaveOrderReview(order)}
+                                    className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>{orderBusyId === order.id ? t.common.saving : t.admin.saveReview}</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1523,9 +1867,33 @@ export const AdminDashboardPage: React.FC = () => {
                         <p className="text-xs text-[#475569] mt-1">{c.message}</p>
                         <p className="text-[11px] text-[#94A3B8] mt-1">{c.createdAt.slice(0, 10)}</p>
                       </div>
-                      <button type="button" onClick={() => void handleDeleteContact(c.id)} aria-label="Delete message" className="text-[#94A3B8] hover:text-[#DC2626] p-1">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmDelete?.type === 'contact' && confirmDelete.id === c.id ? (
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteContact(c.id)}
+                            className="h-7 px-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold"
+                          >
+                            {t.common.confirmDelete}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(null)}
+                            className="h-7 px-2 rounded-lg border border-[#CBD5E1] bg-white text-[11px] font-semibold text-[#334155]"
+                          >
+                            {t.common.cancel}
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete({ type: 'contact', id: c.id })}
+                          aria-label="Delete message"
+                          className="text-[#94A3B8] hover:text-[#DC2626] p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

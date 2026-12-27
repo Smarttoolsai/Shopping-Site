@@ -18,13 +18,14 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
 import { ProductCard } from '../components/ProductCard';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
-import { evaluateCoupon, type AppliedCoupon } from '../utils/coupons';
+import type { AppliedCoupon } from '../utils/coupons';
 
 function getTouchDistance(touches: React.TouchList): number {
   const dx = touches[0].clientX - touches[1].clientX;
@@ -48,6 +49,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     clearCoupon,
     showToast,
   } = useStore();
+  const { t, lang } = useLanguage();
 
   const product = products.find((p) => p.slug === slug || p.id === slug);
 
@@ -97,23 +99,34 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     }
   }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Re-evaluate persisted coupon whenever product or quantity changes
+  // Re-evaluate persisted coupon against live Firestore whenever product or quantity changes
   useEffect(() => {
     if (!product) return;
     if (!appliedCouponCode) {
       setCouponInfo(null);
       return;
     }
+    let cancelled = false;
     setCouponInput(appliedCouponCode);
-    const evalResult = evaluateCoupon(appliedCouponCode, product.sellingPrice * quantity, coupons);
-    if (evalResult.valid && evalResult.coupon) {
-      setCouponInfo(evalResult.coupon);
-      setCouponError('');
-    } else {
-      setCouponInfo(null);
-      setCouponError(evalResult.error || '');
-    }
-  }, [appliedCouponCode, product, quantity]);
+    void lookupCouponByCode(appliedCouponCode, product.sellingPrice * quantity, lang)
+      .then((evalResult) => {
+        if (cancelled) return;
+        if (evalResult.valid && evalResult.coupon) {
+          setCouponInfo(evalResult.coupon);
+          setCouponError('');
+        } else {
+          setCouponInfo(null);
+          setCouponError(evalResult.error || '');
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCouponInfo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedCouponCode, product, quantity, lang]);
 
   useEffect(() => {
     if (!fullscreenOpen) return;
@@ -162,16 +175,16 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   if (!product) {
     return (
       <main className="max-w-[1440px] mx-auto px-4 lg:px-6 py-16 text-center space-y-4">
-        <h1 className="font-display text-2xl font-bold text-[#0F1111]">Product not found</h1>
+        <h1 className="font-display text-2xl font-bold text-[#0F1111]">{t.pdp.notFoundTitle}</h1>
         <p className="text-sm text-[#565959]">
-          This product may have been removed or the URL may be incorrect.
+          {t.pdp.notFoundDesc}
         </p>
         <button
           type="button"
           onClick={() => navigate('/search')}
           className="h-10 px-5 rounded-lg bg-[#FFD814] text-[#0F1111] text-sm font-bold btn-press"
         >
-          Browse Catalog
+          {t.catalog.viewCatalog}
         </button>
       </main>
     );
@@ -281,27 +294,30 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const handleApplyCoupon = async (overrideCode?: string) => {
     const codeToCheck = (overrideCode ?? couponInput).trim().toUpperCase();
     if (!codeToCheck) {
-      setCouponError('Enter a coupon code first.');
+      setCouponError(t.common.enterCoupon);
       return;
     }
     setCouponLoading(true);
     setCouponError('');
     try {
-      const res = await lookupCouponByCode(codeToCheck, lineSubtotal);
+      const res = await lookupCouponByCode(codeToCheck, lineSubtotal, lang);
       if (res.valid && res.coupon) {
         setCouponInfo(res.coupon);
         setCouponInput(res.coupon.code);
         setAppliedCouponCode(res.coupon.code);
-        showToast(`Coupon ${res.coupon.code} applied — you save ${formatBDT(res.coupon.discountAmount)}!`, 'success');
+        showToast(
+          `${t.common.couponApplied.replace('{code}', res.coupon.code)} (-${formatBDT(res.coupon.discountAmount)})`,
+          'success'
+        );
       } else {
         setCouponInfo(null);
-        setCouponError(res.error || 'Coupon code is not valid.');
+        setCouponError(res.error || t.common.invalidCoupon);
       }
     } catch (err) {
       const msg =
         err && typeof err === 'object' && 'message' in err
           ? String((err as { message: string }).message)
-          : 'Could not validate coupon.';
+          : t.common.couponCheckFailed;
       setCouponInfo(null);
       setCouponError(msg);
     } finally {
@@ -333,10 +349,10 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   };
 
   const sectionTabs = [
-    { id: 'description', label: 'Description' },
-    { id: 'specs', label: 'Specifications' },
-    { id: 'delivery', label: 'Delivery Information' },
-    { id: 'returns', label: 'Return Policy' },
+    { id: 'description', label: t.pdp.overview },
+    { id: 'specs', label: t.pdp.specifications },
+    { id: 'delivery', label: t.pdp.deliveryReturns },
+    { id: 'returns', label: t.footer.returnPolicy },
   ] as const;
 
   return (
@@ -585,17 +601,15 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               </span>
               {inStock ? (
                 <span className="text-xs font-bold text-[#007600]">
-                  {product.isSampleData ? `Demo stock: ${product.stock}` : `In Stock (${product.stock} available)`}
+                  {t.product.inStock} ({product.stock})
                 </span>
               ) : (
-                <span className="text-xs font-bold text-[#CC0C39]">Out of Stock</span>
+                <span className="text-xs font-bold text-[#CC0C39]">{t.product.outOfStock}</span>
               )}
             </div>
-            {product.isSampleData && (
-              <p className="text-[11px] text-[#6B7280]">
-                Demo catalog item — live supplier inventory sync activates once ShopeMart API credentials are configured.
-              </p>
-            )}
+            <p className="text-[11px] text-[#6B7280]">
+              {t.pdp.manualNote}
+            </p>
           </div>
 
           {/* Variants */}
@@ -636,7 +650,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
 
           {/* Quantity Selector */}
           <div className="flex items-center gap-4">
-            <label className="text-xs font-bold text-[#0F1111]">Quantity</label>
+            <label className="text-xs font-bold text-[#0F1111]">{t.pdp.quantity}</label>
             <div className="inline-flex items-center border border-[#D5D9D9] rounded-lg overflow-hidden h-9 bg-[#F0F2F2]">
               <button
                 type="button"
@@ -755,7 +769,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 className="h-11 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] disabled:bg-[#D5D9D9] text-[#0F1111] text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
                 <ShoppingCart className="w-4 h-4" />
-                <span>Add to Cart</span>
+                <span>{t.product.addToCart}</span>
               </button>
               <button
                 type="button"
@@ -763,7 +777,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 onClick={() => handleAddToCart(true)}
                 className="h-11 px-5 rounded-full bg-[#FA8900] hover:bg-[#E07900] border border-[#E07900] disabled:bg-[#D5D9D9] text-white text-sm font-bold shadow-sm transition-all btn-press"
               >
-                Buy Now (COD)
+                {t.product.buyNow}
               </button>
             </div>
 
@@ -777,7 +791,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 className="h-10 px-4 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
                 <SocialIcon id="whatsapp" className="w-4 h-4 shrink-0" />
-                <span>Ask About This Product</span>
+                <span>{t.pdp.askWhatsapp}</span>
               </a>
               <a
                 href={SITE_CONFIG.contact.phoneHref}
@@ -926,7 +940,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       {/* Related Products */}
       <section className="mt-12">
         <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] mb-4">
-          Customers Also Viewed
+          {t.pdp.relatedProducts}
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {relatedProducts.map((p) => (
@@ -939,7 +953,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       {recentlyViewedProducts.length > 0 && (
         <section className="mt-12">
           <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] mb-4">
-            Recently Viewed
+            {t.pdp.recentlyViewed}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {recentlyViewedProducts.map((p) => (
@@ -973,7 +987,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             onClick={() => handleAddToCart(false)}
             className="h-10 px-5 rounded-full bg-[#FFD814] text-[#0F1111] border border-[#FCD200] text-sm font-bold shrink-0 disabled:bg-[#D5D9D9] btn-press"
           >
-            Add to Cart
+            {t.product.addToCart}
           </button>
         </div>
       </div>

@@ -1,96 +1,155 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Lock, PackageSearch } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Lock,
+  MessageSquareText,
+  PackageSearch,
+  RefreshCw,
+} from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
-import { fetchCustomerOrders } from '../utils/firestoreDb';
+import { fetchCustomerOrders, subscribeCustomerOrders } from '../utils/firestoreDb';
+import { hasVerifiedPriceChange } from '../utils/orderWorkflow';
 import { formatOrderStatusLabel } from '../utils/validation';
 import type { Order, OrderStatus } from '../types/commerce';
 
-const TRACK_STEPS: Array<{ status: OrderStatus; label: string }> = [
-  { status: 'pending_manual_review', label: 'Manual Review' },
-  { status: 'Confirmed', label: 'Confirmed' },
-  { status: 'Processing', label: 'Processing' },
-  { status: 'Shipped', label: 'Shipped' },
-  { status: 'Delivered', label: 'Delivered' },
-];
-
 export const OrderTrackingPage: React.FC = () => {
   const { firebaseUser, searchParams, navigate } = useStore();
+  const { t, lang } = useLanguage();
+
   usePageSeo(
-    'Track Order',
+    t.tracking.title,
     'Track your private BazarMart BD orders securely inside your verified customer account.'
+  );
+
+  const trackSteps: Array<{ status: OrderStatus; label: string }> = useMemo(
+    () => [
+      { status: 'pending_manual_review', label: t.tracking.stepPending },
+      { status: 'Confirmed', label: t.tracking.stepConfirmed },
+      { status: 'Processing', label: t.tracking.stepProcessing },
+      { status: 'Shipped', label: t.tracking.stepShipped },
+      { status: 'Delivered', label: t.tracking.stepDelivered },
+    ],
+    [t.tracking]
   );
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderNumber, setOrderNumber] = useState(searchParams.get('order') || '');
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<Order | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const applyOrderSelection = useCallback(
+    (list: Order[]) => {
+      const target = searchParams.get('order')?.trim().toLowerCase();
+      setSelectedId((prev) => {
+        if (prev && list.some((o) => o.id === prev)) return prev;
+        if (target) {
+          const match = list.find((o) => o.orderNumber.toLowerCase() === target);
+          if (match) return match.id;
+        }
+        return list[0]?.id || null;
+      });
+    },
+    [searchParams]
+  );
+
+  // Real-time bounded Firestore listener for verified signed-in customer orders.
   useEffect(() => {
-    let active = true;
     if (!firebaseUser || !firebaseUser.emailVerified) {
       setOrders([]);
-      setSelected(null);
+      setSelectedId(null);
       return;
     }
     setLoading(true);
-    fetchCustomerOrders(firebaseUser.uid)
-      .then((list) => {
-        if (!active) return;
-        setOrders(list);
-        const target = searchParams.get('order');
-        if (target) {
-          const match = list.find((o) => o.orderNumber.toLowerCase() === target.toLowerCase());
-          if (match) setSelected(match);
-        } else if (list.length > 0) {
-          setSelected(list[0]);
-        }
-      })
-      .catch(() => {
-        if (active) setError('Could not load your orders right now.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [firebaseUser, searchParams]);
-
-  const handleFind = (e: React.FormEvent) => {
-    e.preventDefault();
     setError(null);
-    const clean = orderNumber.trim().toLowerCase();
-    if (!clean) {
-      setSelected(orders[0] || null);
-      return;
-    }
-    const found = orders.find((o) => o.orderNumber.toLowerCase() === clean);
-    if (!found) {
-      setSelected(null);
-      setError('No order matching that number was found under your signed-in account.');
-    } else {
-      setSelected(found);
+    const unsub = subscribeCustomerOrders(
+      firebaseUser.uid,
+      (list) => {
+        setOrders(list);
+        applyOrderSelection(list);
+        setLoading(false);
+      },
+      () => {
+        setError(
+          lang === 'bn'
+            ? 'এই মুহূর্তে অর্ডার তালিকা লোড করা যাচ্ছে না।'
+            : 'Could not load your orders right now.'
+        );
+        setLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [firebaseUser, applyOrderSelection, lang]);
+
+  const handleManualRefresh = async () => {
+    if (!firebaseUser || !firebaseUser.emailVerified || refreshing) return;
+    setRefreshing(true);
+    setError(null);
+    try {
+      const list = await fetchCustomerOrders(firebaseUser.uid);
+      setOrders(list);
+      applyOrderSelection(list);
+    } catch {
+      setError(
+        lang === 'bn'
+          ? 'অর্ডার রিফ্রেশ করা যায়নি। আবার চেষ্টা করুন।'
+          : 'Could not refresh orders. Please try again.'
+      );
+    } finally {
+      setRefreshing(false);
     }
   };
+
+  const filteredOrders = useMemo(() => {
+    const q = orderNumber.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter(
+      (o) =>
+        o.orderNumber.toLowerCase().includes(q) ||
+        o.items.some((it) => it.name.toLowerCase().includes(q))
+    );
+  }, [orders, orderNumber]);
+
+  const selected = useMemo(
+    () => orders.find((o) => o.id === selectedId) || filteredOrders[0] || null,
+    [orders, selectedId, filteredOrders]
+  );
 
   const currentStepIdx = selected
     ? selected.status === 'Pending'
       ? 0
-      : TRACK_STEPS.findIndex((s) => s.status === selected.status)
+      : trackSteps.findIndex((s) => s.status === selected.status)
     : -1;
 
   return (
-    <main className="max-w-4xl mx-auto px-4 lg:px-6 py-10 space-y-6">
-      <div>
-        <p className="text-xs text-[#64748B] mb-1">BazarMart BD · Private Order Tracking</p>
-        <h1 className="font-display text-3xl font-bold text-[#0F172A]">Track Your Order</h1>
-        <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
-          To protect customer privacy, order details are only visible to the verified account that placed the order.
-        </p>
+    <main className="max-w-5xl mx-auto px-3 sm:px-4 lg:px-6 py-8 sm:py-10 space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-[#007185] mb-1">
+            BazarMart BD · {t.tracking.liveSynced}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+            {t.tracking.title}
+          </h1>
+          <p className="text-sm text-[#475569] mt-1 max-w-2xl">{t.tracking.subtitle}</p>
+        </div>
+        {firebaseUser && firebaseUser.emailVerified && (
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void handleManualRefresh()}
+            className="h-10 px-4 rounded-full border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5 disabled:opacity-60 btn-press"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>{t.common.refresh}</span>
+          </button>
+        )}
       </div>
 
       {!firebaseUser || !firebaseUser.emailVerified ? (
@@ -99,22 +158,23 @@ export const OrderTrackingPage: React.FC = () => {
             <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
               <Lock className="w-5 h-5" />
             </div>
-            <div>
+            <div className="space-y-1">
               <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                {!firebaseUser ? 'Sign in to view your orders' : 'Verify your email to view orders'}
+                {!firebaseUser ? t.tracking.signedOutTitle : t.tracking.verifyTitle}
               </h2>
-              <p className="text-sm text-[#475569] mt-1">
-                For privacy on our zero-cost architecture, public lookup by phone number is disabled so nobody can access another customer&apos;s delivery information. Need a manual check? Reach our support team on WhatsApp with your Order Number.
+              <p className="text-sm text-[#475569] leading-relaxed">
+                {!firebaseUser ? t.tracking.signedOutDesc : t.tracking.verifyDesc}
               </p>
+              <p className="text-xs text-[#64748B]">{t.tracking.privacyNote}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => navigate(!firebaseUser ? '/login' : '/account')}
-              className="h-10 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-xs font-extrabold btn-press"
+              className="h-11 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold btn-press"
             >
-              {!firebaseUser ? 'Sign In' : 'Go to Account Verification'}
+              {!firebaseUser ? t.tracking.signInBtn : t.tracking.openAccount}
             </button>
             <a
               href={buildWhatsAppUrl(
@@ -124,157 +184,281 @@ export const OrderTrackingPage: React.FC = () => {
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="h-10 px-5 rounded-full bg-[#25D366] text-white text-xs font-bold inline-flex items-center gap-2"
+              className="h-11 px-5 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white text-sm font-bold inline-flex items-center gap-2"
             >
               <SocialIcon id="whatsapp" className="w-4 h-4" />
-              <span>Track via WhatsApp Support</span>
+              <span>{t.tracking.whatsappBtn}</span>
             </a>
           </div>
         </section>
       ) : (
         <>
-          <form
-            onSubmit={handleFind}
-            className="bg-white rounded-2xl border border-[#E2E8F0] p-5 flex flex-wrap gap-3 items-end"
-          >
-            <div className="flex-1 min-w-[200px]">
-              <label htmlFor="track-order-id" className="block text-xs font-semibold text-[#334155] mb-1">
-                Filter by Order Number
-              </label>
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 flex flex-wrap gap-3 items-center">
+            <div className="flex-1 min-w-[200px] relative">
+              <PackageSearch className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                id="track-order-id"
-                type="text"
+                type="search"
                 value={orderNumber}
                 onChange={(e) => setOrderNumber(e.target.value)}
-                placeholder="BM-2026-..."
-                className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono"
+                placeholder={t.tracking.filterPlaceholder}
+                className="w-full h-11 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-sm focus:border-[#FA8900] focus:outline-none"
               />
             </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="h-10 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold inline-flex items-center gap-2 btn-press"
-            >
-              <PackageSearch className="w-4 h-4" />
-              <span>{loading ? 'Loading...' : 'Find Order'}</span>
-            </button>
-          </form>
+            {orderNumber && (
+              <button
+                type="button"
+                onClick={() => setOrderNumber('')}
+                className="h-11 px-4 rounded-lg border border-[#CBD5E1] text-xs font-bold text-[#334155]"
+              >
+                {t.common.clearAll}
+              </button>
+            )}
+          </div>
 
           {error && (
-            <div role="alert" className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm">
-              {error}
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => void handleManualRefresh()}
+                className="h-8 px-3 rounded-lg bg-red-700 text-white text-xs font-bold"
+              >
+                {t.common.retry}
+              </button>
             </div>
           )}
 
           {loading ? (
-            <p className="text-sm text-[#475569]">Loading your orders...</p>
+            <p className="text-sm text-[#475569]">{t.tracking.loading}</p>
           ) : orders.length === 0 ? (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] p-8 text-center text-sm text-[#475569] space-y-3">
-              <p>You have not submitted any online orders with this account yet.</p>
+              <p>{t.tracking.noOrders}</p>
               <button
                 type="button"
                 onClick={() => navigate('/search')}
-                className="h-9 px-5 rounded-full bg-[#FFD814] text-[#0F1111] text-xs font-bold"
+                className="h-10 px-5 rounded-full bg-[#FFD814] text-[#0F1111] text-sm font-bold"
               >
-                Browse Products
+                {t.checkout.browseProducts}
               </button>
             </div>
           ) : (
-            selected && (
-              <section className="bg-white rounded-2xl border border-[#E2E8F0] p-6 sm:p-8 space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#F1F5F9] pb-4">
-                  <div>
-                    <p className="text-xs text-[#64748B]">Your Order</p>
-                    <h2 className="font-mono text-xl font-bold text-[#0B1F3A]">{selected.orderNumber}</h2>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-[#64748B]">Current Status</p>
-                    <p className="text-sm font-bold text-[#1D4ED8]" data-testid="tracked-order-status">
-                      {formatOrderStatusLabel(selected.status)}
-                    </p>
-                    <p className="text-[11px] text-amber-700 font-semibold">
-                      {selected.pricingVerified ? 'Total Verified' : 'Estimate Pending Manual Verification'}
-                    </p>
-                  </div>
-                </div>
-
-                {selected.status === 'Cancelled' || selected.status === 'Returned' ? (
-                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-                    This order is currently marked as <strong>{formatOrderStatusLabel(selected.status)}</strong>.
-                  </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Order list selector */}
+              <div className="lg:col-span-4 space-y-2.5">
+                {filteredOrders.length === 0 ? (
+                  <p className="text-xs text-[#64748B] p-4 bg-white rounded-xl border border-[#E2E8F0]">
+                    {t.tracking.noMatches}
+                  </p>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                    {TRACK_STEPS.map((step, idx) => {
-                      const done = idx <= currentStepIdx;
-                      return (
-                        <div
-                          key={step.status}
-                          className={`p-3 rounded-xl border text-center ${
-                            done
-                              ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#0B1F3A]'
-                              : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8]'
-                          }`}
-                        >
-                          <div
-                            className={`w-7 h-7 rounded-full mx-auto mb-2 flex items-center justify-center text-xs font-bold ${
-                              done ? 'bg-[#1D4ED8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
-                            }`}
-                          >
-                            {done ? <Check className="w-4 h-4" /> : idx + 1}
-                          </div>
-                          <p className="text-xs font-semibold">{step.label}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0F172A] mb-3">Status Timeline</h3>
-                    <ul className="space-y-3">
-                      {[...selected.statusHistory].reverse().map((entry, idx) => (
-                        <li key={idx} className="text-xs border-b border-[#F1F5F9] pb-2.5 last:border-b-0">
-                          <p className="font-semibold text-[#0F172A]">
-                            {formatOrderStatusLabel(entry.status)}{' '}
-                            <span className="font-normal text-[#64748B]">
-                              · {new Date(entry.timestamp).toLocaleString()}
-                            </span>
-                          </p>
-                          <p className="text-[#475569] mt-0.5">{entry.note}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0F172A] mb-3">Order Details</h3>
-                    <ul className="divide-y divide-[#F1F5F9] text-sm mb-3">
-                      {selected.items.map((item) => (
-                        <li key={`${item.productId}-${item.variantLabel || ''}`} className="py-2 flex justify-between gap-2">
-                          <span className="text-[#334155]">
-                            {item.name} × {item.quantity}
-                          </span>
-                          <span className="font-semibold tabular-nums shrink-0">{formatBDT(item.lineTotal)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="pt-2 border-t border-[#E2E8F0] space-y-1 text-xs text-[#475569]">
-                      <div className="flex justify-between">
-                        <span>Destination</span>
-                        <span>
-                          {selected.address.upazila}, {selected.address.district}, {selected.address.division}
+                  filteredOrders.map((ord) => (
+                    <button
+                      key={ord.id}
+                      type="button"
+                      onClick={() => setSelectedId(ord.id)}
+                      className={`w-full text-left p-4 rounded-xl border transition-all ${
+                        selected?.id === ord.id
+                          ? 'bg-[#EFF6FF] border-[#1D4ED8] shadow-sm'
+                          : 'bg-white border-[#E2E8F0] hover:border-[#94A3B8]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-[#0F172A]">
+                          {ord.orderNumber}
+                        </span>
+                        <span className="text-xs font-extrabold text-[#B12704] tabular-nums">
+                          {formatBDT(ord.total)}
                         </span>
                       </div>
-                      <div className="flex justify-between font-extrabold text-sm text-[#B12704] pt-1">
-                        <span>{selected.pricingVerified ? 'Verified Total (COD)' : 'Estimated Total (COD)'}</span>
-                        <span className="tabular-nums">{formatBDT(selected.total)}</span>
+                      <p className="text-[11px] font-bold text-[#1D4ED8] mt-1">
+                        {formatOrderStatusLabel(ord.status, lang)}
+                      </p>
+                      <p className="text-[11px] text-[#64748B] mt-0.5">
+                        {new Date(ord.createdAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-BD')}
+                      </p>
+                    </button>
+                  ))
+                )}
+              </div>
+
+              {/* Selected order detail */}
+              <div className="lg:col-span-8">
+                {selected ? (
+                  <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-7 space-y-6 shadow-sm">
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#F1F5F9] pb-4">
+                      <div>
+                        <p className="text-xs text-[#64748B]">{t.confirmation.orderNumber}</p>
+                        <h2 className="font-mono text-xl font-bold text-[#0B1F3A]">
+                          {selected.orderNumber}
+                        </h2>
+                        <p className="text-xs text-[#64748B] mt-0.5">
+                          {t.tracking.orderDate}:{' '}
+                          {new Date(selected.createdAt).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-BD')}
+                        </p>
+                      </div>
+                      <div className="text-left sm:text-right">
+                        <p className="text-xs text-[#64748B]">{t.confirmation.statusLabel}</p>
+                        <p className="text-sm font-bold text-[#1D4ED8]" data-testid="tracked-order-status">
+                          {formatOrderStatusLabel(selected.status, lang)}
+                        </p>
+                        <p className="text-[11px] text-amber-700 font-semibold mt-0.5">
+                          {selected.pricingVerified
+                            ? t.tracking.pricingVerified
+                            : t.tracking.pricingPending}
+                        </p>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </section>
-            )
+
+                    {selected.status === 'Cancelled' || selected.status === 'Returned' ? (
+                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 font-medium">
+                        {selected.status === 'Cancelled'
+                          ? t.tracking.cancelledNotice
+                          : t.tracking.returnedNotice}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        {trackSteps.map((step, idx) => {
+                          const done = idx <= currentStepIdx;
+                          return (
+                            <div
+                              key={step.status}
+                              className={`p-3 rounded-xl border text-center ${
+                                done
+                                  ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#0B1F3A]'
+                                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8]'
+                              }`}
+                            >
+                              <div
+                                className={`w-7 h-7 rounded-full mx-auto mb-1.5 flex items-center justify-center text-xs font-bold ${
+                                  done ? 'bg-[#1D4ED8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+                                }`}
+                              >
+                                {done ? <Check className="w-4 h-4" /> : idx + 1}
+                              </div>
+                              <p className="text-[11px] sm:text-xs font-semibold leading-tight">
+                                {step.label}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Price adjustment alert so customer totals never change silently */}
+                    {hasVerifiedPriceChange(selected) && (
+                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs sm:text-sm text-amber-950 flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                          <p className="font-bold">{t.tracking.priceAdjustedNotice}</p>
+                          <p>
+                            {t.tracking.estimatedTotalLabel}:{' '}
+                            <span className="line-through tabular-nums">
+                              {formatBDT(selected.estimatedTotal || 0)}
+                            </span>{' '}
+                            → {t.tracking.verifiedTotalLabel}:{' '}
+                            <strong className="tabular-nums">{formatBDT(selected.total)}</strong>
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {selected.adminReviewNote?.trim() && (
+                      <div className="p-4 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] text-xs sm:text-sm text-[#0C4A6E] flex items-start gap-2.5">
+                        <MessageSquareText className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold text-xs mb-0.5">{t.tracking.reviewNoteLabel}</p>
+                          <p className="leading-relaxed">{selected.adminReviewNote}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#0F172A] mb-3">
+                          {t.tracking.timelineHeading}
+                        </h3>
+                        <ul className="space-y-3">
+                          {[...selected.statusHistory].reverse().map((entry, idx) => (
+                            <li
+                              key={idx}
+                              className="text-xs border-b border-[#F1F5F9] pb-2.5 last:border-b-0"
+                            >
+                              <p className="font-semibold text-[#0F172A]">
+                                {formatOrderStatusLabel(entry.status, lang)}{' '}
+                                <span className="font-normal text-[#64748B]">
+                                  ·{' '}
+                                  {new Date(entry.timestamp).toLocaleString(
+                                    lang === 'bn' ? 'bn-BD' : 'en-BD'
+                                  )}
+                                </span>
+                              </p>
+                              <p className="text-[#475569] mt-0.5">{entry.note}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div>
+                        <h3 className="text-sm font-bold text-[#0F172A] mb-3">
+                          {t.tracking.itemsHeading}
+                        </h3>
+                        <ul className="divide-y divide-[#F1F5F9] text-sm mb-3">
+                          {selected.items.map((item) => (
+                            <li
+                              key={`${item.productId}-${item.variantLabel || ''}`}
+                              className="py-2 flex justify-between gap-2"
+                            >
+                              <span className="text-[#334155]">
+                                {item.name} × {item.quantity}
+                              </span>
+                              <span className="font-semibold tabular-nums shrink-0">
+                                {formatBDT(item.lineTotal)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="pt-2 border-t border-[#E2E8F0] space-y-1.5 text-xs text-[#475569]">
+                          <div className="flex justify-between gap-2">
+                            <span>{t.confirmation.deliveryAddress}</span>
+                            <span className="text-right">
+                              {selected.address.upazila}, {selected.address.district},{' '}
+                              {selected.address.division}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>{t.tracking.deliveryZone}</span>
+                            <span>
+                              {selected.deliveryZone === 'inside-dhaka'
+                                ? t.tracking.insideDhaka
+                                : t.tracking.outsideDhaka}
+                            </span>
+                          </div>
+                          {hasVerifiedPriceChange(selected) && (
+                            <div className="flex justify-between text-[#64748B]">
+                              <span>{t.tracking.estimatedTotalLabel}</span>
+                              <span className="line-through tabular-nums">
+                                {formatBDT(selected.estimatedTotal || 0)}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex justify-between font-extrabold text-sm text-[#B12704] pt-1">
+                            <span>
+                              {selected.pricingVerified
+                                ? t.tracking.verifiedTotalLabel
+                                : t.confirmation.estimatedTotal}
+                            </span>
+                            <span className="tabular-nums">{formatBDT(selected.total)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                ) : (
+                  <p className="text-sm text-[#64748B] bg-white rounded-2xl border border-[#E2E8F0] p-8 text-center">
+                    {t.tracking.selectPrompt}
+                  </p>
+                )}
+              </div>
+            </div>
           )}
         </>
       )}

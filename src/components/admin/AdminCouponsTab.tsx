@@ -7,6 +7,7 @@ import {
   adminToggleCouponActive,
 } from '../../utils/firestoreDb';
 import { formatBDT } from '../../utils/commerce';
+import { useLanguage } from '../../context/LanguageContext';
 import type { CouponItem } from '../../types/commerce';
 
 interface AdminCouponsTabProps {
@@ -22,6 +23,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
   onRefresh,
   showToast,
 }) => {
+  const { t, lang } = useLanguage();
   const [form, setForm] = useState({
     code: '',
     type: 'percent' as 'percent' | 'fixed',
@@ -32,6 +34,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
     description: '',
   });
   const [busy, setBusy] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handleToggleHomepage = async () => {
     setBusy(true);
@@ -104,10 +107,14 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
     setBusy(true);
     try {
       await adminDeleteCoupon(coupon);
-      showToast(`Deleted coupon ${coupon.code}.`, 'info');
+      setConfirmDeleteId(null);
+      showToast(
+        lang === 'bn' ? `কুপন ${coupon.code} মুছে ফেলা হয়েছে।` : `Deleted coupon ${coupon.code}.`,
+        'info'
+      );
       await onRefresh();
     } catch {
-      showToast('Failed to delete coupon.', 'error');
+      showToast(lang === 'bn' ? 'কুপন মুছে ফেলা যায়নি।' : 'Failed to delete coupon.', 'error');
     } finally {
       setBusy(false);
     }
@@ -129,15 +136,23 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-[#0F172A]">
-              Exclusive Discount Coupons
+              {lang === 'bn' ? 'বিশেষ ডিসকাউন্ট কুপন' : 'Exclusive Discount Coupons'}
             </h2>
             <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
-              Hidden coupons cannot be listed publicly in Firestore. Exact-code lookup supports checkout validation securely.
+              {lang === 'bn'
+                ? 'লুকানো কুপন ফায়ারস্টোরে প্রকাশ্যে তালিকাভুক্ত থাকে না। চেকআউটে সঠিক কোড দিয়ে যাচাই করা হয়।'
+                : 'Hidden coupons cannot be listed publicly in Firestore. Exact-code lookup supports checkout validation securely.'}
             </p>
             <p className="text-xs font-bold mt-2">
-              Homepage Status:{' '}
+              {lang === 'bn' ? 'হোমপেজ স্ট্যাটাস: ' : 'Homepage Status: '}
               <span className={showOnHomepage ? 'text-emerald-700' : 'text-amber-700'}>
-                {showOnHomepage ? 'Visible to everyone on Homepage' : 'Hidden from Homepage (Private)'}
+                {showOnHomepage
+                  ? lang === 'bn'
+                    ? 'হোমপেজে সবার জন্য দৃশ্যমান'
+                    : 'Visible to everyone on Homepage'
+                  : lang === 'bn'
+                  ? 'হোমপেজ থেকে লুকানো (প্রাইভেট)'
+                  : 'Hidden from Homepage (Private)'}
               </span>
             </p>
           </div>
@@ -154,7 +169,15 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
           }`}
         >
           {showOnHomepage ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          <span>{showOnHomepage ? 'Hide from Homepage' : 'Show on Homepage'}</span>
+          <span>
+            {showOnHomepage
+              ? lang === 'bn'
+                ? 'হোমপেজ থেকে লুকান'
+                : 'Hide from Homepage'
+              : lang === 'bn'
+              ? 'হোমপেজে দেখান'
+              : 'Show on Homepage'}
+          </span>
         </button>
       </div>
 
@@ -164,7 +187,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
       >
         <h3 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
           <Plus className="w-4 h-4 text-[#1D4ED8]" />
-          <span>Create New Coupon</span>
+          <span>{lang === 'bn' ? 'নতুন কুপন তৈরি করুন' : 'Create New Coupon'}</span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
           <div>
@@ -248,16 +271,18 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
           disabled={busy}
           className="h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold disabled:opacity-60"
         >
-          {busy ? 'Saving...' : 'Save Coupon'}
+          {busy ? t.common.saving : lang === 'bn' ? 'কুপন সংরক্ষণ করুন' : 'Save Coupon'}
         </button>
       </form>
 
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
         <h3 className="font-display text-base font-bold text-[#0F172A]">
-          All Coupons ({coupons.length})
+          {lang === 'bn' ? `সকল কুপন (${coupons.length})` : `All Coupons (${coupons.length})`}
         </h3>
         {coupons.length === 0 ? (
-          <p className="text-sm text-[#64748B]">No coupons in Firestore yet.</p>
+          <p className="text-sm text-[#64748B]">
+            {lang === 'bn' ? 'ফায়ারস্টোরে এখনও কোনো কুপন নেই।' : 'No coupons in Firestore yet.'}
+          </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {coupons.map((coupon) => (
@@ -309,15 +334,36 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
                   >
                     {coupon.isActive ? 'Pause' : 'Activate'}
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleDelete(coupon)}
-                    aria-label={`Delete coupon ${coupon.code}`}
-                    className="h-8 px-2.5 rounded-lg text-[#DC2626] hover:bg-red-50 ml-auto disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteId === coupon.id ? (
+                    <div className="inline-flex items-center gap-1.5 ml-auto">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDelete(coupon)}
+                        className="h-8 px-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold disabled:opacity-50"
+                      >
+                        {t.common.confirmDelete}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155]"
+                      >
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteId(coupon.id)}
+                      aria-label={`Delete coupon ${coupon.code}`}
+                      className="h-8 px-2.5 rounded-lg text-[#DC2626] hover:bg-red-50 ml-auto disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

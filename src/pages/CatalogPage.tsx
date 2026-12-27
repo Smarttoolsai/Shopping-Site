@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Filter, Search, SlidersHorizontal, X } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
 import { filterAndSortProducts, type ProductSortOption } from '../utils/commerce';
 
@@ -13,6 +14,7 @@ const ITEMS_PER_PAGE = 8;
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) => {
   const { products, categories, catalogLoading, searchParams, wishlistIds, navigate, recordSearch } = useStore();
+  const { t, lang } = useLanguage();
 
   const initialQuery = searchParams.get('q') || '';
   const initialTag = searchParams.get('tag') || '';
@@ -33,22 +35,24 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
 
   const pageTitle =
     mode === 'categories-dir'
-      ? 'All Categories'
+      ? t.nav.allCategories
       : mode === 'wishlist'
-        ? 'My Wishlist'
+        ? t.nav.myWishlist
         : activeCategory
           ? activeCategory.name
           : effectiveCatSlug === 'fashion'
-            ? 'Fashion & Apparel'
+            ? lang === 'bn'
+              ? 'ফ্যাশন ও পোশাক'
+              : 'Fashion & Apparel'
             : initialTag === 'deal'
-              ? "Today's Deals"
+              ? t.nav.todaysDeals
               : initialTag === 'bestseller'
-                ? 'Best Sellers'
+                ? t.nav.bestSellers
                 : initialTag === 'new'
-                  ? 'New Arrivals'
+                  ? t.nav.newArrivals
                   : initialQuery
-                    ? `Search: "${initialQuery}"`
-                    : 'All Products';
+                    ? `${t.common.search}: "${initialQuery}"`
+                    : t.catalog.allProducts;
 
   usePageSeo(
     pageTitle,
@@ -108,16 +112,18 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
         <div className="mb-8">
           <nav aria-label="Breadcrumb" className="text-xs text-[#64748B] mb-2 flex items-center gap-1.5">
             <button type="button" onClick={() => navigate('/')} className="hover:text-[#1D4ED8] hover:underline">
-              Home
+              {t.nav.home}
             </button>
             <span>/</span>
-            <span className="text-[#0F172A] font-medium">All Categories</span>
+            <span className="text-[#0F172A] font-medium">{t.nav.allCategories}</span>
           </nav>
           <h1 className="font-display text-3xl font-bold text-[#0F172A] tracking-tight">
-            All Categories
+            {t.nav.allCategories}
           </h1>
           <p className="text-sm text-[#475569] mt-2 max-w-2xl">
-            Browse all {categories.length} departments available across our Bangladesh marketplace catalog.
+            {lang === 'bn'
+              ? `আমাদের বাংলাদেশের মার্কেটপ্লেসে মোট ${categories.length}টি ক্যাটাগরি দেখুন।`
+              : `Browse all ${categories.length} departments available across our Bangladesh marketplace catalog.`}
           </p>
         </div>
 
@@ -172,7 +178,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               onClick={() => navigate('/')}
               className="hover:text-[#1D4ED8]"
             >
-              Home
+              {t.nav.home}
             </button>
             <span className="mx-1.5">/</span>
             <span>{pageTitle}</span>
@@ -183,8 +189,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
             {activeCategory?.bannerSubtitle ||
               (mode === 'wishlist'
-                ? 'Products saved in your browser for quick access later.'
-                : `${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'} shown${products.some((p) => p.isSampleData) ? ' (demo catalog until ShopeMart API is configured)' : ''}.`)}
+                ? lang === 'bn'
+                  ? 'পরবর্তীতে দ্রুত দেখার জন্য আপনার ব্রাউজারে সংরক্ষিত পণ্যসমূহ।'
+                  : 'Products saved in your browser for quick access later.'
+                : `${filteredProducts.length} ${t.catalog.resultsFound}. ${t.catalog.manualVerifyNote}`)}
           </p>
         </div>
 
@@ -240,12 +248,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
             onChange={(e) => setSortBy(e.target.value as ProductSortOption)}
             className="h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0F172A] cursor-pointer"
           >
-            <option value="featured">Sort: Featured</option>
-            <option value="bestseller">Best Sellers</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
-            <option value="discount">Highest Discount</option>
-            <option value="newest">Newest Arrivals</option>
+            <option value="featured">{t.catalog.sortLabel}: {t.catalog.sortFeatured}</option>
+            <option value="bestseller">{t.catalog.sortBestseller}</option>
+            <option value="price-asc">{t.catalog.sortPriceAsc}</option>
+            <option value="price-desc">{t.catalog.sortPriceDesc}</option>
+            <option value="discount">{t.catalog.sortDiscount}</option>
+            <option value="newest">{t.catalog.sortNewest}</option>
           </select>
         </div>
       </div>
@@ -267,12 +275,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               onClick={clearFilters}
               className="text-xs font-medium text-[#1D4ED8] hover:underline"
             >
-              Reset all
+              {t.catalog.clearFilters}
             </button>
           </div>
 
           <div className="border-t border-[#F1F5F9] pt-4">
-            <h3 className="text-xs font-semibold text-[#334155] mb-3">Categories</h3>
+            <h3 className="text-xs font-semibold text-[#334155] mb-3">{t.catalog.allCategories}</h3>
             <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
               <button
                 type="button"
@@ -284,7 +292,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                   !effectiveCatSlug ? 'font-semibold text-[#1D4ED8]' : 'text-[#475569] hover:text-[#1D4ED8]'
                 }`}
               >
-                All Products
+                {t.catalog.allProducts}
               </button>
               {categories.map((cat) => (
                 <button
@@ -307,7 +315,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           </div>
 
           <div className="border-t border-[#F1F5F9] pt-4">
-            <h3 className="text-xs font-semibold text-[#334155] mb-3">Price Range (BDT)</h3>
+            <h3 className="text-xs font-semibold text-[#334155] mb-3">{t.catalog.priceRange}</h3>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="min-price" className="text-[11px] text-[#64748B] block mb-1">
@@ -357,7 +365,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                 }}
                 className="w-4 h-4 rounded accent-[#1D4ED8]"
               />
-              <span>In stock items only</span>
+              <span>{t.catalog.inStockOnly}</span>
             </label>
           </div>
         </aside>
@@ -381,19 +389,25 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           ) : visibleProducts.length === 0 ? (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] p-12 text-center space-y-3">
               <h2 className="font-display text-xl font-bold text-[#0F172A]">
-                {mode === 'wishlist' ? 'Your wishlist is empty' : 'No matching products found'}
+                {mode === 'wishlist'
+                  ? lang === 'bn'
+                    ? 'আপনার উইশলিস্ট খালি'
+                    : 'Your wishlist is empty'
+                  : t.catalog.noProductsTitle}
               </h2>
               <p className="text-sm text-[#64748B] max-w-md mx-auto">
                 {mode === 'wishlist'
-                  ? 'Save items while browsing to compare and purchase them later.'
-                  : 'Try adjusting your search keywords, clearing the price range, or exploring another category.'}
+                  ? lang === 'bn'
+                    ? 'পছন্দের পণ্য পরে তুলনা ও কেনার জন্য সেভ করে রাখুন।'
+                    : 'Save items while browsing to compare and purchase them later.'
+                  : t.catalog.noProductsDesc}
               </p>
               <button
                 type="button"
                 onClick={mode === 'wishlist' ? () => navigate('/search') : clearFilters}
                 className="mt-2 h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors"
               >
-                {mode === 'wishlist' ? 'Browse Products' : 'Clear Filters'}
+                {mode === 'wishlist' ? t.catalog.viewCatalog : t.catalog.clearFilters}
               </button>
             </div>
           ) : (

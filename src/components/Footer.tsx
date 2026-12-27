@@ -8,7 +8,7 @@ import { useLanguage } from '../context/LanguageContext';
 
 export const Footer: React.FC = () => {
   const { navigate, blogPosts, settings } = useStore();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const year = getDisplayCopyrightYear();
 
   const go = (to: string) => (e: React.MouseEvent) => {
@@ -98,7 +98,7 @@ export const Footer: React.FC = () => {
                   { label: t.nav.newArrivals, to: '/search?tag=new' },
                   { label: t.home.deptMens, to: '/category/mens-fashion' },
                   { label: t.home.deptElectronics, to: '/category/electronics' },
-                  { label: 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
+                  { label: lang === 'bn' ? 'বিউটি ও পার্সোনাল কেয়ার' : 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
                   { label: t.home.deptHome, to: '/category/home-living' },
                 ].map((link) => (
                   <li key={link.label}>
@@ -146,7 +146,9 @@ export const Footer: React.FC = () => {
                   ))}
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#CBD5E1] mt-2.5">
-                  Facebook &amp; WhatsApp connect directly. Instagram, YouTube &amp; TikTok currently link to platform homepages until official BazarMart BD handles are configured.
+                  {lang === 'bn'
+                    ? 'Facebook ও WhatsApp সরাসরি সংযুক্ত। অফিসিয়াল হ্যান্ডেল যুক্ত না হওয়া পর্যন্ত Instagram, YouTube ও TikTok মূল প্ল্যাটফর্ম হোমপেজে খুলবে।'
+                    : 'Facebook & WhatsApp connect directly. Instagram, YouTube & TikTok currently link to platform homepages until official BazarMart BD handles are configured.'}
                 </p>
               </div>
 
@@ -191,7 +193,9 @@ export const Footer: React.FC = () => {
                   <Headphones className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
                   <span>
                     <span className="text-[#CBD5E1] block">Messenger: {SITE_CONFIG.contact.messengerLabel}</span>
-                    <span className="text-[#F3A847] font-semibold">Open Help Center →</span>
+                    <span className="text-[#F3A847] font-semibold">
+                      {lang === 'bn' ? 'হেল্প সেন্টার খুলুন →' : 'Open Help Center →'}
+                    </span>
                   </span>
                 </a>
               </div>

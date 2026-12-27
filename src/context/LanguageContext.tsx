@@ -189,6 +189,275 @@ export interface Translations {
     description: string;
     rightsReserved: string;
   };
+  common: {
+    retry: string;
+    loading: string;
+    cancel: string;
+    confirm: string;
+    delete: string;
+    confirmDelete: string;
+    save: string;
+    saving: string;
+    close: string;
+    apply: string;
+    remove: string;
+    added: string;
+    back: string;
+    free: string;
+    items: string;
+    each: string;
+    option: string;
+    pendingConfirmation: string;
+    addedToCart: string;
+    removedFromCart: string;
+    savedToWishlist: string;
+    removedFromWishlist: string;
+    signedOut: string;
+    couponApplied: string;
+    couponCopied: string;
+    invalidCoupon: string;
+    enterCoupon: string;
+    couponCheckFailed: string;
+    refresh: string;
+    search: string;
+    clearAll: string;
+    allProducts: string;
+    manualStockNotice: string;
+    hotSeller: string;
+    topDeal: string;
+    newArrival: string;
+    featured: string;
+  };
+  cart: {
+    title: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    continueShopping: string;
+    orderSummary: string;
+    haveCoupon: string;
+    couponPlaceholder: string;
+    subtotal: string;
+    couponLabel: string;
+    estDelivery: string;
+    estTotal: string;
+    proceedToCheckout: string;
+    stockWarning: string;
+    unavailableWarning: string;
+    priceChangedNotice: string;
+  };
+  checkout: {
+    title: string;
+    subtitle: string;
+    backToCart: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    browseProducts: string;
+    signInRequiredTitle: string;
+    signInRequiredDesc: string;
+    signInToOrder: string;
+    verifyEmailTitle: string;
+    verifyEmailDesc: string;
+    resendEmail: string;
+    iveVerified: string;
+    orderOnWhatsapp: string;
+    savedAddrHeading: string;
+    useSavedAddr: string;
+    manualFormHeading: string;
+    manualAddressNote: string;
+    fullName: string;
+    mobile: string;
+    emailOptional: string;
+    division: string;
+    district: string;
+    upazila: string;
+    upazilaPlaceholder: string;
+    areaVillage: string;
+    areaPlaceholder: string;
+    fullAddress: string;
+    fullAddressPlaceholder: string;
+    landmarkOptional: string;
+    landmarkPlaceholder: string;
+    instructionsOptional: string;
+    instructionsPlaceholder: string;
+    selectDivision: string;
+    selectDistrict: string;
+    paymentHeading: string;
+    codLabel: string;
+    codDesc: string;
+    submitOrder: string;
+    submittingOrder: string;
+    duplicatePreventedMsg: string;
+    stockConflictError: string;
+    reviewNote: string;
+    totalNotice: string;
+    profileAutofilled: string;
+    itemsHeading: string;
+    priceUpdateNotice: string;
+  };
+  confirmation: {
+    title: string;
+    subtitle: string;
+    statusLabel: string;
+    orderNumber: string;
+    estimatedTotal: string;
+    deliveryAddress: string;
+    nextStepsTitle: string;
+    nextStep1: string;
+    nextStep2: string;
+    nextStep3: string;
+    trackOrder: string;
+    whatsappConfirm: string;
+    continueShopping: string;
+    emptyTitle: string;
+    emptyDesc: string;
+  };
+  tracking: {
+    title: string;
+    subtitle: string;
+    signedOutTitle: string;
+    signedOutDesc: string;
+    privacyNote: string;
+    signInBtn: string;
+    whatsappBtn: string;
+    verifyTitle: string;
+    verifyDesc: string;
+    openAccount: string;
+    filterPlaceholder: string;
+    loading: string;
+    noOrders: string;
+    noMatches: string;
+    selectPrompt: string;
+    orderDate: string;
+    deliveryZone: string;
+    insideDhaka: string;
+    outsideDhaka: string;
+    paymentStatus: string;
+    pricingVerified: string;
+    pricingPending: string;
+    estimatedTotalLabel: string;
+    verifiedTotalLabel: string;
+    priceAdjustedNotice: string;
+    itemsHeading: string;
+    timelineHeading: string;
+    reviewNoteLabel: string;
+    liveSynced: string;
+    stepPending: string;
+    stepConfirmed: string;
+    stepProcessing: string;
+    stepShipped: string;
+    stepDelivered: string;
+    cancelledNotice: string;
+    returnedNotice: string;
+  };
+  catalog: {
+    allProducts: string;
+    allCategories: string;
+    resultsFound: string;
+    sortLabel: string;
+    sortFeatured: string;
+    sortBestseller: string;
+    sortPriceAsc: string;
+    sortPriceDesc: string;
+    sortDiscount: string;
+    sortNewest: string;
+    inStockOnly: string;
+    priceRange: string;
+    clearFilters: string;
+    noProductsTitle: string;
+    noProductsDesc: string;
+    manualVerifyNote: string;
+    viewCatalog: string;
+  };
+  pdp: {
+    overview: string;
+    specifications: string;
+    deliveryReturns: string;
+    quantity: string;
+    selectOption: string;
+    sku: string;
+    brand: string;
+    category: string;
+    availableStock: string;
+    deliveryDhaka: string;
+    deliveryOutside: string;
+    returnWindow: string;
+    days: string;
+    askWhatsapp: string;
+    relatedProducts: string;
+    recentlyViewed: string;
+    notFoundTitle: string;
+    notFoundDesc: string;
+    manualNote: string;
+  };
+  contact: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    waTitle: string;
+    waHint: string;
+    callTitle: string;
+    emailTitle: string;
+    addressTitle: string;
+    hoursTitle: string;
+    facebookBtn: string;
+    formTitle: string;
+    formSubtitle: string;
+    successMsg: string;
+    fullName: string;
+    email: string;
+    mobileOptional: string;
+    subject: string;
+    message: string;
+    sendBtn: string;
+    sendingBtn: string;
+  };
+  quickView: {
+    selectOption: string;
+    viewFullDetails: string;
+    inStockCount: string;
+    outOfStock: string;
+    close: string;
+  };
+  admin: {
+    title: string;
+    subtitle: string;
+    manualModeBannerTitle: string;
+    manualModeBannerDesc: string;
+    tabOverview: string;
+    tabOrders: string;
+    tabProducts: string;
+    tabCategories: string;
+    tabCoupons: string;
+    tabBlog: string;
+    tabSettings: string;
+    tabContacts: string;
+    tabMigration: string;
+    kpiTotalOrders: string;
+    kpiPendingReview: string;
+    kpiConfirmed: string;
+    kpiProcessing: string;
+    kpiShipped: string;
+    kpiDelivered: string;
+    kpiCancelled: string;
+    kpiEstRevenue: string;
+    kpiVerifiedRevenue: string;
+    kpiLowStock: string;
+    reviewPendingNow: string;
+    filterAll: string;
+    searchOrders: string;
+    noOrdersFound: string;
+    customerVisibleNoteLabel: string;
+    customerVisibleNoteHint: string;
+    quickConfirmDeduct: string;
+    quickCancelRelease: string;
+    saveReview: string;
+    deleteConfirmPrompt: string;
+    stockInsufficientError: string;
+    stockHistoryNote: string;
+    estVsVerified: string;
+    refreshData: string;
+    exportCsv: string;
+  };
 }
 
 const TRANSLATIONS: Record<Lang, Translations> = {
@@ -384,6 +653,275 @@ const TRANSLATIONS: Record<Lang, Translations> = {
         'Your trusted online shopping destination in Bangladesh for fashion, electronics, beauty, watches, and home essentials with nationwide Cash on Delivery.',
       rightsReserved: 'All Rights Reserved.',
     },
+    common: {
+      retry: 'Retry',
+      loading: 'Loading...',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      delete: 'Delete',
+      confirmDelete: 'Confirm Delete',
+      save: 'Save',
+      saving: 'Saving...',
+      close: 'Close',
+      apply: 'Apply',
+      remove: 'Remove',
+      added: 'Added',
+      back: 'Back',
+      free: 'Free',
+      items: 'items',
+      each: 'each',
+      option: 'Option',
+      pendingConfirmation: 'Pending final confirmation',
+      addedToCart: 'Added "{name}" to your cart.',
+      removedFromCart: 'Item removed from cart.',
+      savedToWishlist: 'Saved to wishlist.',
+      removedFromWishlist: 'Removed from wishlist.',
+      signedOut: 'Signed out successfully.',
+      couponApplied: 'Coupon {code} applied!',
+      couponCopied: 'Coupon {code} copied & ready for your order!',
+      invalidCoupon: 'Invalid or inactive coupon code.',
+      enterCoupon: 'Please enter a coupon code.',
+      couponCheckFailed: 'Could not validate coupon.',
+      refresh: 'Refresh',
+      search: 'Search',
+      clearAll: 'Clear all',
+      allProducts: 'All Products',
+      manualStockNotice: 'Stock & final price are verified manually before confirmation.',
+      hotSeller: 'Hot Seller',
+      topDeal: 'Top Deal',
+      newArrival: 'New Arrival',
+      featured: 'Featured',
+    },
+    cart: {
+      title: 'Shopping Cart',
+      emptyTitle: 'Your cart is empty',
+      emptyDesc: 'Add products from our marketplace to begin your Cash on Delivery order.',
+      continueShopping: 'Continue Shopping',
+      orderSummary: 'Order Summary',
+      haveCoupon: 'Have a coupon?',
+      couponPlaceholder: 'Enter coupon code',
+      subtotal: 'Subtotal',
+      couponLabel: 'Coupon',
+      estDelivery: 'Est. Delivery',
+      estTotal: 'Estimated Total',
+      proceedToCheckout: 'Proceed to Checkout',
+      stockWarning: 'Only {count} currently in stock — quantity adjusted.',
+      unavailableWarning: 'This item is currently unavailable or out of stock.',
+      priceChangedNotice: 'Price updated from live catalog.',
+    },
+    checkout: {
+      title: 'Simple Cash on Delivery Checkout',
+      subtitle: 'Fill in your name, mobile number, and delivery address. Pay when your parcel arrives.',
+      backToCart: 'Back to Cart',
+      emptyTitle: 'Your cart is empty',
+      emptyDesc: 'Add at least one item before submitting an order request.',
+      browseProducts: 'Browse Products',
+      signInRequiredTitle: 'Sign in to place your order safely',
+      signInRequiredDesc: 'Order tracking and customer privacy require a verified account. You can sign in with Google in one click, or order quickly on WhatsApp.',
+      signInToOrder: 'Sign In / Create Account',
+      verifyEmailTitle: 'Verify your email to submit orders',
+      verifyEmailDesc: 'Please click the verification link sent to your email so we can protect your order history and privacy.',
+      resendEmail: 'Resend Verification Email',
+      iveVerified: "I've Verified — Refresh",
+      orderOnWhatsapp: 'Quick Order on WhatsApp',
+      savedAddrHeading: 'Saved delivery addresses',
+      useSavedAddr: 'Use',
+      manualFormHeading: 'Delivery Details (Bangladesh)',
+      manualAddressNote: 'Manual Bangladesh address form — works reliably everywhere without map API setup.',
+      fullName: 'Customer Name *',
+      mobile: 'Mobile Number *',
+      emailOptional: 'Email (optional)',
+      division: 'Division *',
+      district: 'District *',
+      upazila: 'Upazila / Thana *',
+      upazilaPlaceholder: 'e.g. Dhanmondi, Mirpur, Savar',
+      areaVillage: 'Area / Village (optional)',
+      areaPlaceholder: 'e.g. Sector 7, Banasree, Bazar Para',
+      fullAddress: 'Full Delivery Address *',
+      fullAddressPlaceholder: 'House, Road, Flat / Holding number',
+      landmarkOptional: 'Nearby Landmark (optional)',
+      landmarkPlaceholder: 'e.g. Near Masjid, School, Bus Stand',
+      instructionsOptional: 'Delivery Instructions (optional)',
+      instructionsPlaceholder: 'e.g. Call before delivery, deliver after 5 PM',
+      selectDivision: 'Select Division',
+      selectDistrict: 'Select District',
+      paymentHeading: 'Payment Method',
+      codLabel: 'Cash on Delivery (COD)',
+      codDesc: 'No online payment needed. Pay cash after receiving your parcel.',
+      submitOrder: 'Submit Order Request',
+      submittingOrder: 'Submitting Request...',
+      duplicatePreventedMsg: 'Your order request was already received — preventing duplicate submission.',
+      stockConflictError: 'One or more items exceed available stock. Please update your cart.',
+      reviewNote: 'After submission, our team manually verifies stock, pricing, and delivery charge before confirmation.',
+      totalNotice: 'Estimated total only — final payable amount is confirmed before dispatch.',
+      profileAutofilled: 'Auto-filled from your account profile. You can edit any field.',
+      itemsHeading: 'Order Items',
+      priceUpdateNotice: 'Prices synced with latest live catalog before order submission.',
+    },
+    confirmation: {
+      title: 'Order Request Received!',
+      subtitle: 'Thank you! Your order is now Pending Manual Review. Our team will contact you to confirm availability, price, and delivery.',
+      statusLabel: 'Current Status',
+      orderNumber: 'Order Number',
+      estimatedTotal: 'Estimated Total (COD)',
+      deliveryAddress: 'Delivery Address',
+      nextStepsTitle: 'What happens next?',
+      nextStep1: 'Our team manually verifies stock, product pricing, and delivery charge.',
+      nextStep2: 'We call or message you on WhatsApp to confirm before dispatch.',
+      nextStep3: 'You pay cash only when your parcel arrives at your doorstep.',
+      trackOrder: 'Track This Order',
+      whatsappConfirm: 'Confirm Faster on WhatsApp',
+      continueShopping: 'Continue Shopping',
+      emptyTitle: 'No recent order found',
+      emptyDesc: 'Visit Order Tracking to check your previous orders.',
+    },
+    tracking: {
+      title: 'Track Your Orders',
+      subtitle: 'View live status updates for every order linked to your verified BazarMart BD account.',
+      signedOutTitle: 'Sign in to view your orders',
+      signedOutDesc: 'To protect customer privacy, order history is only visible to the verified account owner. Public phone-number lookup is disabled for security.',
+      privacyNote: 'Prefer quick help? Share your order number on WhatsApp and our team will check it manually.',
+      signInBtn: 'Sign In / Create Account',
+      whatsappBtn: 'Ask on WhatsApp',
+      verifyTitle: 'Email verification required',
+      verifyDesc: 'Please verify your email address in your account page to view your saved orders.',
+      openAccount: 'Open Account',
+      filterPlaceholder: 'Filter by order number or item...',
+      loading: 'Loading your orders...',
+      noOrders: 'You have not placed any orders yet.',
+      noMatches: 'No orders match your filter.',
+      selectPrompt: 'Select an order from the list to view details and status timeline.',
+      orderDate: 'Order Date',
+      deliveryZone: 'Delivery Zone',
+      insideDhaka: 'Inside Dhaka',
+      outsideDhaka: 'Outside Dhaka',
+      paymentStatus: 'Payment',
+      pricingVerified: 'Pricing Verified',
+      pricingPending: 'Pending Manual Pricing Review',
+      estimatedTotalLabel: 'Original Estimate',
+      verifiedTotalLabel: 'Verified Total',
+      priceAdjustedNotice: 'Our team verified and adjusted the final payable total after manual review.',
+      itemsHeading: 'Ordered Items',
+      timelineHeading: 'Order Progress',
+      reviewNoteLabel: 'Update from BazarMart BD',
+      liveSynced: 'Live updates enabled',
+      stepPending: 'Pending Review',
+      stepConfirmed: 'Confirmed',
+      stepProcessing: 'Processing',
+      stepShipped: 'Shipped',
+      stepDelivered: 'Delivered',
+      cancelledNotice: 'This order was cancelled.',
+      returnedNotice: 'This order was marked as returned.',
+    },
+    catalog: {
+      allProducts: 'All Products',
+      allCategories: 'All Categories',
+      resultsFound: 'products found',
+      sortLabel: 'Sort',
+      sortFeatured: 'Featured',
+      sortBestseller: 'Best Sellers',
+      sortPriceAsc: 'Price: Low to High',
+      sortPriceDesc: 'Price: High to Low',
+      sortDiscount: 'Biggest Discount',
+      sortNewest: 'Newest',
+      inStockOnly: 'In stock only',
+      priceRange: 'Price Range (৳)',
+      clearFilters: 'Clear Filters',
+      noProductsTitle: 'No products found',
+      noProductsDesc: 'Try adjusting your search or removing filters to browse more items.',
+      manualVerifyNote: 'Stock availability and final prices are verified manually before order confirmation.',
+      viewCatalog: 'Browse All Products',
+    },
+    pdp: {
+      overview: 'Overview',
+      specifications: 'Specifications',
+      deliveryReturns: 'Delivery & Returns',
+      quantity: 'Quantity',
+      selectOption: 'Select option',
+      sku: 'SKU',
+      brand: 'Brand',
+      category: 'Category',
+      availableStock: 'Available stock',
+      deliveryDhaka: 'Inside Dhaka',
+      deliveryOutside: 'Outside Dhaka',
+      returnWindow: 'Return window',
+      days: 'days',
+      askWhatsapp: 'Ask on WhatsApp',
+      relatedProducts: 'Related Products',
+      recentlyViewed: 'Recently Viewed',
+      notFoundTitle: 'Product not found',
+      notFoundDesc: 'This product may have been removed or moved to another category.',
+      manualNote: 'Stock and final delivery charge are confirmed manually before dispatch.',
+    },
+    contact: {
+      eyebrow: 'BazarMart BD · Customer Support',
+      title: 'Contact Us',
+      subtitle: 'Have a question about delivery, Cash on Delivery orders, coupons, or product details? Reach us on WhatsApp, call us directly, or send a message below.',
+      waTitle: 'WhatsApp Customer Service',
+      waHint: 'Tap to start chatting with a ready-made greeting',
+      callTitle: 'Direct Call Support',
+      emailTitle: 'Email Support',
+      addressTitle: 'Address',
+      hoursTitle: 'Business Hours',
+      facebookBtn: 'Visit Our Facebook Page',
+      formTitle: 'Send a Message',
+      formSubtitle: 'Submit your inquiry and our customer support team will respond as quickly as possible.',
+      successMsg: 'Thank you! Your message has been received safely by our support team.',
+      fullName: 'Full Name *',
+      email: 'Email *',
+      mobileOptional: 'Mobile (optional)',
+      subject: 'Subject *',
+      message: 'Message *',
+      sendBtn: 'Send Message',
+      sendingBtn: 'Sending...',
+    },
+    quickView: {
+      selectOption: 'Select option',
+      viewFullDetails: 'View Full Product Details',
+      inStockCount: 'in stock',
+      outOfStock: 'Out of stock',
+      close: 'Close quick view',
+    },
+    admin: {
+      title: 'Admin Dashboard',
+      subtitle: 'Manual order review, verified pricing, inventory, and store settings.',
+      manualModeBannerTitle: 'Manual Operation Mode (No ShopeMart API Connected)',
+      manualModeBannerDesc: 'Supplier API sync is not active. Verify product prices, stock, and courier charges manually before confirming orders.',
+      tabOverview: 'Overview',
+      tabOrders: 'Orders',
+      tabProducts: 'Products',
+      tabCategories: 'Categories',
+      tabCoupons: 'Coupons',
+      tabBlog: 'Blog',
+      tabSettings: 'Settings',
+      tabContacts: 'Inquiries',
+      tabMigration: 'Migration',
+      kpiTotalOrders: 'Total Orders',
+      kpiPendingReview: 'Awaiting Review',
+      kpiConfirmed: 'Confirmed',
+      kpiProcessing: 'Processing',
+      kpiShipped: 'Shipped',
+      kpiDelivered: 'Delivered',
+      kpiCancelled: 'Cancelled',
+      kpiEstRevenue: 'Est. Revenue (Active)',
+      kpiVerifiedRevenue: 'Verified Revenue',
+      kpiLowStock: 'Low Stock (≤5)',
+      reviewPendingNow: 'Review Pending Orders',
+      filterAll: 'All Statuses',
+      searchOrders: 'Search order #, name, mobile...',
+      noOrdersFound: 'No orders match the selected filter.',
+      customerVisibleNoteLabel: 'Customer-Visible Review Note',
+      customerVisibleNoteHint: 'Customers can read this note on their Order Tracking page. Do not put private supplier costs here.',
+      quickConfirmDeduct: 'Confirm & Deduct Stock',
+      quickCancelRelease: 'Cancel & Release Stock',
+      saveReview: 'Save Order Review',
+      deleteConfirmPrompt: 'Confirm permanent delete?',
+      stockInsufficientError: 'Insufficient stock to confirm this order.',
+      stockHistoryNote: 'Stock updated atomically with order transition.',
+      estVsVerified: 'Original Estimate vs Verified Total',
+      refreshData: 'Refresh Data',
+      exportCsv: 'Export CSV',
+    },
   },
   bn: {
     langToggleLabel: 'EN',
@@ -576,6 +1114,275 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       description:
         'ফ্যাশন, ইলেকট্রনিক্স, বিউটি, ঘড়ি ও ঘরের প্রয়োজনীয় পণ্যের জন্য সারা বাংলাদেশে ক্যাশ অন ডেলিভারিসহ আপনার বিশ্বস্ত অনলাইন শপ।',
       rightsReserved: 'সর্বস্বত্ব সংরক্ষিত।',
+    },
+    common: {
+      retry: 'আবার চেষ্টা করুন',
+      loading: 'লোড হচ্ছে...',
+      cancel: 'বাতিল',
+      confirm: 'নিশ্চিত করুন',
+      delete: 'মুছুন',
+      confirmDelete: 'হ্যাঁ, মুছুন',
+      save: 'সেভ করুন',
+      saving: 'সেভ হচ্ছে...',
+      close: 'বন্ধ করুন',
+      apply: 'প্রয়োগ করুন',
+      remove: 'সরান',
+      added: 'যোগ হয়েছে',
+      back: 'ফিরে যান',
+      free: 'ফ্রি',
+      items: 'টি পণ্য',
+      each: 'প্রতিটি',
+      option: 'অপশন',
+      pendingConfirmation: 'চূড়ান্ত নিশ্চিতকরণ সাপেক্ষে',
+      addedToCart: '"{name}" কার্টে যোগ হয়েছে।',
+      removedFromCart: 'পণ্যটি কার্ট থেকে সরানো হয়েছে।',
+      savedToWishlist: 'উইশলিস্টে সংরক্ষিত হয়েছে।',
+      removedFromWishlist: 'উইশলিস্ট থেকে সরানো হয়েছে।',
+      signedOut: 'সফলভাবে লগআউট হয়েছে।',
+      couponApplied: 'কুপন {code} প্রয়োগ হয়েছে!',
+      couponCopied: 'কুপন {code} কপি হয়েছে — চেকআউটে ব্যবহার করুন!',
+      invalidCoupon: 'অবৈধ বা নিষ্ক্রিয় কুপন কোড।',
+      enterCoupon: 'অনুগ্রহ করে কুপন কোড লিখুন।',
+      couponCheckFailed: 'কুপন যাচাই করা যায়নি।',
+      refresh: 'রিফ্রেশ',
+      search: 'খুঁজুন',
+      clearAll: 'সব মুছুন',
+      allProducts: 'সকল প্রোডাক্ট',
+      manualStockNotice: 'নিশ্চিত করার আগে স্টক ও চূড়ান্ত মূল্য ম্যানুয়ালি যাচাই করা হয়।',
+      hotSeller: 'হট সেলার',
+      topDeal: 'সেরা অফার',
+      newArrival: 'নতুন',
+      featured: 'ফিচার্ড',
+    },
+    cart: {
+      title: 'শপিং কার্ট',
+      emptyTitle: 'আপনার কার্ট খালি',
+      emptyDesc: 'ক্যাশ অন ডেলিভারি অর্ডার করতে শপ থেকে পণ্য যোগ করুন।',
+      continueShopping: 'কেনাকাটা চালিয়ে যান',
+      orderSummary: 'অর্ডার সারাংশ',
+      haveCoupon: 'কুপন কোড আছে?',
+      couponPlaceholder: 'কুপন কোড লিখুন',
+      subtotal: 'মোট মূল্য',
+      couponLabel: 'কুপন ছাড়',
+      estDelivery: 'সম্ভাব্য ডেলিভারি',
+      estTotal: 'সম্ভাব্য সর্বমোট',
+      proceedToCheckout: 'অর্ডার করতে এগিয়ে যান',
+      stockWarning: 'বর্তমানে মাত্র {count}টি স্টকে আছে — পরিমাণ সমন্বয় করা হয়েছে।',
+      unavailableWarning: 'এই পণ্যটি বর্তমানে অনুপলব্ধ বা স্টক শেষ।',
+      priceChangedNotice: 'লাইভ ক্যাটালগ থেকে মূল্য আপডেট করা হয়েছে।',
+    },
+    checkout: {
+      title: 'সহজ ক্যাশ অন ডেলিভারি চেকআউট',
+      subtitle: 'নাম, মোবাইল নম্বর ও ঠিকানা দিন। পণ্য হাতে পেয়ে টাকা পরিশোধ করুন।',
+      backToCart: 'কার্টে ফিরে যান',
+      emptyTitle: 'আপনার কার্ট খালি',
+      emptyDesc: 'অর্ডার অনুরোধ পাঠাতে কমপক্ষে একটি পণ্য যোগ করুন।',
+      browseProducts: 'পণ্য দেখুন',
+      signInRequiredTitle: 'নিরাপদ অর্ডারের জন্য লগইন করুন',
+      signInRequiredDesc: 'অর্ডার ট্র্যাকিং ও নিরাপত্তার জন্য ভেরিফায়েড অ্যাকাউন্ট প্রয়োজন। এক ক্লিকে Google দিয়ে লগইন করুন অথবা WhatsApp-এ সরাসরি অর্ডার করুন।',
+      signInToOrder: 'লগইন / অ্যাকাউন্ট খুলুন',
+      verifyEmailTitle: 'অর্ডার করতে ইমেইল ভেরিফাই করুন',
+      verifyEmailDesc: 'আপনার ইমেইলে পাঠানো ভেরিফিকেশন লিংকে ক্লিক করুন যাতে আপনার অর্ডার তালিকা সুরক্ষিত থাকে।',
+      resendEmail: 'ভেরিফিকেশন ইমেইল আবার পাঠান',
+      iveVerified: 'ভেরিফাই হয়েছে — রিফ্রেশ করুন',
+      orderOnWhatsapp: 'WhatsApp-এ দ্রুত অর্ডার করুন',
+      savedAddrHeading: 'সংরক্ষিত ঠিকানা',
+      useSavedAddr: 'ব্যবহার করুন',
+      manualFormHeading: 'ডেলিভারি তথ্য (বাংলাদেশ)',
+      manualAddressNote: 'ম্যানুয়াল বাংলাদেশ ঠিকানা ফর্ম — ম্যাপ API ছাড়াই সব জায়গায় নির্ভরযোগ্যভাবে কাজ করে।',
+      fullName: 'কাস্টমারের নাম *',
+      mobile: 'মোবাইল নম্বর *',
+      emailOptional: 'ইমেইল (ঐচ্ছিক)',
+      division: 'বিভাগ *',
+      district: 'জেলা *',
+      upazila: 'উপজেলা / থানা *',
+      upazilaPlaceholder: 'যেমন: ধানমন্ডি, মিরপুর, সাভার',
+      areaVillage: 'এলাকা / গ্রাম (ঐচ্ছিক)',
+      areaPlaceholder: 'যেমন: সেক্টর ৭, বনশ্রী, বাজার পাড়া',
+      fullAddress: 'সম্পূর্ণ ডেলিভারি ঠিকানা *',
+      fullAddressPlaceholder: 'বাসা, রোড, ফ্ল্যাট / হোল্ডিং নম্বর',
+      landmarkOptional: 'নিকটস্থ পরিচিত স্থান (ঐচ্ছিক)',
+      landmarkPlaceholder: 'যেমন: মসজিদ, স্কুল বা বাস স্ট্যান্ডের পাশে',
+      instructionsOptional: 'ডেলিভারি নির্দেশনা (ঐচ্ছিক)',
+      instructionsPlaceholder: 'যেমন: আসার আগে কল করবেন, বিকেল ৫টার পরে',
+      selectDivision: 'বিভাগ নির্বাচন করুন',
+      selectDistrict: 'জেলা নির্বাচন করুন',
+      paymentHeading: 'পেমেন্ট পদ্ধতি',
+      codLabel: 'ক্যাশ অন ডেলিভারি (COD)',
+      codDesc: 'অনলাইন পেমেন্ট লাগবে না। পণ্য হাতে পেয়ে নগদ টাকা দিন।',
+      submitOrder: 'অর্ডার অনুরোধ পাঠান',
+      submittingOrder: 'অনুরোধ পাঠানো হচ্ছে...',
+      duplicatePreventedMsg: 'আপনার অর্ডার অনুরোধটি আগেই গ্রহণ করা হয়েছে — ডুপ্লিকেট অর্ডার প্রতিরোধ করা হয়েছে।',
+      stockConflictError: 'এক বা একাধিক পণ্য পর্যাপ্ত স্টকে নেই। অনুগ্রহ করে কার্ট আপডেট করুন।',
+      reviewNote: 'অর্ডার পাঠানোর পর আমাদের টিম স্টক, মূল্য ও ডেলিভারি চার্জ ম্যানুয়ালি যাচাই করে নিশ্চিত করবে।',
+      totalNotice: 'এটি সম্ভাব্য মূল্য — পাঠানোর আগে চূড়ান্ত মূল্য নিশ্চিত করা হবে।',
+      profileAutofilled: 'আপনার প্রোফাইল থেকে তথ্য স্বয়ংক্রিয়ভাবে পূরণ হয়েছে। চাইলে পরিবর্তন করতে পারবেন।',
+      itemsHeading: 'অর্ডারকৃত পণ্য',
+      priceUpdateNotice: 'সর্বশেষ লাইভ ক্যাটালগের সাথে মূল্য মিলিয়ে নেওয়া হয়েছে।',
+    },
+    confirmation: {
+      title: 'অর্ডার অনুরোধ গ্রহণ করা হয়েছে!',
+      subtitle: 'ধন্যবাদ! আপনার অর্ডারটি এখন ম্যানুয়াল যাচাইয়ের অপেক্ষায় আছে। স্টক, মূল্য ও ডেলিভারি নিশ্চিত করতে আমাদের টিম যোগাযোগ করবে।',
+      statusLabel: 'বর্তমান অবস্থা',
+      orderNumber: 'অর্ডার নম্বর',
+      estimatedTotal: 'সম্ভাব্য সর্বমোট (COD)',
+      deliveryAddress: 'ডেলিভারি ঠিকানা',
+      nextStepsTitle: 'এরপর কী হবে?',
+      nextStep1: 'আমাদের টিম স্টক, পণ্যের মূল্য ও ডেলিভারি চার্জ ম্যানুয়ালি যাচাই করবে।',
+      nextStep2: 'পাঠানোর আগে ফোন বা WhatsApp-এ নিশ্চিত করা হবে।',
+      nextStep3: 'পণ্য হাতে পেয়ে শুধুমাত্র ক্যাশ অন ডেলিভারিতে টাকা দেবেন।',
+      trackOrder: 'অর্ডার ট্র্যাক করুন',
+      whatsappConfirm: 'WhatsApp-এ দ্রুত নিশ্চিত করুন',
+      continueShopping: 'আরও কেনাকাটা করুন',
+      emptyTitle: 'সাম্প্রতিক কোনো অর্ডার পাওয়া যায়নি',
+      emptyDesc: 'পূর্বের অর্ডার দেখতে অর্ডার ট্র্যাকিং পেজে যান।',
+    },
+    tracking: {
+      title: 'অর্ডার ট্র্যাক করুন',
+      subtitle: 'আপনার ভেরিফায়েড BazarMart BD অ্যাকাউন্টের সকল অর্ডারের সর্বশেষ অবস্থা দেখুন।',
+      signedOutTitle: 'অর্ডার দেখতে লগইন করুন',
+      signedOutDesc: 'কাস্টমারের গোপনীয়তার জন্য অর্ডার তথ্য শুধুমাত্র ভেরিফায়েড অ্যাকাউন্ট মালিক দেখতে পারেন। নিরাপত্তার কারণে মোবাইল নম্বর দিয়ে পাবলিক লুকআপ বন্ধ রাখা হয়েছে।',
+      privacyNote: 'দ্রুত সহায়তা দরকার? WhatsApp-এ অর্ডার নম্বর পাঠান — আমাদের টিম ম্যানুয়ালি জানিয়ে দেবে।',
+      signInBtn: 'লগইন / অ্যাকাউন্ট খুলুন',
+      whatsappBtn: 'WhatsApp-এ জিজ্ঞাসা করুন',
+      verifyTitle: 'ইমেইল ভেরিফিকেশন প্রয়োজন',
+      verifyDesc: 'আপনার অর্ডার দেখতে অ্যাকাউন্ট পেজ থেকে ইমেইল ভেরিফাই করুন।',
+      openAccount: 'অ্যাকাউন্টে যান',
+      filterPlaceholder: 'অর্ডার নম্বর বা পণ্যের নাম লিখুন...',
+      loading: 'আপনার অর্ডার লোড হচ্ছে...',
+      noOrders: 'আপনি এখনও কোনো অর্ডার করেননি।',
+      noMatches: 'ফিল্টারের সাথে কোনো অর্ডার মেলেনি।',
+      selectPrompt: 'বিস্তারিত ও টাইমলাইন দেখতে তালিকা থেকে একটি অর্ডার নির্বাচন করুন।',
+      orderDate: 'অর্ডারের তারিখ',
+      deliveryZone: 'ডেলিভারি এলাকা',
+      insideDhaka: 'ঢাকার ভেতরে',
+      outsideDhaka: 'ঢাকার বাইরে',
+      paymentStatus: 'পেমেন্ট',
+      pricingVerified: 'মূল্য যাচাইকৃত',
+      pricingPending: 'ম্যানুয়াল মূল্য যাচাইয়ের অপেক্ষায়',
+      estimatedTotalLabel: 'প্রাথমিক আনুমানিক মূল্য',
+      verifiedTotalLabel: 'যাচাইকৃত চূড়ান্ত মূল্য',
+      priceAdjustedNotice: 'ম্যানুয়াল যাচাইয়ের পর আমাদের টিম চূড়ান্ত প্রদেয় মূল্য সমন্বয় করেছে।',
+      itemsHeading: 'অর্ডারকৃত পণ্যসমূহ',
+      timelineHeading: 'অর্ডারের অগ্রগতি',
+      reviewNoteLabel: 'BazarMart BD আপডেট',
+      liveSynced: 'লাইভ আপডেট চালু আছে',
+      stepPending: 'যাচাইয়ের অপেক্ষায়',
+      stepConfirmed: 'নিশ্চিত',
+      stepProcessing: 'প্রস্তুত হচ্ছে',
+      stepShipped: 'পাঠানো হয়েছে',
+      stepDelivered: 'ডেলিভারি সম্পন্ন',
+      cancelledNotice: 'এই অর্ডারটি বাতিল করা হয়েছে।',
+      returnedNotice: 'এই অর্ডারটি ফেরত হিসেবে চিহ্নিত হয়েছে।',
+    },
+    catalog: {
+      allProducts: 'সকল প্রোডাক্ট',
+      allCategories: 'সকল ক্যাটাগরি',
+      resultsFound: 'টি পণ্য পাওয়া গেছে',
+      sortLabel: 'সাজান',
+      sortFeatured: 'জনপ্রিয়',
+      sortBestseller: 'সেরা বিক্রিত',
+      sortPriceAsc: 'দাম: কম থেকে বেশি',
+      sortPriceDesc: 'দাম: বেশি থেকে কম',
+      sortDiscount: 'সর্বোচ্চ ছাড়',
+      sortNewest: 'নতুন',
+      inStockOnly: 'শুধু স্টকে আছে',
+      priceRange: 'মূল্য সীমা (৳)',
+      clearFilters: 'ফিল্টার মুছুন',
+      noProductsTitle: 'কোনো পণ্য পাওয়া যায়নি',
+      noProductsDesc: 'আরও পণ্য দেখতে সার্চ বা ফিল্টার পরিবর্তন করে চেষ্টা করুন।',
+      manualVerifyNote: 'অর্ডার নিশ্চিত করার আগে স্টক ও চূড়ান্ত মূল্য ম্যানুয়ালি যাচাই করা হয়।',
+      viewCatalog: 'সব পণ্য দেখুন',
+    },
+    pdp: {
+      overview: 'বিবরণ',
+      specifications: 'বৈশিষ্ট্য',
+      deliveryReturns: 'ডেলিভারি ও রিটার্ন',
+      quantity: 'পরিমাণ',
+      selectOption: 'অপশন নির্বাচন করুন',
+      sku: 'এসকেইউ',
+      brand: 'ব্র্যান্ড',
+      category: 'ক্যাটাগরি',
+      availableStock: 'উপলব্ধ স্টক',
+      deliveryDhaka: 'ঢাকার ভেতরে',
+      deliveryOutside: 'ঢাকার বাইরে',
+      returnWindow: 'রিটার্ন সময়সীমা',
+      days: 'দিন',
+      askWhatsapp: 'WhatsApp-এ জিজ্ঞাসা করুন',
+      relatedProducts: 'সম্পর্কিত পণ্য',
+      recentlyViewed: 'সম্প্রতি দেখা পণ্য',
+      notFoundTitle: 'পণ্যটি পাওয়া যায়নি',
+      notFoundDesc: 'এই পণ্যটি সরানো হয়েছে বা অন্য ক্যাটাগরিতে স্থানান্তরিত হয়েছে।',
+      manualNote: 'পাঠানোর আগে স্টক ও চূড়ান্ত ডেলিভারি চার্জ ম্যানুয়ালি নিশ্চিত করা হয়।',
+    },
+    contact: {
+      eyebrow: 'BazarMart BD · কাস্টমার সাপোর্ট',
+      title: 'যোগাযোগ করুন',
+      subtitle: 'ডেলিভারি, ক্যাশ অন ডেলিভারি অর্ডার, কুপন বা পণ্যের বিবরণ নিয়ে কোনো প্রশ্ন আছে? WhatsApp-এ মেসেজ দিন, সরাসরি কল করুন বা নিচের ফর্ম পূরণ করুন।',
+      waTitle: 'WhatsApp কাস্টমার সার্ভিস',
+      waHint: 'সরাসরি চ্যাট শুরু করতে ট্যাপ করুন',
+      callTitle: 'সরাসরি কল সাপোর্ট',
+      emailTitle: 'ইমেইল সাপোর্ট',
+      addressTitle: 'ঠিকানা',
+      hoursTitle: 'খোলার সময়',
+      facebookBtn: 'আমাদের ফেসবুক পেজ দেখুন',
+      formTitle: 'মেসেজ পাঠান',
+      formSubtitle: 'আপনার প্রশ্ন পাঠান — আমাদের টিম দ্রুত উত্তর দেবে।',
+      successMsg: 'ধন্যবাদ! আপনার মেসেজটি আমাদের সাপোর্ট টিম নিরাপদে পেয়েছে।',
+      fullName: 'পূর্ণ নাম *',
+      email: 'ইমেইল *',
+      mobileOptional: 'মোবাইল (ঐচ্ছিক)',
+      subject: 'বিষয় *',
+      message: 'মেসেজ *',
+      sendBtn: 'মেসেজ পাঠান',
+      sendingBtn: 'পাঠানো হচ্ছে...',
+    },
+    quickView: {
+      selectOption: 'অপশন নির্বাচন করুন',
+      viewFullDetails: 'সম্পূর্ণ বিবরণ দেখুন',
+      inStockCount: 'টি স্টকে আছে',
+      outOfStock: 'স্টক শেষ',
+      close: 'কুইক ভিউ বন্ধ করুন',
+    },
+    admin: {
+      title: 'অ্যাডমিন ড্যাশবোর্ড',
+      subtitle: 'ম্যানুয়াল অর্ডার যাচাই, মূল্য নিশ্চিতকরণ, স্টক ও স্টোর সেটিংস।',
+      manualModeBannerTitle: 'ম্যানুয়াল অপারেশন মোড (ShopeMart API সংযুক্ত নেই)',
+      manualModeBannerDesc: 'সাপ্লায়ার API সিঙ্ক সক্রিয় নেই। অর্ডার নিশ্চিত করার আগে মূল্য, স্টক ও কুরিয়ার চার্জ ম্যানুয়ালি যাচাই করুন।',
+      tabOverview: 'সারসংক্ষেপ',
+      tabOrders: 'অর্ডারসমূহ',
+      tabProducts: 'পণ্যসমূহ',
+      tabCategories: 'ক্যাটাগরি',
+      tabCoupons: 'কুপন',
+      tabBlog: 'ব্লগ',
+      tabSettings: 'সেটিংস',
+      tabContacts: 'বার্তাসমূহ',
+      tabMigration: 'মাইগ্রেশন',
+      kpiTotalOrders: 'মোট অর্ডার',
+      kpiPendingReview: 'যাচাইয়ের অপেক্ষায়',
+      kpiConfirmed: 'নিশ্চিত',
+      kpiProcessing: 'প্রস্তুত হচ্ছে',
+      kpiShipped: 'পাঠানো হয়েছে',
+      kpiDelivered: 'ডেলিভারি সম্পন্ন',
+      kpiCancelled: 'বাতিল',
+      kpiEstRevenue: 'সম্ভাব্য আয় (সক্রিয়)',
+      kpiVerifiedRevenue: 'যাচাইকৃত আয়',
+      kpiLowStock: 'কম স্টক (≤৫)',
+      reviewPendingNow: 'অপেক্ষমাণ অর্ডার দেখুন',
+      filterAll: 'সকল অবস্থা',
+      searchOrders: 'অর্ডার নম্বর, নাম, মোবাইল...',
+      noOrdersFound: 'এই ফিল্টারে কোনো অর্ডার নেই।',
+      customerVisibleNoteLabel: 'কাস্টমারের দেখার মতো রিভিউ নোট',
+      customerVisibleNoteHint: 'কাস্টমার ট্র্যাকিং পেজে এই নোট দেখতে পারবেন। গোপন সাপ্লায়ার খরচ এখানে লিখবেন না।',
+      quickConfirmDeduct: 'নিশ্চিত ও স্টক সমন্বয়',
+      quickCancelRelease: 'বাতিল ও স্টক ফেরত',
+      saveReview: 'অর্ডার রিভিউ সেভ করুন',
+      deleteConfirmPrompt: 'স্থায়ীভাবে মুছতে চান?',
+      stockInsufficientError: 'এই অর্ডার নিশ্চিত করতে পর্যাপ্ত স্টক নেই।',
+      stockHistoryNote: 'অর্ডার অবস্থার সাথে স্টক নিরাপদে সমন্বয় করা হয়েছে।',
+      estVsVerified: 'প্রাথমিক আনুমানিক বনাম যাচাইকৃত মূল্য',
+      refreshData: 'তথ্য রিফ্রেশ',
+      exportCsv: 'CSV ডাউনলোড',
     },
   },
 };

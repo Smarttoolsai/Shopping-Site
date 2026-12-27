@@ -179,7 +179,7 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { applyAccountLang, registerLanguageChangeListener } = useLanguage();
+  const { t, applyAccountLang, registerLanguageChangeListener } = useLanguage();
   const [locationState, setLocationState] = useState<{ pathname: string; search: string }>(() => ({
     pathname: window.location.pathname || '/',
     search: window.location.search || '',
@@ -359,10 +359,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (item: CartItem, openToast = true) => {
       setCart((prev) => upsertCartItem(prev, item));
       if (openToast) {
-        showToast(`Added "${item.name}" to your cart.`, 'success');
+        showToast(t.common.addedToCart.replace('{name}', item.name), 'success');
       }
     },
-    [showToast]
+    [showToast, t.common.addedToCart]
   );
 
   const setCartQuantity = useCallback((productId: string, variantId: string | undefined, qty: number) => {
@@ -374,9 +374,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCart((prev) =>
         prev.filter((it) => !(it.productId === productId && (it.variantId || '') === (variantId || '')))
       );
-      showToast('Item removed from cart.', 'info');
+      showToast(t.common.removedFromCart, 'info');
     },
-    [showToast]
+    [showToast, t.common.removedFromCart]
   );
 
   const clearCart = useCallback(() => {
@@ -388,14 +388,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setWishlistIds((prev) => {
         const exists = prev.includes(productId);
         if (exists) {
-          showToast(name ? `Removed "${name}" from wishlist.` : 'Removed from wishlist.', 'info');
+          showToast(t.common.removedFromWishlist, 'info');
           return prev.filter((id) => id !== productId);
         }
-        showToast(name ? `Saved "${name}" to wishlist.` : 'Saved to wishlist.', 'success');
+        showToast(name ? `${t.common.savedToWishlist} (${name})` : t.common.savedToWishlist, 'success');
         return [productId, ...prev];
       });
     },
-    [showToast]
+    [showToast, t.common.removedFromWishlist, t.common.savedToWishlist]
   );
 
   const isWishlisted = useCallback((productId: string) => wishlistIds.includes(productId), [wishlistIds]);
@@ -714,8 +714,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsAdmin(false);
     setAdminAuthReason('signed_out');
     setAdminToken(null);
-    showToast('Signed out successfully.', 'info');
-  }, [firebaseUser, showToast]);
+    showToast(t.common.signedOut, 'info');
+  }, [firebaseUser, showToast, t.common.signedOut]);
 
   const cartCount = useMemo(() => cart.reduce((sum, it) => sum + it.quantity, 0), [cart]);
   const searchParams = useMemo(() => new URLSearchParams(locationState.search), [locationState.search]);

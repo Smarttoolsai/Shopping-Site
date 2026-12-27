@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Clock, Mail, MapPin, PhoneCall, Send } from 'lucide-react';
 import { usePageSeo } from '../context/StoreContext';
+import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { submitContactMessage } from '../utils/firestoreDb';
@@ -10,6 +11,7 @@ export const ContactPage: React.FC = () => {
     'Contact Us',
     'Reach BazarMart BD customer support by WhatsApp, direct phone, email, or our Tejgaon, Dhaka office.'
   );
+  const { t, lang } = useLanguage();
 
   const [form, setForm] = useState({ name: '', email: '', mobile: '', subject: '', message: '' });
   const [busy, setBusy] = useState(false);
@@ -23,12 +25,14 @@ export const ContactPage: React.FC = () => {
     setBusy(true);
     try {
       await submitContactMessage(form);
-      setResultMsg('Thank you! Your message has been received safely by our support team.');
+      setResultMsg(t.contact.successMsg);
       setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
     } catch (err) {
       const msg =
         err && typeof err === 'object' && 'message' in err
           ? String((err as { message: string }).message)
+          : lang === 'bn'
+          ? 'বার্তা পাঠানো যায়নি।'
           : 'Could not submit inquiry.';
       setError(msg);
     } finally {
@@ -40,11 +44,11 @@ export const ContactPage: React.FC = () => {
     <main className="max-w-[1200px] mx-auto px-4 lg:px-6 py-10">
       <div className="mb-8 max-w-2xl">
         <p className="text-xs font-bold text-[#007185] uppercase tracking-wide mb-1">
-          BazarMart BD · Customer Support
+          {t.contact.eyebrow}
         </p>
-        <h1 className="font-display text-3xl font-extrabold text-[#0F1111]">Contact Us</h1>
+        <h1 className="font-display text-3xl font-extrabold text-[#0F1111]">{t.contact.title}</h1>
         <p className="text-sm text-[#374151] mt-2 leading-relaxed">
-          Have a question about delivery, Cash on Delivery orders, coupons, or product details? Reach us instantly on WhatsApp, call us directly, or send a message below.
+          {t.contact.subtitle}
         </p>
       </div>
 
@@ -60,12 +64,12 @@ export const ContactPage: React.FC = () => {
               <SocialIcon id="whatsapp" className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#065F46]">WhatsApp Customer Service</h2>
+              <h2 className="text-sm font-bold text-[#065F46]">{t.contact.waTitle}</h2>
               <p className="text-sm font-semibold text-[#047857] mt-0.5">
                 {SITE_CONFIG.contact.whatsappDisplay}
               </p>
               <p className="text-[11px] text-[#065F46]/80 mt-0.5">
-                Tap to start chatting with a ready-made greeting
+                {t.contact.waHint}
               </p>
             </div>
           </a>
@@ -78,7 +82,7 @@ export const ContactPage: React.FC = () => {
               <PhoneCall className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#0F1111]">Direct Call Support</h2>
+              <h2 className="text-sm font-bold text-[#0F1111]">{t.contact.callTitle}</h2>
               <p className="text-sm font-semibold text-[#007185] mt-0.5">
                 {SITE_CONFIG.contact.phoneDisplay}
               </p>
@@ -93,7 +97,7 @@ export const ContactPage: React.FC = () => {
               <Mail className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#0F1111]">Email Support</h2>
+              <h2 className="text-sm font-bold text-[#0F1111]">{t.contact.emailTitle}</h2>
               <p className="text-sm text-[#007185] hover:underline mt-0.5">
                 {SITE_CONFIG.contact.emailText}
               </p>
@@ -105,7 +109,7 @@ export const ContactPage: React.FC = () => {
               <MapPin className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#0F1111]">Address</h2>
+              <h2 className="text-sm font-bold text-[#0F1111]">{t.contact.addressTitle}</h2>
               <p className="text-sm text-[#374151] mt-0.5 leading-snug">
                 {SITE_CONFIG.contact.address}
               </p>
@@ -117,7 +121,7 @@ export const ContactPage: React.FC = () => {
               <Clock className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#0F1111]">Business Hours</h2>
+              <h2 className="text-sm font-bold text-[#0F1111]">{t.contact.hoursTitle}</h2>
               <p className="text-sm text-[#007600] font-semibold mt-0.5">
                 {SITE_CONFIG.contact.hours}
               </p>
@@ -131,15 +135,15 @@ export const ContactPage: React.FC = () => {
             className="w-full h-11 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors btn-press"
           >
             <SocialIcon id="facebook" className="w-4 h-4" />
-            <span>Visit Our Facebook Page</span>
+            <span>{t.contact.facebookBtn}</span>
           </a>
         </aside>
 
         <section className="lg:col-span-7 bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 space-y-5 shadow-sm">
           <div>
-            <h2 className="font-display text-lg font-extrabold text-[#0F1111]">Send a Message</h2>
+            <h2 className="font-display text-lg font-extrabold text-[#0F1111]">{t.contact.formTitle}</h2>
             <p className="text-xs text-[#565959] mt-1">
-              Submit your inquiry and our customer support team will respond as quickly as possible.
+              {t.contact.formSubtitle}
             </p>
           </div>
 
@@ -157,26 +161,26 @@ export const ContactPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="cnt-name" className="block text-xs font-bold text-[#0F1111] mb-1">Full Name *</label>
+                <label htmlFor="cnt-name" className="block text-xs font-bold text-[#0F1111] mb-1">{t.contact.fullName}</label>
                 <input id="cnt-name" required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
               </div>
               <div>
-                <label htmlFor="cnt-email" className="block text-xs font-bold text-[#0F1111] mb-1">Email *</label>
+                <label htmlFor="cnt-email" className="block text-xs font-bold text-[#0F1111] mb-1">{t.contact.email}</label>
                 <input id="cnt-email" type="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="cnt-mobile" className="block text-xs font-bold text-[#0F1111] mb-1">Mobile (optional)</label>
+                <label htmlFor="cnt-mobile" className="block text-xs font-bold text-[#0F1111] mb-1">{t.contact.mobileOptional}</label>
                 <input id="cnt-mobile" type="tel" value={form.mobile} onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm tabular-nums focus:border-[#FA8900] focus:outline-none" />
               </div>
               <div>
-                <label htmlFor="cnt-subject" className="block text-xs font-bold text-[#0F1111] mb-1">Subject *</label>
+                <label htmlFor="cnt-subject" className="block text-xs font-bold text-[#0F1111] mb-1">{t.contact.subject}</label>
                 <input id="cnt-subject" required value={form.subject} onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
               </div>
             </div>
             <div>
-              <label htmlFor="cnt-message" className="block text-xs font-bold text-[#0F1111] mb-1">Message *</label>
+              <label htmlFor="cnt-message" className="block text-xs font-bold text-[#0F1111] mb-1">{t.contact.message}</label>
               <textarea id="cnt-message" rows={4} required value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} className="w-full p-3 rounded-lg border border-[#D5D9D9] text-sm focus:border-[#FA8900] focus:outline-none" />
             </div>
             <button
@@ -185,7 +189,7 @@ export const ContactPage: React.FC = () => {
               className="h-11 px-6 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-extrabold inline-flex items-center gap-2 transition-all disabled:opacity-60 btn-press"
             >
               <Send className="w-4 h-4" />
-              <span>{busy ? 'Sending...' : 'Send Message'}</span>
+              <span>{busy ? t.contact.sendingBtn : t.contact.sendBtn}</span>
             </button>
           </form>
         </section>

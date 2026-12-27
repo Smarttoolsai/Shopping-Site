@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ExternalLink, Newspaper, Pencil, Plus, Trash2 } from 'lucide-react';
 import { adminDeleteBlogPost, adminSaveBlogPost } from '../../utils/firestoreDb';
 import { isValidImageUrl } from '../../utils/validation';
+import { useLanguage } from '../../context/LanguageContext';
 import { BLOG_CATEGORIES, type BlogCategory, type BlogPost } from '../../types/commerce';
 
 interface AdminBlogTabProps {
@@ -29,8 +30,10 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
   showToast,
   onPreview,
 }) => {
+  const { t, lang } = useLanguage();
   const [form, setForm] = useState(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const coverUrlValid = isValidImageUrl(form.coverImageUrl);
 
@@ -86,11 +89,12 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
     setBusy(true);
     try {
       await adminDeleteBlogPost(post.id);
-      showToast('Article deleted.', 'info');
+      setConfirmDeleteId(null);
+      showToast(lang === 'bn' ? 'আর্টিকেল মুছে ফেলা হয়েছে।' : 'Article deleted.', 'info');
       if (form.id === post.id) setForm(EMPTY_FORM);
       await onRefresh();
     } catch {
-      showToast('Could not delete article.', 'error');
+      showToast(lang === 'bn' ? 'আর্টিকেল মুছে ফেলা যায়নি।' : 'Could not delete article.', 'error');
     } finally {
       setBusy(false);
     }
@@ -105,7 +109,15 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-[#0F172A] flex items-center gap-2">
             {form.id ? <Pencil className="w-4 h-4 text-[#1D4ED8]" /> : <Plus className="w-4 h-4 text-[#1D4ED8]" />}
-            <span>{form.id ? 'Edit Blog / Update Post' : 'Write New Blog / Update Post'}</span>
+            <span>
+              {form.id
+                ? lang === 'bn'
+                  ? 'ব্লগ / আপডেট সম্পাদনা করুন'
+                  : 'Edit Blog / Update Post'
+                : lang === 'bn'
+                ? 'নতুন ব্লগ / আপডেট লিখুন'
+                : 'Write New Blog / Update Post'}
+            </span>
           </h2>
           {form.id && (
             <button
@@ -113,7 +125,7 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
               onClick={() => setForm(EMPTY_FORM)}
               className="text-xs font-semibold text-[#64748B] hover:text-[#0F172A]"
             >
-              Cancel Edit
+              {t.common.cancel}
             </button>
           )}
         </div>
@@ -230,17 +242,25 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
           disabled={busy || !coverUrlValid}
           className="h-10 px-5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold disabled:opacity-60"
         >
-          {busy ? 'Saving...' : form.id ? 'Save Changes' : 'Publish Article'}
+          {busy
+            ? t.common.saving
+            : form.id
+            ? t.common.save
+            : lang === 'bn'
+            ? 'আর্টিকেল প্রকাশ করুন'
+            : 'Publish Article'}
         </button>
       </form>
 
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
         <h3 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
           <Newspaper className="w-4 h-4 text-[#1D4ED8]" />
-          <span>All Posts ({posts.length})</span>
+          <span>{lang === 'bn' ? `সকল পোস্ট (${posts.length})` : `All Posts (${posts.length})`}</span>
         </h3>
         {posts.length === 0 ? (
-          <p className="text-sm text-[#64748B]">No blog posts in Firestore yet.</p>
+          <p className="text-sm text-[#64748B]">
+            {lang === 'bn' ? 'ফায়ারস্টোরে এখনও কোনো ব্লগ পোস্ট নেই।' : 'No blog posts in Firestore yet.'}
+          </p>
         ) : (
           <div className="divide-y divide-[#F1F5F9]">
             {posts.map((post) => (
@@ -294,15 +314,36 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleDelete(post)}
-                    aria-label={`Delete ${post.title}`}
-                    className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteId === post.id ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDelete(post)}
+                        className="h-8 px-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold disabled:opacity-50"
+                      >
+                        {t.common.confirmDelete}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155]"
+                      >
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteId(post.id)}
+                      aria-label={`Delete ${post.title}`}
+                      className="h-8 w-8 rounded-lg text-[#DC2626] hover:bg-red-50 flex items-center justify-center disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

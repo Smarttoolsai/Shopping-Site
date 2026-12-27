@@ -45,7 +45,29 @@ export function slugifyText(input: string, fallbackPrefix = 'item'): string {
   return slug || `${fallbackPrefix}-${Date.now()}`;
 }
 
-export function formatOrderStatusLabel(status: string): string {
+export function formatOrderStatusLabel(status: string, lang: 'en' | 'bn' = 'en'): string {
+  if (lang === 'bn') {
+    switch (status) {
+      case 'pending_manual_review':
+        return 'ম্যানুয়াল যাচাইয়ের অপেক্ষায়';
+      case 'Pending':
+        return 'অপেক্ষমাণ';
+      case 'Confirmed':
+        return 'নিশ্চিত';
+      case 'Processing':
+        return 'প্রস্তুত হচ্ছে';
+      case 'Shipped':
+        return 'পাঠানো হয়েছে';
+      case 'Delivered':
+        return 'ডেলিভারি সম্পন্ন';
+      case 'Cancelled':
+        return 'বাতিল';
+      case 'Returned':
+        return 'ফেরত এসেছে';
+      default:
+        return status;
+    }
+  }
   switch (status) {
     case 'pending_manual_review':
       return 'Pending Manual Review';
