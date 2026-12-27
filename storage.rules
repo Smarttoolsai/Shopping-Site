@@ -1,0 +1,13 @@
+rules_version = '2';
+// BazarMart BD — Default-Deny Firebase Storage Security Rules
+// This application does NOT upload customer or admin files to Firebase Storage:
+//   - Digital receipts (PDF) are generated on demand directly in the browser.
+//   - Product and blog images use verified HTTPS URLs or bundled static assets.
+// Keep all Firebase Storage access locked down unless Storage uploads are explicitly added later.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

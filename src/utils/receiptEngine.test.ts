@@ -263,3 +263,38 @@ test('receipt includes authentic BazarMart BD business details without fake tax/
   assert.equal('tinNumber' in receipt.issuer, false);
   assert.equal('registrationNumber' in receipt.issuer, false);
 });
+
+test('orderId exceeding 105 characters is rejected instead of silently truncated', () => {
+  const longId = 'o'.repeat(106);
+  assert.throws(() => buildDeterministicReceiptId(longId, 'confirmation'));
+  const maxValidId = 'o'.repeat(105);
+  assert.equal(buildDeterministicReceiptId(maxValidId, 'confirmation'), `rcpt_${maxValidId}_confirmation`);
+});
+
+test('receiptNumber always satisfies Firestore rules regex format', () => {
+  const pattern = /^BM-(CFM|DLV)-[A-Z0-9-]{1,40}$/;
+  const longOrderNumber = `BM-${'X'.repeat(80)}`;
+  assert.match(buildReceiptNumber(longOrderNumber, 'confirmation'), pattern);
+  assert.match(buildReceiptNumber(longOrderNumber, 'delivery'), pattern);
+  assert.match(buildReceiptNumber('!!!', 'confirmation'), pattern);
+});
+
+test('unverified orders ignore draft verified* totals so receipts match persisted order.total', () => {
+  const order = buildSampleOrder({
+    pricingVerified: false,
+    subtotal: 2000,
+    discountAmount: 0,
+    deliveryCharge: 70,
+    total: 2070,
+    verifiedSubtotal: 1500,
+    verifiedDiscountAmount: 100,
+    verifiedDeliveryCharge: 130,
+    verifiedTotal: 1530,
+  });
+  const receipt = createReceiptSnapshotFromOrder(order, 'confirmation', { preferredLanguage: 'en' });
+  assert.equal(receipt.subtotal, 2000);
+  assert.equal(receipt.discountAmount, 0);
+  assert.equal(receipt.deliveryCharge, 70);
+  assert.equal(receipt.total, 2070);
+});
+

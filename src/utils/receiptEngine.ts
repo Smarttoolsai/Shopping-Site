@@ -24,10 +24,11 @@ export function resolveReceiptLanguage(preferredLanguage?: string | null): Recei
 }
 
 export function sanitizeReceiptOrderId(orderId: string): string {
-  const cleaned = String(orderId || '')
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .slice(0, 100);
+  const raw = String(orderId || '').trim();
+  if (!raw || raw.length > 105) {
+    throw new Error('Invalid order ID for receipt generation.');
+  }
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_');
   if (!cleaned || !isSafeDocumentId(cleaned)) {
     throw new Error('Invalid order ID for receipt generation.');
   }
@@ -45,7 +46,7 @@ export function buildReceiptNumber(orderNumber: string, stage: ReceiptStage): st
     .toUpperCase()
     .replace(/^BM-/, '')
     .replace(/[^A-Z0-9-]/g, '')
-    .slice(0, 32);
+    .slice(0, 40);
   const core = cleaned || 'ORDER';
   return stage === 'confirmation' ? `BM-CFM-${core}` : `BM-DLV-${core}`;
 }
@@ -87,12 +88,15 @@ function resolveVerifiedAmounts(order: Order): {
   deliveryCharge: number;
   total: number;
 } {
-  const hasVerifiedSubtotal = typeof order.verifiedSubtotal === 'number' && Number.isFinite(order.verifiedSubtotal);
+  const useVerified = order.pricingVerified === true;
+  const hasVerifiedSubtotal =
+    useVerified && typeof order.verifiedSubtotal === 'number' && Number.isFinite(order.verifiedSubtotal);
   const hasVerifiedDiscount =
-    typeof order.verifiedDiscountAmount === 'number' && Number.isFinite(order.verifiedDiscountAmount);
+    useVerified && typeof order.verifiedDiscountAmount === 'number' && Number.isFinite(order.verifiedDiscountAmount);
   const hasVerifiedDelivery =
-    typeof order.verifiedDeliveryCharge === 'number' && Number.isFinite(order.verifiedDeliveryCharge);
-  const hasVerifiedTotal = typeof order.verifiedTotal === 'number' && Number.isFinite(order.verifiedTotal);
+    useVerified && typeof order.verifiedDeliveryCharge === 'number' && Number.isFinite(order.verifiedDeliveryCharge);
+  const hasVerifiedTotal =
+    useVerified && typeof order.verifiedTotal === 'number' && Number.isFinite(order.verifiedTotal);
 
   const itemsSum = order.items.reduce(
     (sum, item) => sum + Math.max(0, Math.round(Number(item.unitPrice) || 0)) * Math.max(1, Math.round(Number(item.quantity) || 1)),

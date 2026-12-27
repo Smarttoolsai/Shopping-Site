@@ -1,3 +1,17 @@
+// COMPLETE CANDIDATE PRODUCTION FIRESTORE RULES — BAZARMART BD
+// STATUS: PROPOSED / DRAFT ONLY — NOT DEPLOYED. LIVE `firestore.rules` IS UNMODIFIED.
+//
+// Includes:
+//   - All 10 existing collections with hardened validation (products image URLs,
+//     coupon <= 100% cap, order estimate arithmetic & history caps, contact mobile lock)
+//   - Section 11: Immutable Digital Receipts (/receipts/{receiptId}) cross-checked
+//     against live /orders/{orderId} document (ownerId, orderNumber, deliveryZone,
+//     paymentMethod, paymentStatus, status, and verified/effective total)
+//   - Optional commented /orderPrivateNotes/{orderId} proposal for future internal notes
+//
+// Review carefully (diff against `firestore.rules`), run ESLint + Emulator tests
+// on a machine with Java 11+, then manually approve & deploy.
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -92,7 +106,6 @@ service cloud.firestore {
 
     // -----------------------------------------------------------------------
     // Validation Blueprint: UserProfile (/users/{uid})
-    // Enforces exact match between profile email and Firebase Auth token email
     // -----------------------------------------------------------------------
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
@@ -179,10 +192,19 @@ service cloud.firestore {
         data.sellingPrice is number &&
         data.sellingPrice >= 1 &&
         data.sellingPrice <= 10000000 &&
+        (!('originalPrice' in data) || isNonNegNumber(data.originalPrice, 10000000)) &&
+        (!('returnWindowDays' in data) || isNonNegNumber(data.returnWindowDays, 365)) &&
         isNonNegNumber(data.stock, 1000000) &&
         data.isArchived is bool &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
-        (!('images' in data) || (data.images is list && data.images.size() <= 6 && (data.images.size() == 0 || data.images[0] is map))) &&
+        (!('images' in data) || (
+          data.images is list &&
+          data.images.size() <= 6 &&
+          (data.images.size() == 0 || (
+            data.images[0] is map &&
+            (!('url' in data.images[0]) || isValidOptionalUrl(data.images[0].url))
+          ))
+        )) &&
         (!('tags' in data) || (data.tags is list && data.tags.size() <= 5)) &&
         (!('features' in data) || (data.features is list && data.features.size() <= 12)) &&
         (!('specs' in data) || (data.specs is list && data.specs.size() <= 20)) &&
@@ -216,7 +238,7 @@ service cloud.firestore {
         (!('subcategories' in data) || (data.subcategories is list && data.subcategories.size() <= 20));
     }
 
-    // Validation Blueprint: Coupon (admin management record; public only when active + publicOnHomepage)
+    // Validation Blueprint: Coupon (admin management record; percent capped at 100)
     function isValidCoupon(data, couponId) {
       return data.keys().hasAll(['id', 'code', 'type', 'value', 'minSubtotal', 'isActive', 'publicOnHomepage']) &&
         data.id is string &&
@@ -227,7 +249,9 @@ service cloud.firestore {
         data.value is number &&
         data.value >= 1 &&
         data.value <= 100000 &&
+        (data.type != 'percent' || data.value <= 100) &&
         isNonNegNumber(data.minSubtotal, 10000000) &&
+        (!('maxDiscount' in data) || isNonNegNumber(data.maxDiscount, 10000000)) &&
         data.isActive is bool &&
         data.publicOnHomepage is bool;
     }
@@ -246,6 +270,7 @@ service cloud.firestore {
         data.value is number &&
         data.value >= 1 &&
         data.value <= 100000 &&
+        (data.type != 'percent' || data.value <= 100) &&
         isNonNegNumber(data.minSubtotal, 10000000) &&
         (!('maxDiscount' in data) || isNonNegNumber(data.maxDiscount, 10000000)) &&
         (!('badgeText' in data) || (data.badgeText is string && data.badgeText.size() <= 40)) &&
@@ -337,6 +362,12 @@ service cloud.firestore {
         isNonNegNumber(data.estimatedDiscountAmount, 100000000) &&
         isNonNegNumber(data.estimatedDeliveryCharge, 100000) &&
         isNonNegNumber(data.estimatedTotal, 100000000) &&
+        data.discountAmount <= data.subtotal &&
+        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
+        data.estimatedSubtotal == data.subtotal &&
+        data.estimatedDiscountAmount == data.discountAmount &&
+        data.estimatedDeliveryCharge == data.deliveryCharge &&
+        data.estimatedTotal == data.total &&
         (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
         (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
         data.pricingVerified == false &&
@@ -351,6 +382,10 @@ service cloud.firestore {
         data.statusHistory[0].keys().hasOnly(['status', 'timestamp', 'note', 'source']) &&
         data.statusHistory[0].status == 'pending_manual_review' &&
         data.statusHistory[0].source == 'system' &&
+        data.statusHistory[0].timestamp is string &&
+        data.statusHistory[0].timestamp.size() <= 40 &&
+        data.statusHistory[0].note is string &&
+        data.statusHistory[0].note.size() <= 400 &&
         data.createdAt == request.time &&
         data.updatedAt == request.time;
     }
@@ -425,11 +460,120 @@ service cloud.firestore {
         data.createdAt == request.time;
     }
 
+    // Validation Blueprint: Digital Receipt Issuer Info
+    function isValidReceiptIssuer(issuer) {
+      return issuer is map &&
+        issuer.keys().hasAll([
+          'brandName', 'tagline', 'address', 'phoneDisplay',
+          'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
+        ]) &&
+        issuer.keys().hasOnly([
+          'brandName', 'tagline', 'address', 'phoneDisplay',
+          'whatsappDisplay', 'emailDisplay', 'website', 'logoPath'
+        ]) &&
+        issuer.brandName is string && issuer.brandName.size() >= 1 && issuer.brandName.size() <= 80 &&
+        issuer.tagline is string && issuer.tagline.size() <= 120 &&
+        issuer.address is string && issuer.address.size() >= 3 && issuer.address.size() <= 240 &&
+        issuer.phoneDisplay is string && issuer.phoneDisplay.size() <= 40 &&
+        issuer.whatsappDisplay is string && issuer.whatsappDisplay.size() <= 40 &&
+        issuer.emailDisplay is string && issuer.emailDisplay.size() <= 180 &&
+        issuer.website is string && issuer.website.size() <= 160 && issuer.website.matches('^https://.*') &&
+        isValidOptionalUrl(issuer.logoPath);
+    }
+
+    // Validation Blueprint: Digital Receipt Item Snapshot
+    function isValidReceiptItem(item) {
+      return item is map &&
+        item.keys().hasAll(['productId', 'sku', 'name', 'quantity', 'unitPrice', 'lineTotal']) &&
+        item.keys().hasOnly(['productId', 'sku', 'name', 'variantLabel', 'quantity', 'unitPrice', 'lineTotal']) &&
+        item.productId is string && isValidId(item.productId) &&
+        item.sku is string && item.sku.size() <= 64 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 200 &&
+        (!('variantLabel' in item) || (item.variantLabel is string && item.variantLabel.size() <= 80)) &&
+        item.quantity is number && item.quantity >= 1 && item.quantity <= 999 &&
+        isNonNegNumber(item.unitPrice, 10000000) &&
+        isNonNegNumber(item.lineTotal, 100000000);
+    }
+
+    // Validation Blueprint: Immutable OrderReceipt (/receipts/{receiptId})
+    // Cross-checks ownership, orderNumber, deliveryZone, paymentMethod, paymentStatus,
+    // orderStatus, and effective total directly against the live /orders/{orderId} document.
+    function isValidReceiptCreate(data, receiptId) {
+      let orderPath = /databases/$(database)/documents/orders/$(data.orderId);
+      let orderData = get(orderPath).data;
+      return data.keys().hasAll([
+          'id', 'receiptNumber', 'orderId', 'orderNumber', 'ownerId',
+          'stage', 'language', 'issuer', 'customerName', 'customerMobile',
+          'deliveryAddress', 'deliveryZone', 'items', 'subtotal',
+          'discountAmount', 'deliveryCharge', 'total', 'paymentMethod',
+          'paymentStatus', 'orderStatus', 'pricingVerified', 'orderDate',
+          'issuedAt', 'version', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'receiptNumber', 'orderId', 'orderNumber', 'ownerId',
+          'stage', 'language', 'issuer', 'customerName', 'customerMobile',
+          'customerEmail', 'deliveryAddress', 'deliveryZone', 'items',
+          'subtotal', 'couponCode', 'discountAmount', 'deliveryCharge',
+          'total', 'paymentMethod', 'paymentStatus', 'orderStatus',
+          'pricingVerified', 'orderDate', 'confirmedAt', 'deliveredAt',
+          'issuedAt', 'version', 'createdAt'
+        ]) &&
+        data.id is string && isValidId(data.id) && data.id == receiptId &&
+        data.orderId is string && isValidId(data.orderId) && data.orderId.size() <= 105 &&
+        data.stage in ['confirmation', 'delivery'] &&
+        data.id == 'rcpt_' + data.orderId + '_' + data.stage &&
+        data.receiptNumber is string &&
+        data.receiptNumber.matches('^BM-(CFM|DLV)-[A-Z0-9\\-]{1,40}$') &&
+        ((data.stage == 'confirmation' && data.receiptNumber.matches('^BM-CFM-.*')) ||
+          (data.stage == 'delivery' && data.receiptNumber.matches('^BM-DLV-.*'))) &&
+        data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.language in ['bn', 'en'] &&
+        isValidReceiptIssuer(data.issuer) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        data.customerMobile is string && data.customerMobile.size() >= 6 && data.customerMobile.size() <= 24 &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 180)) &&
+        isValidOrderAddress(data.deliveryAddress) &&
+        data.deliveryZone in ['inside-dhaka', 'outside-dhaka'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && isValidReceiptItem(data.items[0]) &&
+        isNonNegNumber(data.subtotal, 100000000) &&
+        (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
+        isNonNegNumber(data.discountAmount, 100000000) &&
+        isNonNegNumber(data.deliveryCharge, 100000) &&
+        isNonNegNumber(data.total, 100000000) &&
+        data.discountAmount <= data.subtotal &&
+        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
+        data.paymentMethod == 'COD' &&
+        data.paymentStatus in ['unpaid_cod_pending', 'verified_cod', 'paid', 'refunded'] &&
+        ((data.stage == 'confirmation' &&
+            data.orderStatus in ['Confirmed', 'Processing', 'Shipped', 'Delivered'] &&
+            'confirmedAt' in data &&
+            !('deliveredAt' in data)) ||
+          (data.stage == 'delivery' &&
+            data.orderStatus == 'Delivered' &&
+            'deliveredAt' in data)) &&
+        data.pricingVerified is bool &&
+        data.orderDate is string && data.orderDate.size() <= 40 &&
+        (!('confirmedAt' in data) || (data.confirmedAt is string && data.confirmedAt.size() <= 40)) &&
+        (!('deliveredAt' in data) || (data.deliveredAt is string && data.deliveredAt.size() <= 40)) &&
+        data.issuedAt is string && data.issuedAt.size() <= 40 &&
+        data.version is number && data.version == 1 &&
+        data.createdAt == request.time &&
+        // Cross-document integrity against the live /orders/{orderId} record
+        exists(orderPath) &&
+        orderData.ownerId == data.ownerId &&
+        orderData.orderNumber == data.orderNumber &&
+        orderData.deliveryZone == data.deliveryZone &&
+        orderData.paymentMethod == data.paymentMethod &&
+        orderData.paymentStatus == data.paymentStatus &&
+        orderData.status == data.orderStatus &&
+        ((orderData.pricingVerified == true && 'verifiedTotal' in orderData)
+          ? orderData.verifiedTotal == data.total
+          : orderData.total == data.total);
+    }
+
     // -----------------------------------------------------------------------
     // 1. ADMIN ALLOWLIST (/admins/{uid})
-    // Signed-in users may GET only their own doc to check authorization.
-    // All listing and writes are strictly forbidden from clients.
-    // Manage manually in Firebase Console: /admins/{verified_uid} { enabled: true }
     // -----------------------------------------------------------------------
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
@@ -479,7 +623,6 @@ service cloud.firestore {
 
     // -----------------------------------------------------------------------
     // 3. PUBLIC CATALOG PRODUCTS (/products/{productId})
-    // Archived records (e.g. eBooks) and non-admin writes are blocked.
     // -----------------------------------------------------------------------
     match /products/{productId} {
       allow get: if isValidId(productId) && (existing().isArchived == false || isAdmin());
@@ -573,7 +716,6 @@ service cloud.firestore {
 
     // -----------------------------------------------------------------------
     // 10. CONTACT SUBMISSIONS (/contactSubmissions/{submissionId})
-    // Public create-only; enabled admins may read, update notes/status, or delete.
     // -----------------------------------------------------------------------
     match /contactSubmissions/{submissionId} {
       allow get: if isAdmin() && isValidId(submissionId);
@@ -584,6 +726,7 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().name == existing().name &&
         incoming().email == existing().email &&
+        incoming().get('mobile', '') == existing().get('mobile', '') &&
         incoming().subject == existing().subject &&
         incoming().message == existing().message &&
         incoming().createdAt == existing().createdAt &&
@@ -595,21 +738,25 @@ service cloud.firestore {
     }
 
     // -----------------------------------------------------------------------
-    // 11. PROPOSED (DRAFT ONLY — NOT DEPLOYED): PRIVATE ORDER NOTES
-    //     (/orderPrivateNotes/{orderId})
-    //
-    // Purpose:
-    //   Currently `/orders/{orderId}.adminReviewNote` is readable by the order
-    //   owner because `allow get` on `/orders/{orderId}` permits owner reads.
-    //   Deploying this proposed subcollection keeps internal staff/supplier
-    //   notes strictly admin-only while keeping customer-facing status history
-    //   notes on `/orders/{orderId}`.
-    //
-    // Optional future status expansion note (requires matching UI/workflow change):
-    //   To support a separate 'Rejected' status alongside 'Cancelled', add
-    //   'Rejected' to `isValidAdminOrderUpdate(data)` status allowlist above.
-    //
-    // Uncomment before deploying DRAFT_firestore.rules via Firebase CLI:
+    // 11. DIGITAL RECEIPTS (/receipts/{receiptId}) — Immutable Snapshots
+    //   - Owner can read/list only their own receipts; enabled admins read all.
+    //   - Create-only by enabled admins, cross-checked against live order doc.
+    //   - Updates and deletes strictly forbidden to preserve receipt history.
+    // -----------------------------------------------------------------------
+    match /receipts/{receiptId} {
+      allow get: if isValidId(receiptId) &&
+        (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(receiptId) &&
+        !exists(/databases/$(database)/documents/receipts/$(receiptId)) &&
+        isValidReceiptCreate(incoming(), receiptId);
+      allow update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // OPTIONAL FUTURE PROPOSAL (COMMENTED OUT): /orderPrivateNotes/{orderId}
+    // Keep internal staff/supplier notes isolated from customer-readable orders.
     //
     // match /orderPrivateNotes/{orderId} {
     //   allow get: if isAdmin() && isValidId(orderId);

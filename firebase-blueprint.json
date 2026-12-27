@@ -184,6 +184,38 @@
         "deliveryRatesConfirmed": { "type": "boolean" },
         "showCouponsOnHomepage": { "type": "boolean" }
       }
+    },
+    "OrderReceipt": {
+      "title": "OrderReceipt",
+      "description": "Immutable digital receipt snapshot (confirmation or delivery stage). Owner-only read, enabled-admin create-only, cross-checked against live /orders/{orderId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^rcpt_[a-zA-Z0-9_\\-]+_(confirmation|delivery)$" },
+        "receiptNumber": { "type": "string", "minLength": 8, "maxLength": 48, "pattern": "^BM-(CFM|DLV)-[A-Z0-9\\-]{1,40}$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 105, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stage": { "type": "string", "enum": ["confirmation", "delivery"] },
+        "language": { "type": "string", "enum": ["bn", "en"] },
+        "deliveryZone": { "type": "string", "enum": ["inside-dhaka", "outside-dhaka"] },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["COD"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid_cod_pending", "verified_cod", "paid", "refunded"] },
+        "orderStatus": { "type": "string", "enum": ["Confirmed", "Processing", "Shipped", "Delivered"] },
+        "pricingVerified": { "type": "boolean" },
+        "version": { "type": "number", "enum": [1] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "receiptNumber", "orderId", "orderNumber", "ownerId", "stage",
+        "language", "issuer", "customerName", "customerMobile", "deliveryAddress",
+        "deliveryZone", "items", "subtotal", "discountAmount", "deliveryCharge",
+        "total", "paymentMethod", "paymentStatus", "orderStatus", "pricingVerified",
+        "orderDate", "issuedAt", "version", "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -234,6 +266,10 @@
     "/settings/{settingId}": {
       "schema": { "$ref": "StoreSettings" },
       "description": "Public config at /settings/store; private operational notes at /settings/private (admin-only)."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "OrderReceipt" },
+      "description": "Candidate immutable digital receipt snapshots; owner-only read, enabled-admin create-only, update/delete strictly denied."
     }
   }
 }

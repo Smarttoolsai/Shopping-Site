@@ -510,7 +510,7 @@ export const AdminDashboardPage: React.FC = () => {
     const draft = getDraft(order);
     const vSub = Math.max(0, Math.round(Number(draft.verifiedSubtotal) || 0));
     const vDel = Math.max(0, Math.round(Number(draft.verifiedDeliveryCharge) || 0));
-    const vDisc = Math.max(0, Math.round(Number(draft.verifiedDiscountAmount) || 0));
+    const vDisc = Math.max(0, Math.min(vSub, Math.round(Number(draft.verifiedDiscountAmount) || 0)));
     const vTot = Math.max(0, vSub + vDel - vDisc);
     setOrderBusyId(order.id);
     try {
@@ -540,10 +540,10 @@ export const AdminDashboardPage: React.FC = () => {
         ...order,
         status: draft.status,
         pricingVerified: draft.pricingVerified,
-        subtotal: vSub,
-        deliveryCharge: vDel,
-        discountAmount: vDisc,
-        total: vTot,
+        subtotal: draft.pricingVerified ? vSub : order.subtotal,
+        deliveryCharge: draft.pricingVerified ? vDel : order.deliveryCharge,
+        discountAmount: draft.pricingVerified ? vDisc : order.discountAmount,
+        total: draft.pricingVerified ? vTot : order.total,
         verifiedSubtotal: vSub,
         verifiedDeliveryCharge: vDel,
         verifiedDiscountAmount: vDisc,
@@ -604,7 +604,7 @@ export const AdminDashboardPage: React.FC = () => {
     const draft = getDraft(order);
     const vSub = Math.max(0, Math.round(Number(draft.verifiedSubtotal) || 0));
     const vDel = Math.max(0, Math.round(Number(draft.verifiedDeliveryCharge) || 0));
-    const vDisc = Math.max(0, Math.round(Number(draft.verifiedDiscountAmount) || 0));
+    const vDisc = Math.max(0, Math.min(vSub, Math.round(Number(draft.verifiedDiscountAmount) || 0)));
     const vTot = Math.max(0, vSub + vDel - vDisc);
     const nextPaymentStatus: OrderPaymentStatus =
       nextStatus === 'Confirmed' && draft.paymentStatus === 'unpaid_cod_pending'

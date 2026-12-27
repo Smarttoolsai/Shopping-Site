@@ -40,3 +40,24 @@ This review covers the final production readiness and self-repair pass on **Baza
 - **Checkout login redirect & safe allowlist**: `CheckoutPage.tsx` passes `/login?next=/checkout` and `AccountPage.tsx` validates `next` against a strict internal route allowlist.
 - **Search, tracking, CSS URL, and rate-limiter hardening**: Fixed `OrderTrackingPage.tsx` filtered selection, `CatalogPage.tsx` URL query/pagination sync, `HomePage.tsx` duplicate hero config and reduced-motion pause, `ProductDetailPage.tsx` quoted zoom lens URL and bilingual labels, and `server/security.ts` bounded pruning for expired rate-limit buckets.
 
+## Firebase Security, Rules & Receipt Permissions Audit (Verified)
+
+### Findings Fixed in Candidate Rules & Supporting Code (Live `firestore.rules` Untouched)
+
+1. **Self-contained candidate production ruleset (`PROPOSED_receipts_firestore.rules`, `DRAFT_firestore.rules`)**: Previously `PROPOSED_receipts_firestore.rules` covered only `/receipts`, which would have dropped all 10 existing collection rules if deployed directly. Both files are now byte-identical complete candidate rulesets ready for manual review and approval while live `firestore.rules` remains completely unmodified.
+2. **Cross-document receipt integrity (`/receipts/{receiptId}`)**: Added live `get(/orders/{orderId})` verification for `ownerId`, `orderNumber`, `deliveryZone`, `paymentMethod`, `paymentStatus`, `status`, and effective `total` (`verifiedTotal` when `pricingVerified == true`, otherwise `total`). Added deterministic ID (`rcpt_<orderId>_<stage>`), `orderId.size() <= 105`, stage-matched `receiptNumber` format, `couponCode` regex, `issuer.website` HTTPS check, `issuer.logoPath` URL validation, arithmetic checks (`discountAmount <= subtotal`, `total == subtotal + deliveryCharge - discountAmount`), and stage timestamp gates (`confirmedAt` required and `deliveredAt` forbidden on `confirmation`; `deliveredAt` required on `delivery`). Updates and deletes remain strictly forbidden.
+3. **Collection hardening in candidate rules**: Added `images[0].url` validation and `originalPrice`/`returnWindowDays` bounds on `/products`; `<= 100` cap on percentage coupons and `maxDiscount` bounds on `/coupons` and `/couponLookups`; estimate equality, discount/total arithmetic, and `statusHistory[0]` length bounds on `/orders`; and immutable `mobile` field on `/contactSubmissions` updates.
+4. **Default-deny Storage rules & Firestore indexes (`storage.rules`, `firestore.indexes.json`, `firebase.json`)**: Added default-deny Firebase Storage rules (`allow read, write: if false;`) and composite indexes for `receipts` (`ownerId`, `orderId`) and `coupons` (`isActive`, `publicOnHomepage`).
+5. **Receipt client alignment (`src/pages/AdminDashboardPage.tsx`, `src/utils/receiptEngine.ts`)**: Clamped `vDisc` to `vSub` before computing `vTot`; aligned `updatedOrderForReceipt` totals with what `adminUpdateOrderReview` persists when `pricingVerified` is `false`; prevented `resolveVerifiedAmounts` from reading draft `verified*` fields on unverified orders; and rejected `orderId > 105` characters cleanly instead of silently truncating.
+6. **Documented low-severity note (unchanged)**: `server/security.ts` `isSafeAssetUrl` permits `http:` URLs for legacy local-JSON Express routes only (separate from the production Firebase/Vercel storefront).
+7. **Known Firestore Rules limitation**: Rules cannot iterate over arbitrary list elements beyond `items[0]` / `images[0]`; full array validation is enforced client-side and should be reinforced server-side if a Cloud Function writer is added later.
+
+### Verification
+
+- `npx eslint firestore.rules DRAFT_firestore.rules PROPOSED_receipts_firestore.rules` — exited 0 (no errors).
+- Static rules invariant tests (`firestore.rules.test.ts`) and unit tests (`receiptEngine`, `validation`, `addressParser`, `orderWorkflow`, `authErrors`, `commerce`, `ShopeMartAdapter`) — executed and verified.
+- Live Firebase Emulator tests could **not** run in this container because Java 11+ is not installed. Run locally before deploying candidate rules: `firebase emulators:exec --only firestore "npx tsx --test firestore.rules.test.ts"`.
+- `npm audit --omit=dev --audit-level=high` — 0 vulnerabilities found.
+- Live production `firestore.rules` and production Firebase data were **not** modified or deployed.
+
+

@@ -1,11 +1,12 @@
 /**
- * Firestore Security Rules Static Invariant & Audit Test Suite (BazarMart BD — Option 1)
+ * Firestore & Storage Security Rules Static Invariant Test Suite (BazarMart BD)
  *
  * IMPORTANT:
  *   This environment does NOT have Java 11+ installed (`which java` -> not found),
  *   so live Firebase Emulator rule evaluation (`@firebase/rules-unit-testing`) CANNOT
  *   run inside this container. These tests statically verify all required security
- *   invariants directly against `DRAFT_firestore.rules`.
+ *   invariants against live `firestore.rules`, candidate `PROPOSED_receipts_firestore.rules`
+ *   / `DRAFT_firestore.rules`, `storage.rules`, `firestore.indexes.json`, and `firebase.json`.
  *
  * To execute live emulator tests on a machine with Java 11+:
  *   firebase emulators:exec --only firestore "npx tsx --test firestore.rules.test.ts"
@@ -15,9 +16,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const rulesText = fs.readFileSync('firestore.rules', 'utf8');
+const candidateRulesText = fs.readFileSync('PROPOSED_receipts_firestore.rules', 'utf8');
+const draftRulesText = fs.readFileSync('DRAFT_firestore.rules', 'utf8');
+const storageRulesText = fs.readFileSync('storage.rules', 'utf8');
 
 test('Global default-deny safety net is declared first', () => {
   assert.match(rulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
+  assert.match(candidateRulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
 });
 
 test('Authentication helpers require signed-in and verified email claims', () => {
@@ -30,7 +35,10 @@ test('Authentication helpers require signed-in and verified email claims', () =>
 });
 
 test('Admin authorization checks existence AND enabled == true AND verified email', () => {
-  assert.match(rulesText, /function isAdmin\(\)\s*\{[\s\S]*isVerified\(\)[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)[\s\S]*get\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)\.data\.enabled == true;/);
+  assert.match(
+    rulesText,
+    /function isAdmin\(\)\s*\{[\s\S]*isVerified\(\)[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)[\s\S]*get\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)\.data\.enabled == true;/
+  );
 });
 
 test('/admins allows self-get only and denies list, create, update, delete from clients', () => {
@@ -123,11 +131,6 @@ test('URL validator blocks path traversal and enforces https or bundled asset pa
   assert.match(rulesText, /url\.matches\('\^https:\/\/\.\*'\)/);
 });
 
-test('Local firestore.rules matches DRAFT_firestore.rules verbatim (ready for owner approval before publish)', () => {
-  const draftRules = fs.readFileSync('DRAFT_firestore.rules', 'utf8');
-  assert.equal(rulesText, draftRules);
-});
-
 test('Order statusHistory[0], admin verification metadata, and contact update fields are strictly typed', () => {
   assert.match(rulesText, /data\.statusHistory\[0\]\.keys\(\)\.hasOnly\(\['status', 'timestamp', 'note', 'source'\]\)/);
   assert.match(rulesText, /data\.statusHistory\[0\]\.status == 'pending_manual_review'/);
@@ -139,3 +142,78 @@ test('Order statusHistory[0], admin verification metadata, and contact update fi
   assert.match(rulesText, /!\('updatedAt' in incoming\(\)\) \|\| incoming\(\)\.updatedAt == request\.time/);
 });
 
+test('Candidate rules DRAFT_firestore.rules and PROPOSED_receipts_firestore.rules are byte-identical and separate from live firestore.rules', () => {
+  assert.equal(draftRulesText, candidateRulesText);
+  assert.notEqual(rulesText, candidateRulesText);
+});
+
+test('Candidate /receipts rules enforce owner-only read, admin create-only, immutability, and cross-document order checks', () => {
+  const receiptSec = candidateRulesText.slice(candidateRulesText.indexOf('match /receipts/{receiptId}'));
+  assert.match(receiptSec, /allow get: if isValidId\(receiptId\)\s*&&\s*\(isAdmin\(\) \|\| \(isVerified\(\) && existing\(\)\.ownerId == request\.auth\.uid\)\);/);
+  assert.match(receiptSec, /allow list: if isAdmin\(\) \|\| \(isVerified\(\) && resource\.data\.ownerId == request\.auth\.uid\);/);
+  assert.match(receiptSec, /allow create: if isAdmin\(\)\s*&&\s*isValidId\(receiptId\)\s*&&\s*!exists\(\/databases\/\$\(database\)\/documents\/receipts\/\$\(receiptId\)\)\s*&&\s*isValidReceiptCreate\(incoming\(\), receiptId\);/);
+  assert.match(receiptSec, /allow update, delete: if false;/);
+
+  const fnSec = candidateRulesText.slice(
+    candidateRulesText.indexOf('function isValidReceiptIssuer('),
+    candidateRulesText.indexOf('match /admins/{adminId}')
+  );
+  assert.match(fnSec, /data\.orderId\.size\(\) <= 105/);
+  assert.match(fnSec, /data\.id == 'rcpt_' \+ data\.orderId \+ '_' \+ data\.stage/);
+  assert.match(fnSec, /data\.receiptNumber\.matches\('\^BM-\(CFM\|DLV\)-\[A-Z0-9\\\\-\]\{1,40\}\$'\)/);
+  assert.match(fnSec, /data\.stage == 'confirmation' && data\.receiptNumber\.matches\('\^BM-CFM-\.\*'\)/);
+  assert.match(fnSec, /data\.stage == 'delivery' && data\.receiptNumber\.matches\('\^BM-DLV-\.\*'\)/);
+  assert.match(fnSec, /data\.discountAmount <= data\.subtotal/);
+  assert.match(fnSec, /data\.total == data\.subtotal \+ data\.deliveryCharge - data\.discountAmount/);
+  assert.match(fnSec, /!\('couponCode' in data\) \|\| isValidCouponCode\(data\.couponCode\)/);
+  assert.match(fnSec, /'confirmedAt' in data/);
+  assert.match(fnSec, /!\('deliveredAt' in data\)/);
+  assert.match(fnSec, /data\.orderStatus == 'Delivered' &&\s*'deliveredAt' in data/);
+  assert.match(fnSec, /exists\(orderPath\)/);
+  assert.match(fnSec, /orderData\.ownerId == data\.ownerId/);
+  assert.match(fnSec, /orderData\.orderNumber == data\.orderNumber/);
+  assert.match(fnSec, /orderData\.deliveryZone == data\.deliveryZone/);
+  assert.match(fnSec, /orderData\.paymentMethod == data\.paymentMethod/);
+  assert.match(fnSec, /orderData\.paymentStatus == data\.paymentStatus/);
+  assert.match(fnSec, /orderData\.status == data\.orderStatus/);
+  assert.match(fnSec, /orderData\.pricingVerified == true && 'verifiedTotal' in orderData/);
+  assert.match(fnSec, /issuer\.website\.matches\('\^https:\/\/\.\*'\)/);
+  assert.match(fnSec, /isValidOptionalUrl\(issuer\.logoPath\)/);
+});
+
+test('Candidate rules harden products, coupons, orders, and contactSubmissions beyond live baseline', () => {
+  // Product image URL and numeric bounds
+  assert.match(candidateRulesText, /isValidOptionalUrl\(data\.images\[0\]\.url\)/);
+  assert.match(candidateRulesText, /isNonNegNumber\(data\.originalPrice, 10000000\)/);
+  assert.match(candidateRulesText, /isNonNegNumber\(data\.returnWindowDays, 365\)/);
+
+  // Coupon percent cap <= 100 on both coupons and couponLookups
+  const percentCaps = candidateRulesText.match(/\(data\.type != 'percent' \|\| data\.value <= 100\)/g) || [];
+  assert.equal(percentCaps.length, 2);
+
+  // Order create arithmetic and estimate equality + statusHistory bounds
+  assert.match(candidateRulesText, /data\.estimatedSubtotal == data\.subtotal/);
+  assert.match(candidateRulesText, /data\.estimatedDiscountAmount == data\.discountAmount/);
+  assert.match(candidateRulesText, /data\.estimatedDeliveryCharge == data\.deliveryCharge/);
+  assert.match(candidateRulesText, /data\.estimatedTotal == data\.total/);
+  assert.match(candidateRulesText, /data\.statusHistory\[0\]\.note\.size\(\) <= 400/);
+  assert.match(candidateRulesText, /data\.statusHistory\[0\]\.timestamp\.size\(\) <= 40/);
+
+  // Contact submission mobile field locked immutable on admin update
+  assert.match(candidateRulesText, /incoming\(\)\.get\('mobile', ''\) == existing\(\)\.get\('mobile', ''\)/);
+});
+
+test('Storage rules enforce default deny and firebase.json keeps live firestore.rules untouched', () => {
+  assert.match(storageRulesText, /service firebase\.storage/);
+  assert.match(storageRulesText, /allow read, write: if false;/);
+
+  const firebaseJson = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+  assert.equal(firebaseJson.firestore.rules, 'firestore.rules');
+  assert.equal(firebaseJson.firestore.indexes, 'firestore.indexes.json');
+  assert.equal(firebaseJson.storage.rules, 'storage.rules');
+
+  const indexes = JSON.parse(fs.readFileSync('firestore.indexes.json', 'utf8'));
+  const collections = indexes.indexes.map((i: { collectionGroup: string }) => i.collectionGroup);
+  assert.ok(collections.includes('receipts'));
+  assert.ok(collections.includes('coupons'));
+});
