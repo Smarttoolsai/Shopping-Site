@@ -271,9 +271,7 @@
         }
       ],
       "tags": [
-        "featured",
-        "bestseller",
-        "deal"
+        "featured"
       ],
       "deliveryEstimateDhaka": "1–2 working days",
       "deliveryEstimateOutside": "3–5 working days",
@@ -370,9 +368,7 @@
         }
       ],
       "tags": [
-        "featured",
         "bestseller",
-        "deal",
         "recommended"
       ],
       "deliveryEstimateDhaka": "1–2 working days",
@@ -471,7 +467,6 @@
       ],
       "tags": [
         "featured",
-        "bestseller",
         "recommended"
       ],
       "deliveryEstimateDhaka": "1–2 working days",
@@ -570,7 +565,6 @@
       ],
       "tags": [
         "featured",
-        "new",
         "recommended"
       ],
       "deliveryEstimateDhaka": "1–2 working days",
@@ -657,8 +651,6 @@
         }
       ],
       "tags": [
-        "featured",
-        "new",
         "deal"
       ],
       "deliveryEstimateDhaka": "1–2 working days",
@@ -710,17 +702,17 @@
       "stock": 22,
       "images": [
         {
-          "url": "/src/assets/images/prod_home_kitchen_1797880340244.jpg",
-          "alt": "Natural oak serving tray holding ceramic coffee set",
-          "objectPosition": "50% 78%",
-          "zoomScale": 1.25,
-          "caption": "Oak tray proportion"
+          "url": "/src/assets/images/prod_oak_tray_1798375842510.jpg",
+          "alt": "Solid natural oak serving tray with mitered raised edges on light stone",
+          "objectPosition": "center center",
+          "caption": "Primary tray view"
         },
         {
-          "url": "/src/assets/images/prod_home_kitchen_1797880340244.jpg",
-          "alt": "Full tabletop styling with oak tray",
-          "objectPosition": "center center",
-          "caption": "In-context view"
+          "url": "/src/assets/images/prod_oak_tray_1798375842510.jpg",
+          "alt": "Close-up of natural oak wood grain and mitered corner",
+          "objectPosition": "45% 60%",
+          "zoomScale": 1.45,
+          "caption": "Oak grain detail"
         }
       ],
       "variants": [
@@ -791,17 +783,17 @@
       "stock": 32,
       "images": [
         {
-          "url": "/src/assets/images/prod_home_kitchen_1797880340244.jpg",
-          "alt": "Brushed steel insulated travel tumbler",
-          "objectPosition": "68% 58%",
-          "zoomScale": 1.55,
-          "caption": "Brushed steel finish"
+          "url": "/src/assets/images/prod_steel_tumbler_1798375845810.jpg",
+          "alt": "Brushed stainless steel insulated travel tumbler with charcoal sip lid",
+          "objectPosition": "center center",
+          "caption": "Primary tumbler view"
         },
         {
-          "url": "/src/assets/images/prod_home_kitchen_1797880340244.jpg",
-          "alt": "Tumbler next to ceramic coffee set",
-          "objectPosition": "center center",
-          "caption": "Size reference"
+          "url": "/src/assets/images/prod_steel_tumbler_1798375845810.jpg",
+          "alt": "Close-up of matte dark charcoal slide-sip lid",
+          "objectPosition": "50% 28%",
+          "zoomScale": 1.5,
+          "caption": "Leak-resistant lid"
         }
       ],
       "variants": [
@@ -867,17 +859,17 @@
       "stock": 20,
       "images": [
         {
-          "url": "/src/assets/images/prod_fashion_mens_1797880337027.jpg",
-          "alt": "Crisp off-white tailored cotton trousers folded beside shirt",
-          "objectPosition": "76% 52%",
-          "zoomScale": 1.45,
-          "caption": "Cotton twill detail"
+          "url": "/src/assets/images/prod_cotton_trousers_1798375845490.jpg",
+          "alt": "Crisp off-white tailored cotton twill trousers folded on stone",
+          "objectPosition": "center center",
+          "caption": "Primary trouser view"
         },
         {
-          "url": "/src/assets/images/prod_fashion_mens_1797880337027.jpg",
-          "alt": "Outfit pairing with navy linen shirt",
-          "objectPosition": "center center",
-          "caption": "Styling pairing"
+          "url": "/src/assets/images/prod_cotton_trousers_1798375845490.jpg",
+          "alt": "Close-up of pocket stitching and waistband finish",
+          "objectPosition": "52% 40%",
+          "zoomScale": 1.45,
+          "caption": "Twill & stitch detail"
         }
       ],
       "variants": [
@@ -954,17 +946,17 @@
       "stock": 25,
       "images": [
         {
-          "url": "/src/assets/images/prod_electronics_audio_1797880339626.jpg",
-          "alt": "Compact matte obsidian charging case with aluminum band",
-          "objectPosition": "78% 64%",
-          "zoomScale": 1.65,
-          "caption": "Charging case profile"
+          "url": "/src/assets/images/prod_charging_case_1798375844055.jpg",
+          "alt": "Compact matte obsidian wireless charging case with aluminum hinge and USB-C tip",
+          "objectPosition": "center center",
+          "caption": "Primary charging kit view"
         },
         {
-          "url": "/src/assets/images/prod_electronics_audio_1797880339626.jpg",
-          "alt": "Audio companion system view",
-          "objectPosition": "center center",
-          "caption": "Companion overview"
+          "url": "/src/assets/images/prod_charging_case_1798375844055.jpg",
+          "alt": "Close-up of brushed aluminum hinge and matte shell",
+          "objectPosition": "54% 44%",
+          "zoomScale": 1.5,
+          "caption": "Aluminum hinge detail"
         }
       ],
       "variants": [
@@ -977,8 +969,7 @@
         }
       ],
       "tags": [
-        "deal",
-        "new"
+        "deal"
       ],
       "deliveryEstimateDhaka": "1–2 working days",
       "deliveryEstimateOutside": "3–5 working days",
@@ -1030,11 +1021,10 @@
       "stock": 28,
       "images": [
         {
-          "url": "",
-          "alt": "Hydra-Balance Daily Facial Serum bottle illustration",
-          "variantStyle": "studio-svg",
-          "svgKind": "skincare",
-          "caption": "Product packaging illustration"
+          "url": "/src/assets/images/prod_facial_serum_1798375845640.jpg",
+          "alt": "Amber glass Hydra-Balance daily facial serum dropper bottle on travertine stone",
+          "objectPosition": "center center",
+          "caption": "Primary bottle view"
         }
       ],
       "variants": [
@@ -1105,11 +1095,10 @@
       "stock": 45,
       "images": [
         {
-          "url": "",
-          "alt": "Braided 60W USB-C fast charging cable illustration",
-          "variantStyle": "studio-svg",
-          "svgKind": "accessory",
-          "caption": "Cable & connector diagram"
+          "url": "/src/assets/images/prod_usbc_cable_1798375846062.jpg",
+          "alt": "Neatly coiled royal navy braided 60W USB-C fast charging cable on light stone",
+          "objectPosition": "center center",
+          "caption": "Primary cable view"
         }
       ],
       "variants": [
@@ -1144,9 +1133,9 @@
       "sku": "BM-WATCH-012",
       "slug": "herringbone-woven-travel-scarf",
       "name": "Ivory Herringbone Cotton-Silk Travel Scarf",
-      "categorySlug": "watches-accessories",
-      "categoryName": "Watches & Accessories",
-      "subcategory": "Gift Sets",
+      "categorySlug": "womens-fashion",
+      "categoryName": "Women's Fashion",
+      "subcategory": "Scarves & Shawls",
       "brand": "BazarMart Studio (Verified)",
       "description": "Breathable woven ivory scarf with fine slate-blue stripes and hand-twisted fringe ends. Packs flat for flights, air-conditioned offices, and transitional evenings.",
       "features": [
@@ -1277,8 +1266,7 @@
       ],
       "tags": [
         "featured",
-        "bestseller",
-        "new"
+        "bestseller"
       ],
       "deliveryEstimateDhaka": "Digital delivery via WhatsApp / Email after confirmation",
       "deliveryEstimateOutside": "Digital delivery via WhatsApp / Email after confirmation",
@@ -1350,7 +1338,6 @@
       ],
       "tags": [
         "new",
-        "deal",
         "recommended"
       ],
       "deliveryEstimateDhaka": "Digital delivery via WhatsApp / Email after confirmation",

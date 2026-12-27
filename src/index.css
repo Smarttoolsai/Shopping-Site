@@ -180,6 +180,59 @@
   animation: fadeInUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes badgePop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.38);
+  }
+  65% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes heartPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.32);
+  }
+  70% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePop 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-heart-pop {
+  animation: heartPop 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #E5E7EB 25%, #F3F4F6 50%, #E5E7EB 75%);
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.35s ease-in-out infinite;
+}
+
 .btn-press {
   transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
 }

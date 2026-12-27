@@ -99,7 +99,7 @@ export const Footer: React.FC = () => {
                   { label: t.home.deptMens, to: '/category/mens-fashion' },
                   { label: t.home.deptElectronics, to: '/category/electronics' },
                   { label: lang === 'bn' ? 'বিউটি ও পার্সোনাল কেয়ার' : 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
-                  { label: t.home.deptHome, to: '/category/home-living' },
+                  { label: t.home.deptHome, to: '/category/kitchen-dining' },
                 ].map((link) => (
                   <li key={link.label}>
                     <a

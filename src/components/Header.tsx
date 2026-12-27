@@ -20,6 +20,7 @@ import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
+import { MOBILE_SEARCH_EVENT } from './MobileBottomNav';
 
 const MEGA_MENU_GROUPS = [
   {
@@ -90,11 +91,33 @@ export const Header: React.FC = () => {
   const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>('Fashion & Apparel');
   const [locationMenuOpen, setLocationMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [cartPop, setCartPop] = useState(false);
 
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const megaRef = useRef<HTMLDivElement>(null);
   const locationRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const prevCartCountRef = useRef(cartCount);
+
+  useEffect(() => {
+    if (cartCount > prevCartCountRef.current) {
+      setCartPop(false);
+      const raf = window.requestAnimationFrame(() => setCartPop(true));
+      const timer = window.setTimeout(() => setCartPop(false), 380);
+      prevCartCountRef.current = cartCount;
+      return () => {
+        window.cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
+    }
+    prevCartCountRef.current = cartCount;
+  }, [cartCount]);
+
+  useEffect(() => {
+    const onOpenMobileSearch = () => setMobileSearchOpen(true);
+    window.addEventListener(MOBILE_SEARCH_EVENT, onOpenMobileSearch);
+    return () => window.removeEventListener(MOBILE_SEARCH_EVENT, onOpenMobileSearch);
+  }, []);
 
   const popularProducts = useMemo(() => {
     const featured = products.filter(
@@ -231,29 +254,30 @@ export const Header: React.FC = () => {
       <header className="sticky top-0 z-40 bg-[#131921] text-white shadow-[0_2px_10px_rgba(0,0,0,0.22)]">
         {/* Primary Row */}
         <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-[72px] flex items-center justify-between gap-2.5 sm:gap-4 lg:gap-6">
-          {/* Left: Integrated Transparent Logo + Overlaid 3-Line Cut Menu Button + Deliver to */}
-          <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 shrink-0">
+          {/* Left: Clean Hamburger Button + Unobstructed BrandLogo + Deliver to */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-4 shrink-0">
             <button
               type="button"
               data-testid="logo-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open BazarMart BD navigation menu"
-              title="Open Menu"
-              className="group relative inline-flex items-center justify-center w-[74px] h-[56px] sm:w-[86px] sm:h-[60px] rounded-xl px-1 py-0.5 hover:bg-white/[0.06] hover:ring-1 hover:ring-white/25 transition-all shrink-0 btn-press cursor-pointer"
+              title={lang === 'bn' ? 'মেনু খুলুন' : 'Open Menu'}
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg text-white/90 hover:text-white hover:bg-white/10 transition-colors shrink-0 btn-press cursor-pointer"
             >
-              <span className="inline-flex items-center justify-center scale-x-[1.06] transition-transform duration-150 group-hover:scale-x-[1.09]">
-                <BrandLogo variant="light" transparent compact={false} />
-              </span>
-              {/* Razor-sharp 3-line menu cut overlaid across the logo bag emblem */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-[9px] sm:top-[8px] bottom-[21px] sm:bottom-[22px] flex flex-col items-center justify-center gap-[5px] sm:gap-[5.5px]"
-              >
-                <span className="w-[46px] sm:w-[54px] h-[2px] rounded-full bg-white/95 shadow-[0_0_0_1.5px_#131921,0_1px_3px_rgba(0,0,0,0.65)] transition-all duration-150 group-hover:w-[52px] sm:group-hover:w-[60px]" />
-                <span className="w-[38px] sm:w-[44px] h-[2px] rounded-full bg-[#FFD814] shadow-[0_0_0_1.5px_#131921,0_1px_3px_rgba(0,0,0,0.65)] transition-all duration-150 group-hover:w-[52px] sm:group-hover:w-[60px]" />
-                <span className="w-[46px] sm:w-[54px] h-[2px] rounded-full bg-white/95 shadow-[0_0_0_1.5px_#131921,0_1px_3px_rgba(0,0,0,0.65)] transition-all duration-150 group-hover:w-[52px] sm:group-hover:w-[60px]" />
-              </span>
+              <Menu className="w-5 h-5" />
             </button>
+
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                handleLink('/');
+              }}
+              aria-label="BazarMart BD Home"
+              className="inline-flex items-center justify-center px-1.5 py-1 rounded-lg hover:bg-white/[0.06] transition-colors shrink-0"
+            >
+              <BrandLogo variant="light" transparent compact={false} />
+            </a>
 
             {/* Delivery Location Selector (Desktop) */}
             <div ref={locationRef} className="relative hidden xl:block">
@@ -265,7 +289,15 @@ export const Header: React.FC = () => {
                 <MapPin className="w-4 h-4 text-[#FF9900] shrink-0 mt-1" />
                 <span className="leading-tight">
                   <span className="block text-[11px] text-[#CBD5E1]">{t.nav.deliverTo}</span>
-                  <span className="block text-xs font-bold text-white">{deliveryLabel}</span>
+                  <span className="block text-xs font-bold text-white">
+                    {lang === 'bn'
+                      ? deliveryLabel === 'Dhaka City'
+                        ? 'ঢাকা শহর'
+                        : deliveryLabel === 'Outside Dhaka'
+                        ? 'ঢাকার বাইরে'
+                        : deliveryLabel
+                      : deliveryLabel}
+                  </span>
                 </span>
               </button>
               {locationMenuOpen && (
@@ -612,7 +644,9 @@ export const Header: React.FC = () => {
                 <ShoppingCart className="w-6 h-6 text-white shrink-0" />
                 <span
                   data-testid="header-cart-count"
-                  className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9900] text-[#131921] text-[11px] font-extrabold flex items-center justify-center tabular-nums leading-none"
+                  className={`absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9900] text-[#131921] text-[11px] font-extrabold flex items-center justify-center tabular-nums leading-none ${
+                    cartPop ? 'animate-badge-pop' : ''
+                  }`}
                 >
                   {cartCount}
                 </span>

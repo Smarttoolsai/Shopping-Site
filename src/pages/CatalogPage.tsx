@@ -380,15 +380,15 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
         {/* Product Grid */}
         <section className="lg:col-span-3">
           {catalogLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5" aria-busy="true" aria-label="Loading catalog">
+            <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5" aria-busy="true" aria-label="Loading catalog">
               {Array.from({ length: 6 }).map((_, idx) => (
-                <div key={idx} className="bg-white rounded-xl border border-[#D5D9D9] overflow-hidden animate-pulse">
-                  <div className="aspect-[4/3] bg-[#E5E7EB]" />
-                  <div className="p-4 space-y-2.5">
-                    <div className="h-3 w-1/2 rounded bg-[#E5E7EB]" />
-                    <div className="h-4 w-5/6 rounded bg-[#E5E7EB]" />
-                    <div className="h-5 w-1/3 rounded bg-[#E5E7EB]" />
-                    <div className="h-9 w-full rounded-lg bg-[#E5E7EB]" />
+                <div key={idx} className="bg-white rounded-xl border border-[#D5D9D9] overflow-hidden">
+                  <div className="aspect-[4/3] skeleton-shimmer" />
+                  <div className="p-3 sm:p-4 space-y-2.5">
+                    <div className="h-3 w-1/2 rounded skeleton-shimmer" />
+                    <div className="h-4 w-5/6 rounded skeleton-shimmer" />
+                    <div className="h-5 w-1/3 rounded skeleton-shimmer" />
+                    <div className="h-8 sm:h-9 w-full rounded-lg skeleton-shimmer" />
                   </div>
                 </div>
               ))}
@@ -419,7 +419,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
                 {visibleProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}

@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { QuickViewModal } from './components/QuickViewModal';
 import { ToastContainer } from './components/ToastContainer';
 import { HomePage } from './pages/HomePage';
@@ -15,6 +16,7 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { AccountPage } from './pages/AccountPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import type { InfoPageKind } from './pages/InfoPolicyPage';
 
 const AdminDashboardPage = lazy(() =>
@@ -57,6 +59,14 @@ const INFO_ROUTES = new Set<InfoPageKind>([
   'cookie-policy',
 ]);
 
+function safeDecodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 const AppRouter: React.FC = () => {
   const { pathname, customerToken, customerProfile, firebaseUser } = useStore();
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -71,7 +81,7 @@ const AppRouter: React.FC = () => {
   } else if (clean === '/categories') {
     page = <CatalogPage mode="categories-dir" />;
   } else if (clean.startsWith('/category/')) {
-    const slug = decodeURIComponent(clean.slice('/category/'.length));
+    const slug = safeDecodeSegment(clean.slice('/category/'.length));
     page =
       slug === 'ebooks' ? (
         <CatalogPage mode="categories-dir" />
@@ -84,7 +94,7 @@ const AppRouter: React.FC = () => {
     page = <CatalogPage mode="wishlist" />;
   } else if (clean.startsWith('/product/')) {
     const slug = clean.slice('/product/'.length);
-    page = <ProductDetailPage slug={decodeURIComponent(slug)} />;
+    page = <ProductDetailPage slug={safeDecodeSegment(slug)} />;
   } else if (clean === '/cart') {
     page = <CartPage />;
   } else if (clean === '/checkout') {
@@ -105,7 +115,7 @@ const AppRouter: React.FC = () => {
     page = <BlogPage />;
   } else if (clean.startsWith('/blog/')) {
     const slug = clean.slice('/blog/'.length);
-    page = <BlogPage slug={decodeURIComponent(slug)} />;
+    page = <BlogPage slug={safeDecodeSegment(slug)} />;
   } else if (clean === '/ebooks') {
     page = <CatalogPage mode="categories-dir" />;
   } else if (clean === '/contact') {
@@ -113,7 +123,7 @@ const AppRouter: React.FC = () => {
   } else if (INFO_ROUTES.has(clean.slice(1) as InfoPageKind)) {
     page = <InfoPolicyPage kind={clean.slice(1) as InfoPageKind} />;
   } else {
-    page = <HomePage />;
+    page = <NotFoundPage />;
   }
 
   if (isAuthScreen) {
@@ -125,17 +135,21 @@ const AppRouter: React.FC = () => {
     );
   }
 
+  const showMobileBottomNav =
+    !clean.startsWith('/product/') &&
+    clean !== '/cart' &&
+    clean !== '/checkout' &&
+    clean !== '/admin';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111]">
+    <div className={`min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] ${showMobileBottomNav ? 'pb-14 lg:pb-0' : ''}`}>
       <Header />
       <div className="flex-1">
         <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
       </div>
       <Footer />
-      {!clean.startsWith('/product/') &&
-        clean !== '/cart' &&
-        clean !== '/checkout' &&
-        clean !== '/admin' && <FloatingWhatsApp />}
+      {showMobileBottomNav && <FloatingWhatsApp />}
+      {showMobileBottomNav && <MobileBottomNav />}
       <QuickViewModal />
       <ToastContainer />
     </div>

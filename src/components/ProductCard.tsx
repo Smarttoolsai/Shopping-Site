@@ -33,6 +33,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { navigate, addToCart, toggleWishlist, isWishlisted, openQuickView } = useStore();
   const { t } = useLanguage();
   const [justAdded, setJustAdded] = useState(false);
+  const [heartPop, setHeartPop] = useState(false);
 
   const discount = calculateDiscountPercent(product.sellingPrice, product.originalPrice);
   const saveAmount =
@@ -44,6 +45,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const inStock = product.stock > 0;
   const primaryImage = product.images[0];
   const defaultVariant = product.variants[0];
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setHeartPop(false);
+    window.requestAnimationFrame(() => setHeartPop(true));
+    window.setTimeout(() => setHeartPop(false), 340);
+    toggleWishlist(product.id, product.name);
+  };
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -102,21 +111,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         </div>
 
         {/* Quick Icon Actions */}
-        <div className="absolute top-2.5 right-2.5 flex flex-col gap-1.5">
+        <div className="absolute top-2 right-2 flex flex-col gap-1.5">
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleWishlist(product.id, product.name);
-            }}
+            onClick={handleToggleWishlist}
             aria-label={wished ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-            className={`w-8 h-8 rounded-full flex items-center justify-center border shadow-sm transition-all btn-press ${
+            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border shadow-sm transition-all btn-press cursor-pointer ${
               wished
                 ? 'bg-[#CC0C39] border-[#CC0C39] text-white'
                 : 'bg-white/95 border-[#D5D9D9] text-[#374151] hover:text-[#CC0C39] hover:border-[#FCA5A5]'
             }`}
           >
-            <Heart className="w-3.5 h-3.5" fill={wished ? 'currentColor' : 'none'} />
+            <Heart
+              className={`w-3.5 h-3.5 ${heartPop ? 'animate-heart-pop' : ''}`}
+              fill={wished ? 'currentColor' : 'none'}
+            />
           </button>
           <button
             type="button"
@@ -125,29 +134,33 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               openQuickView(product);
             }}
             aria-label={`Quick view ${product.name}`}
-            className="w-8 h-8 rounded-full bg-white/95 border border-[#D5D9D9] text-[#374151] hover:text-[#007185] hover:border-[#7DD3FC] flex items-center justify-center shadow-sm transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 btn-press"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/95 border border-[#D5D9D9] text-[#374151] hover:text-[#007185] hover:border-[#7DD3FC] flex items-center justify-center shadow-sm transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 btn-press cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Subtle Cash on Delivery Ribbon */}
-        <span className="absolute bottom-2 left-2.5 bg-[#FEF3C7]/95 text-[#92400E] text-[10px] font-bold px-2 py-0.5 rounded border border-[#FDE68A] pointer-events-none">
+        <span className="hidden sm:inline-block absolute bottom-2 left-2.5 bg-[#FEF3C7]/95 text-[#92400E] text-[10px] font-bold px-2 py-0.5 rounded border border-[#FDE68A] pointer-events-none">
           {t.product.cashOnDelivery}
         </span>
       </div>
 
       {/* Metadata & Details */}
-      <div className="p-3.5 sm:p-4 flex flex-col flex-1">
-        <div className="flex items-center gap-1.5 text-[11px] text-[#565959] mb-1">
+      <div className="p-2.5 sm:p-4 flex flex-col flex-1">
+        <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[#565959] mb-1">
           <span className="truncate">{product.categoryName}</span>
-          <span aria-hidden="true">·</span>
-          <span className={inStock ? 'text-[#007600] font-semibold shrink-0' : 'text-[#CC0C39] font-semibold shrink-0'}>
+          <span aria-hidden="true" className="hidden sm:inline">·</span>
+          <span
+            className={`hidden sm:inline shrink-0 font-semibold ${
+              inStock ? 'text-[#007600]' : 'text-[#CC0C39]'
+            }`}
+          >
             {inStock ? t.product.inStock : t.product.outOfStock}
           </span>
         </div>
 
-        <h3 className="font-display text-[14px] sm:text-[15px] font-semibold text-[#0F1111] leading-snug line-clamp-2 mb-2.5">
+        <h3 className="font-display text-[12.5px] sm:text-[15px] font-semibold text-[#0F1111] leading-snug line-clamp-2 mb-2 sm:mb-2.5">
           <a
             href={`/product/${product.slug}`}
             onClick={(e) => {
@@ -160,31 +173,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </a>
         </h3>
 
-        <div className="mt-auto space-y-2.5">
+        <div className="mt-auto space-y-2 sm:space-y-2.5">
           <div>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-[18px] font-extrabold text-[#B12704] tabular-nums">
+            <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+              <span className="text-[15px] sm:text-[18px] font-extrabold text-[#B12704] tabular-nums">
                 {formatBDT(product.sellingPrice)}
               </span>
               {product.originalPrice && product.originalPrice > product.sellingPrice && (
-                <span className="text-xs text-[#565959] line-through tabular-nums">
+                <span className="text-[11px] sm:text-xs text-[#565959] line-through tabular-nums">
                   {formatBDT(product.originalPrice)}
                 </span>
               )}
             </div>
             {saveAmount > 0 && (
-              <p className="text-[11px] font-semibold text-[#007600] tabular-nums mt-0.5">
-                {t.product.saveAmount} {formatBDT(saveAmount)} ({discount}%)
+              <p className="text-[10.5px] sm:text-[11px] font-semibold text-[#007600] tabular-nums mt-0.5">
+                {t.product.saveAmount} {formatBDT(saveAmount)}
               </p>
             )}
           </div>
 
-          <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-1.5 sm:gap-2">
             <button
               type="button"
               disabled={!inStock}
               onClick={handleAdd}
-              className={`h-9 px-3 rounded-lg disabled:bg-[#D5D9D9] disabled:text-[#6B7280] disabled:cursor-not-allowed text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all whitespace-nowrap btn-press ${
+              className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg disabled:bg-[#D5D9D9] disabled:text-[#6B7280] disabled:cursor-not-allowed text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all whitespace-nowrap btn-press cursor-pointer ${
                 justAdded
                   ? 'bg-[#007600] text-white'
                   : 'bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] border border-[#FCD200]'
@@ -198,14 +211,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               ) : (
                 <>
                   <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t.product.addToCart}</span>
+                  <span>{inStock ? t.product.addToCart : t.product.outOfStock}</span>
                 </>
               )}
             </button>
             <button
               type="button"
               onClick={() => navigate(`/product/${product.slug}`)}
-              className="h-9 px-3 rounded-lg border border-[#D5D9D9] hover:border-[#131921] hover:bg-[#F3F4F6] text-[#0F1111] text-xs font-semibold flex items-center justify-center transition-colors whitespace-nowrap btn-press"
+              className="hidden sm:flex h-9 px-3 rounded-lg border border-[#D5D9D9] hover:border-[#131921] hover:bg-[#F3F4F6] text-[#0F1111] text-xs font-semibold items-center justify-center transition-colors whitespace-nowrap btn-press cursor-pointer"
             >
               {t.product.details}
             </button>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Banknote,
@@ -17,6 +17,7 @@ import {
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
+import { RevealSection } from '../components/RevealSection';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
@@ -127,6 +128,7 @@ export const HomePage: React.FC = () => {
   ];
 
   const [heroIdx, setHeroIdx] = useState(0);
+  const touchStartXRef = useRef<number | null>(null);
 
   usePageSeo(
     'Discover More. Live Better.',
@@ -145,12 +147,39 @@ export const HomePage: React.FC = () => {
     return () => window.clearInterval(id);
   }, []);
 
+  const handleHeroTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleHeroTouchEnd = (e: React.TouchEvent) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (startX === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? startX;
+    const delta = endX - startX;
+    if (Math.abs(delta) < 42) return;
+    setHeroIdx((prev) =>
+      delta < 0 ? (prev + 1) % heroSlides.length : (prev - 1 + heroSlides.length) % heroSlides.length
+    );
+  };
+
   const activeSlide = heroSlides[heroIdx];
   const hasDemoItems = products.some((p) => p.isSampleData);
-  const featuredProducts = products.filter((p) => p.tags.includes('featured')).slice(0, 4);
-  const dealsProducts = products.filter((p) => p.tags.includes('deal')).slice(0, 4);
-  const bestSellers = products.filter((p) => p.tags.includes('bestseller')).slice(0, 4);
-  const newArrivals = products.filter((p) => p.tags.includes('new')).slice(0, 4);
+
+  // Deduplicate products across homepage rows so visitors see fresh items in each section
+  const shownIds = new Set<string>();
+  const pickUnique = (tag: string, limit = 4) => {
+    const tagged = products.filter((p) => p.tags.includes(tag as never));
+    const uniqueFirst = tagged.filter((p) => !shownIds.has(p.id));
+    const selected = (uniqueFirst.length >= Math.min(limit, tagged.length) ? uniqueFirst : [...uniqueFirst, ...tagged.filter((p) => shownIds.has(p.id))]).slice(0, limit);
+    selected.forEach((p) => shownIds.add(p.id));
+    return selected;
+  };
+
+  const dealsProducts = pickUnique('deal', 4);
+  const featuredProducts = pickUnique('featured', 4);
+  const bestSellers = pickUnique('bestseller', 4);
+  const newArrivals = pickUnique('new', 4);
 
   const handleCopyCoupon = (code: string) => {
     setAppliedCouponCode(code);
@@ -165,15 +194,28 @@ export const HomePage: React.FC = () => {
       {/* Amazon-Inspired Hero Carousel Banner */}
       <section className="bg-[#131921]">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-5">
-          <div className="relative rounded-2xl overflow-hidden bg-[#232F3E] min-h-[340px] sm:min-h-[390px] lg:min-h-[440px] flex items-center shadow-xl">
-            <img
-              key={activeSlide.id}
-              src={activeSlide.image}
-              alt={activeSlide.imageAlt}
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover object-center lg:object-right transition-opacity duration-500"
-            />
+          <div
+            onTouchStart={handleHeroTouchStart}
+            onTouchEnd={handleHeroTouchEnd}
+            className="relative rounded-2xl overflow-hidden bg-[#232F3E] min-h-[340px] sm:min-h-[390px] lg:min-h-[440px] flex items-center shadow-xl touch-pan-y"
+          >
+            {heroSlides.map((slide, idx) => {
+              const isActive = idx === heroIdx;
+              return (
+                <img
+                  key={slide.id}
+                  src={slide.image}
+                  alt={slide.imageAlt}
+                  decoding="async"
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  aria-hidden={!isActive}
+                  referrerPolicy="no-referrer"
+                  className={`absolute inset-0 w-full h-full object-cover object-center lg:object-right transition-[opacity,transform] duration-700 ease-out ${
+                    isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
+                  }`}
+                />
+              );
+            })}
             <div
               className="absolute inset-0 bg-gradient-to-r from-[#131921]/95 via-[#131921]/82 to-[#131921]/45 lg:from-[#131921]/92 lg:via-[#131921]/70 lg:to-[#131921]/18"
               aria-hidden="true"
@@ -347,92 +389,96 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* Shop by Category */}
-      <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
-        <div className="bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-6 shadow-sm">
-          <div className="flex items-end justify-between gap-4 mb-5">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-                {t.home.deptHeading}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#565959] mt-0.5">
-                {t.home.deptSubtitle}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/categories')}
-              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
-            >
-              {t.home.seeAllDepts}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            {categoryTiles.map((cat) => (
+      <RevealSection>
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
+          <div className="bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-6 shadow-sm">
+            <div className="flex items-end justify-between gap-4 mb-5">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  {t.home.deptHeading}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#565959] mt-0.5">
+                  {t.home.deptSubtitle}
+                </p>
+              </div>
               <button
-                key={cat.slug}
                 type="button"
-                onClick={() => navigate(`/category/${cat.slug}`)}
-                className="group bg-[#F9FAFB] hover:bg-white rounded-xl border border-[#E5E7EB] hover:border-[#F3A847] overflow-hidden text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md btn-press"
+                onClick={() => navigate('/categories')}
+                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
               >
-                <div className="aspect-[4/3] bg-[#EEF2F6] overflow-hidden">
-                  <img
-                    src={cat.image}
-                    alt={cat.title}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
-                      'imgClass' in cat && cat.imgClass ? cat.imgClass : ''
-                    }`}
-                  />
-                </div>
-                <div className="p-3">
-                  <h3 className="text-sm font-bold text-[#0F1111] group-hover:text-[#007185] transition-colors">
-                    {cat.title}
-                  </h3>
-                  <p className="text-[11px] text-[#565959] mt-0.5 truncate">{cat.subtitle}</p>
-                </div>
+                {t.home.seeAllDepts}
               </button>
-            ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+              {categoryTiles.map((cat) => (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => navigate(`/category/${cat.slug}`)}
+                  className="group bg-[#F9FAFB] hover:bg-white rounded-xl border border-[#E5E7EB] hover:border-[#F3A847] overflow-hidden text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md btn-press"
+                >
+                  <div className="aspect-[4/3] bg-[#EEF2F6] overflow-hidden">
+                    <img
+                      src={cat.image}
+                      alt={cat.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
+                        'imgClass' in cat && cat.imgClass ? cat.imgClass : ''
+                      }`}
+                    />
+                  </div>
+                  <div className="p-3">
+                    <h3 className="text-sm font-bold text-[#0F1111] group-hover:text-[#007185] transition-colors">
+                      {cat.title}
+                    </h3>
+                    <p className="text-[11px] text-[#565959] mt-0.5 truncate">{cat.subtitle}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </RevealSection>
 
       {/* Today's Deals Grid */}
       {dealsProducts.length > 0 && (
-        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
-          <div className="flex items-end justify-between gap-4 mb-4">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#CC0C39] text-white shrink-0">
-                <Flame className="w-4 h-4" />
-              </span>
-              <div>
-                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-                  {lang === 'bn' ? 'আজকের সেরা অফার' : "Today's Top Deals"}
-                </h2>
-                <p className="text-xs text-[#565959]">
-                  {hasDemoItems
-                    ? t.common.manualStockNotice
-                    : lang === 'bn'
-                    ? 'আসল মূল্যের পাশাপাশি বিক্রয় মূল্য ও সাশ্রয় দেখানো হয়েছে।'
-                    : 'Clear savings with original prices displayed alongside selling prices.'}
-                </p>
+        <RevealSection delayMs={40}>
+          <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
+            <div className="flex items-end justify-between gap-4 mb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#CC0C39] text-white shrink-0">
+                  <Flame className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                    {lang === 'bn' ? 'আজকের সেরা অফার' : "Today's Top Deals"}
+                  </h2>
+                  <p className="text-xs text-[#565959]">
+                    {hasDemoItems
+                      ? t.common.manualStockNotice
+                      : lang === 'bn'
+                      ? 'আসল মূল্যের পাশাপাশি বিক্রয় মূল্য ও সাশ্রয় দেখানো হয়েছে।'
+                      : 'Clear savings with original prices displayed alongside selling prices.'}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => navigate('/search?tag=deal')}
+                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+              >
+                {lang === 'bn' ? 'সব অফার দেখুন →' : 'See all deals →'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/search?tag=deal')}
-              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
-            >
-              {lang === 'bn' ? 'সব অফার দেখুন →' : 'See all deals →'}
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {dealsProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        </section>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {dealsProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        </RevealSection>
       )}
 
       {/* Featured Products */}
@@ -456,15 +502,15 @@ export const HomePage: React.FC = () => {
         </div>
 
         {catalogLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-busy="true" aria-label="Loading products">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-busy="true" aria-label="Loading products">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="bg-white rounded-xl border border-[#D5D9D9] overflow-hidden animate-pulse">
-                <div className="aspect-[4/3] bg-[#E5E7EB]" />
-                <div className="p-4 space-y-2.5">
-                  <div className="h-3 w-1/2 rounded bg-[#E5E7EB]" />
-                  <div className="h-4 w-5/6 rounded bg-[#E5E7EB]" />
-                  <div className="h-5 w-1/3 rounded bg-[#E5E7EB]" />
-                  <div className="h-9 w-full rounded-lg bg-[#E5E7EB]" />
+              <div key={i} className="bg-white rounded-xl border border-[#D5D9D9] overflow-hidden">
+                <div className="aspect-[4/3] skeleton-shimmer" />
+                <div className="p-3 sm:p-4 space-y-2.5">
+                  <div className="h-3 w-1/2 rounded skeleton-shimmer" />
+                  <div className="h-4 w-5/6 rounded skeleton-shimmer" />
+                  <div className="h-5 w-1/3 rounded skeleton-shimmer" />
+                  <div className="h-8 sm:h-9 w-full rounded-lg skeleton-shimmer" />
                 </div>
               </div>
             ))}
@@ -499,7 +545,7 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {featuredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -509,9 +555,10 @@ export const HomePage: React.FC = () => {
 
       {/* Best Sellers */}
       {bestSellers.length > 0 && (
-        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
-          <div className="flex items-end justify-between gap-4 mb-4">
-            <div>
+        <RevealSection delayMs={40}>
+          <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+            <div className="flex items-end justify-between gap-4 mb-4">
+              <div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
                   {lang === 'bn' ? 'সেরা বিক্রিত ও জনপ্রিয় পণ্য' : 'Best Sellers & Popular Picks'}
                 </h2>
@@ -529,42 +576,45 @@ export const HomePage: React.FC = () => {
                 {lang === 'bn' ? 'সব দেখুন →' : 'Explore all →'}
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {bestSellers.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
           </section>
-        )}
+        </RevealSection>
+      )}
 
       {/* New Arrivals */}
       {newArrivals.length > 0 && (
-        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
-          <div className="flex items-end justify-between gap-4 mb-4">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-                {t.nav.newArrivals}
-              </h2>
-              <p className="text-xs text-[#565959] mt-0.5">
-                {lang === 'bn'
-                  ? 'ফ্যাশন, হোমওয়ার, স্কিনকেয়ার ও টেকনোলজিতে নতুন সংযোজন।'
-                  : 'Fresh additions across apparel, homeware, skincare, and mobile tech.'}
-              </p>
+        <RevealSection delayMs={40}>
+          <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+            <div className="flex items-end justify-between gap-4 mb-4">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  {t.nav.newArrivals}
+                </h2>
+                <p className="text-xs text-[#565959] mt-0.5">
+                  {lang === 'bn'
+                    ? 'ফ্যাশন, হোমওয়ার, স্কিনকেয়ার ও টেকনোলজিতে নতুন সংযোজন।'
+                    : 'Fresh additions across apparel, homeware, skincare, and mobile tech.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/search?tag=new')}
+                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
+              >
+                {lang === 'bn' ? 'নতুন দেখুন →' : 'Browse new →'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/search?tag=new')}
-              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0"
-            >
-              {lang === 'bn' ? 'নতুন দেখুন →' : 'Browse new →'}
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {newArrivals.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        </section>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {newArrivals.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        </RevealSection>
       )}
 
       {/* Blog & Updates Preview Section */}
@@ -627,47 +677,49 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* Direct Customer Service Callout */}
-      <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
-        <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm">
-          <div className="lg:col-span-7 space-y-2.5">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#007185] uppercase tracking-wide">
-              <Headphones className="w-4 h-4" />
-              <span>{t.home.supportBadge}</span>
+      <RevealSection>
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+          <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm">
+            <div className="lg:col-span-7 space-y-2.5">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-[#007185] uppercase tracking-wide">
+                <Headphones className="w-4 h-4" />
+                <span>{t.home.supportBadge}</span>
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                {t.home.supportHeading}
+              </h2>
+              <p className="text-sm text-[#374151] leading-relaxed max-w-2xl">
+                {t.home.supportDesc}
+              </p>
             </div>
-            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
-              {t.home.supportHeading}
-            </h2>
-            <p className="text-sm text-[#374151] leading-relaxed max-w-2xl">
-              {t.home.supportDesc}
-            </p>
+            <div className="lg:col-span-5 flex flex-wrap lg:justify-end gap-2.5">
+              <a
+                href={buildWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-11 px-5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
+              >
+                <SocialIcon id="whatsapp" className="w-4 h-4" />
+                <span>{t.home.whatsappSupportBtn}</span>
+              </a>
+              <a
+                href={SITE_CONFIG.contact.phoneHref}
+                className="h-11 px-5 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
+              >
+                <Phone className="w-4 h-4" />
+                <span>{t.home.callNowBtn}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => navigate('/track-order')}
+                className="h-11 px-5 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-[#0F1111] text-sm font-bold transition-all whitespace-nowrap btn-press"
+              >
+                {t.nav.trackOrder}
+              </button>
+            </div>
           </div>
-          <div className="lg:col-span-5 flex flex-wrap lg:justify-end gap-2.5">
-            <a
-              href={buildWhatsAppUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="h-11 px-5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
-            >
-              <SocialIcon id="whatsapp" className="w-4 h-4" />
-              <span>{t.home.whatsappSupportBtn}</span>
-            </a>
-            <a
-              href={SITE_CONFIG.contact.phoneHref}
-              className="h-11 px-5 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
-            >
-              <Phone className="w-4 h-4" />
-              <span>{t.home.callNowBtn}</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => navigate('/track-order')}
-              className="h-11 px-5 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-[#0F1111] text-sm font-bold transition-all whitespace-nowrap btn-press"
-            >
-              {t.nav.trackOrder}
-            </button>
-          </div>
-        </div>
-      </section>
+        </section>
+      </RevealSection>
     </main>
   );
 };
