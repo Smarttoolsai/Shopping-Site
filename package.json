@@ -11,8 +11,9 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "npx eslint firestore.rules PROPOSED_receipts_firestore.rules DRAFT_firestore.rules",
-    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/smartSearch.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts server/services/supplier/ShopeMartAdapter.test.ts",
-    "test:emulator": "firebase emulators:exec --only firestore --project demo-bazarmart-bd \"npx tsx --test firestore.rules.emulator.test.ts\""
+    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/smartSearch.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts src/utils/commerceBatch.test.ts server/services/supplier/ShopeMartAdapter.test.ts server/services/supplier/SupplierRegistry.test.ts server/backend/backendBatch.test.ts netlify/functions/functions.test.ts",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-bazarmart-bd \"npx tsx --test firestore.rules.emulator.test.ts\"",
+    "test:emulator:all": "node scripts/run-emulator-suites.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -23,6 +24,7 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "html2canvas-pro": "^2.7.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.546.0",

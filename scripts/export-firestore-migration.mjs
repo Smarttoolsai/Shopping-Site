@@ -39,12 +39,17 @@ for (const p of store.products || []) {
     isArchived,
   });
 
+  const normalizedSupplierSource =
+    typeof supplierSource === 'string' && /^[a-z0-9_-]{1,48}$/.test(supplierSource.trim().toLowerCase())
+      ? supplierSource.trim().toLowerCase()
+      : 'sample-local';
+
   productCosts.push({
     id: p.id,
     supplierCost: Math.max(0, Math.round(Number(supplierCost) || 0)),
     applicableExpenses: Math.max(0, Math.round(Number(applicableExpenses) || 0)),
     ...(supplierSku ? { supplierSku: String(supplierSku) } : {}),
-    supplierSource: supplierSource === 'shopemart-pending' ? 'shopemart-pending' : 'sample-local',
+    supplierSource: normalizedSupplierSource,
   });
 }
 

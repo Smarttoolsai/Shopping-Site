@@ -21,6 +21,7 @@ import { supplierService } from './server/services/supplier/SupplierService';
 import { supplierProductService } from './server/services/supplier/SupplierProductService';
 import { supplierOrderService } from './server/services/supplier/SupplierOrderService';
 import { supplierStatusService } from './server/services/supplier/SupplierStatusService';
+import { createTrustedV2Router } from './server/backend/apiRouter';
 import { isInsideDhaka } from './src/config/bangladeshLocations';
 import {
   calculateDeliveryCharge,
@@ -159,13 +160,16 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'BazarMart BD API' });
 });
 
+// Trusted backend foundation routes (feature-flagged; no secrets exposed)
+app.use('/api/v2', createTrustedV2Router());
+
 // Isolate legacy JSON-store Express API routes in production unless explicitly enabled.
 // Active storefront/admin flows run directly against Firebase Auth & Firestore.
 const LEGACY_API_ENABLED =
   process.env.NODE_ENV !== 'production' || process.env.ENABLE_LEGACY_EXPRESS_API === 'true';
 
 app.use('/api', (req, res, next) => {
-  if (LEGACY_API_ENABLED || req.path === '/health') {
+  if (LEGACY_API_ENABLED || req.path === '/health' || req.path.startsWith('/v2/')) {
     next();
     return;
   }

@@ -1,23 +1,40 @@
 import type { Order } from '../../../src/types/commerce';
-import { shopeMartAdapter } from './ShopeMartAdapter';
+import { supplierRegistry, type SupplierRegistry } from './SupplierRegistry';
 
 export interface SupplierOrderForwardResult {
+  supplierId: string;
   forwarded: boolean;
   syncStatus: Order['supplierSyncStatus'];
+  duplicatePrevented: boolean;
+  requiresManualReview: boolean;
   message: string;
   referenceId?: string;
 }
 
 /**
- * Integration-ready adapter for forwarding orders to ShopeMart Bangladesh.
- * Enforces honest state: never fabricates a successful submission when unconfigured.
+ * SERVER-SIDE ONLY: Provider-independent order forwarding coordinator.
+ * Always falls back safely to ManualSupplierAdapter when an unknown ID is given.
+ * Never makes automatic external API calls or fabricates supplier references.
  */
 export class SupplierOrderService {
-  async forwardOrder(order: Order): Promise<SupplierOrderForwardResult> {
-    const res = await shopeMartAdapter.submitOrder(order);
+  private readonly registry: SupplierRegistry;
+
+  constructor(registry: SupplierRegistry = supplierRegistry) {
+    this.registry = registry;
+  }
+
+  async forwardOrder(
+    order: Order,
+    supplierId = 'manual'
+  ): Promise<SupplierOrderForwardResult> {
+    const adapter = this.registry.getAdapterOrManual(supplierId);
+    const res = await adapter.submitOrder(order);
     return {
+      supplierId: adapter.id,
       forwarded: res.submitted,
       syncStatus: res.syncStatus,
+      duplicatePrevented: res.duplicatePrevented,
+      requiresManualReview: res.requiresManualReview,
       referenceId: res.supplierOrderRef,
       message: res.message,
     };

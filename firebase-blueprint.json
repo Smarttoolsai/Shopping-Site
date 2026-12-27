@@ -74,7 +74,7 @@
         "supplierCost": { "type": "number" },
         "applicableExpenses": { "type": "number" },
         "supplierSku": { "type": "string", "maxLength": 80 },
-        "supplierSource": { "type": "string", "enum": ["sample-local", "shopemart-pending"] }
+        "supplierSource": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-z0-9_-]+$" }
       },
       "required": ["id", "supplierCost", "applicableExpenses"]
     },
@@ -216,6 +216,199 @@
         "total", "paymentMethod", "paymentStatus", "orderStatus", "pricingVerified",
         "orderDate", "issuedAt", "version", "createdAt"
       ]
+    },
+    "SupplierConfig": {
+      "title": "SupplierConfig",
+      "description": "Admin-only supplier registry record. Must never store API keys, tokens, passwords, or secrets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "adapterKey": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-z0-9_-]+$" },
+        "active": { "type": "boolean" },
+        "fulfillmentMode": { "type": "string", "enum": ["manual", "assisted_manual", "api_pending", "api_disabled"] },
+        "connectionState": { "type": "string", "enum": ["manual_ready", "not_configured", "pending_backend_api", "disabled"] },
+        "supportsCod": { "type": "boolean" },
+        "leadTimeDaysMin": { "type": "number" },
+        "leadTimeDaysMax": { "type": "number" },
+        "website": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "isBuiltIn": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "adapterKey", "active", "fulfillmentMode", "connectionState", "supportsCod"]
+    },
+    "ProductSupplierMapping": {
+      "title": "ProductSupplierMapping",
+      "description": "Admin-only product-to-supplier mapping and private cost basis (paisa). Zero credentials allowed.",
+      "type": "object",
+      "properties": {
+        "localProductId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "primarySupplierId": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-z0-9_-]+$" },
+        "externalProductId": { "type": "string", "maxLength": 100 },
+        "externalSku": { "type": "string", "maxLength": 100 },
+        "supplierCostPaisa": { "type": "number" },
+        "costOverridePaisa": { "type": "number" },
+        "applicableExpensesPaisa": { "type": "number" },
+        "variantMappings": { "type": "array" },
+        "supplierActive": { "type": "boolean" },
+        "autoSyncStock": { "type": "boolean" },
+        "autoSyncPrice": { "type": "boolean" },
+        "syncStatus": { "type": "string", "enum": ["manual", "unmapped", "pending_api", "disabled"] },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["localProductId", "primarySupplierId", "supplierCostPaisa", "supplierActive", "autoSyncStock", "autoSyncPrice", "syncStatus"]
+    },
+    "InventoryRecord": {
+      "title": "InventoryRecord",
+      "description": "Admin/server-managed stock ledger record separating on-hand, reserved, and available quantity.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "onHandQty": { "type": "number" },
+        "reservedQty": { "type": "number" },
+        "availableQty": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "availability": { "type": "string", "enum": ["in_stock", "low_stock", "out_of_stock", "manual_check"] },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "onHandQty", "reservedQty", "availableQty", "lowStockThreshold", "availability"]
+    },
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Server-managed immutable inventory audit movement record (no client writes).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["manual_adjustment", "reservation_hold", "reservation_release", "reservation_expiry", "order_deduct", "return_restock"] },
+        "deltaQty": { "type": "number" },
+        "onHandAfter": { "type": "number" },
+        "reservedAfter": { "type": "number" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "reservationId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "actorType": { "type": "string", "enum": ["admin", "system", "customer"] },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "type", "deltaQty", "onHandAfter", "reservedAfter", "reason", "actorType", "createdAt"]
+    },
+    "StockReservation": {
+      "title": "StockReservation",
+      "description": "Server-managed TTL stock reservation for trusted checkout (no client writes).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "items": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "committed", "released", "expired"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "idempotencyKey", "items", "status", "expiresAt"]
+    },
+    "OrderFinancialSnapshot": {
+      "title": "OrderFinancialSnapshot",
+      "description": "Admin/server-only immutable paisa-precision financial snapshot separating costs from customer orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "enum": ["BDT"] },
+        "calculationVersion": { "type": "number" },
+        "grossRevenuePaisa": { "type": "number" },
+        "discountPaisa": { "type": "number" },
+        "customerDeliveryChargePaisa": { "type": "number" },
+        "netRevenuePaisa": { "type": "number" },
+        "supplierCostPaisa": { "type": ["number", "null"] },
+        "deliveryCostPaisa": { "type": ["number", "null"] },
+        "refundAmountPaisa": { "type": "number" },
+        "returnChargePaisa": { "type": "number" },
+        "grossProfitPaisa": { "type": ["number", "null"] },
+        "netProfitPaisa": { "type": ["number", "null"] },
+        "hasMissingCost": { "type": "boolean" },
+        "missingCostProductIds": { "type": "array" },
+        "appliedAdjustmentIds": { "type": "array" },
+        "paymentCollected": { "type": "boolean" },
+        "orderStatus": { "type": "string" },
+        "snapshotCreatedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "grossRevenuePaisa", "netRevenuePaisa", "hasMissingCost", "snapshotCreatedAt"]
+    },
+    "OrderEvent": {
+      "title": "OrderEvent",
+      "description": "Separated order event timeline; customers read only visibility='customer' events for their own verified orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["status", "fulfillment", "payment", "financial_adjustment", "inventory", "note"] },
+        "visibility": { "type": "string", "enum": ["customer", "admin_only"] },
+        "actorType": { "type": "string", "enum": ["customer", "admin", "system"] },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "eventKey": { "type": "string", "maxLength": 128 },
+        "fromStatus": { "type": "string", "maxLength": 40 },
+        "toStatus": { "type": "string", "maxLength": 40 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "category", "visibility", "actorType", "eventKey", "message", "createdAt"]
+    },
+    "FulfillmentRecord": {
+      "title": "FulfillmentRecord",
+      "description": "Admin-only manual or supplier fulfillment tracking record (zero supplier credentials).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "supplierId": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-z0-9_-]+$" },
+        "supplierOrderRef": { "type": "string", "maxLength": 100 },
+        "courierName": { "type": "string", "maxLength": 80 },
+        "trackingNumber": { "type": "string", "maxLength": 100 },
+        "dispatchStatus": { "type": "string", "enum": ["unassigned", "manual_pending", "supplier_placed", "packed", "dispatched", "in_transit", "delivered", "cancelled", "returned", "failed"] },
+        "deliveryStatus": { "type": "string", "enum": ["pending", "in_transit", "delivered", "returned", "failed"] },
+        "internalNotes": { "type": "string", "maxLength": 600 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "supplierId", "dispatchStatus", "deliveryStatus"]
+    },
+    "FinancialAdjustment": {
+      "title": "FinancialAdjustment",
+      "description": "Admin/server-only append-only refund, return, cancellation, or cost correction record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["refund", "return_delivery_cost", "delivery_expense_correction", "supplier_cost_correction", "cancellation_loss", "partial_writeoff"] },
+        "amountPaisa": { "type": "number" },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "refundStatus": { "type": "string", "enum": ["none", "pending_manual", "processed_manual", "rejected"] },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "type", "amountPaisa", "reason", "idempotencyKey", "createdBy", "createdAt"]
+    },
+    "IdempotencyRecord": {
+      "title": "IdempotencyRecord",
+      "description": "Server-only request deduplication ledger (all client reads/writes strictly denied).",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "scope", "createdAt"]
     }
   },
   "firestore": {
@@ -270,6 +463,46 @@
     "/receipts/{receiptId}": {
       "schema": { "$ref": "OrderReceipt" },
       "description": "Candidate immutable digital receipt snapshots; owner-only read, enabled-admin create-only, update/delete strictly denied."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "SupplierConfig" },
+      "description": "Admin-only multi-supplier registry; secret/credential fields strictly blocked in rules."
+    },
+    "/productSupplierMappings/{productId}": {
+      "schema": { "$ref": "ProductSupplierMapping" },
+      "description": "Admin-only product-to-supplier mapping and private cost basis; autoSync flags forced false, secret fields blocked."
+    },
+    "/inventory/{productId}": {
+      "schema": { "$ref": "InventoryRecord" },
+      "description": "Admin-only stock ledger separating on-hand, reserved, and available quantities."
+    },
+    "/inventoryMovements/{movementId}": {
+      "schema": { "$ref": "InventoryMovement" },
+      "description": "Admin-only read, server-only write immutable stock movement history."
+    },
+    "/stockReservations/{reservationId}": {
+      "schema": { "$ref": "StockReservation" },
+      "description": "Admin-only read, server-only write TTL stock reservations."
+    },
+    "/orderFinancialSnapshots/{orderId}": {
+      "schema": { "$ref": "OrderFinancialSnapshot" },
+      "description": "Admin-only read, server-only write immutable financial snapshot (zero public/customer access)."
+    },
+    "/orderEvents/{eventId}": {
+      "schema": { "$ref": "OrderEvent" },
+      "description": "Customer reads only visibility='customer' events for their own verified order; admin reads all; server-only writes."
+    },
+    "/fulfillmentRecords/{fulfillmentId}": {
+      "schema": { "$ref": "FulfillmentRecord" },
+      "description": "Admin-only fulfillment tracking records; secret fields blocked."
+    },
+    "/financialAdjustments/{adjustmentId}": {
+      "schema": { "$ref": "FinancialAdjustment" },
+      "description": "Admin-only read/create append-only financial adjustments; update/delete forbidden."
+    },
+    "/idempotencyRecords/{idempotencyKey}": {
+      "schema": { "$ref": "IdempotencyRecord" },
+      "description": "Server-only deduplication records; all direct client reads and writes forbidden."
     }
   }
 }

@@ -41,9 +41,15 @@ import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
 import { AdminAnalyticsPanel } from '../components/admin/AdminAnalyticsPanel';
 import { AdminAppearanceTab } from '../components/admin/AdminAppearanceTab';
+import { AdminSuppliersTab } from '../components/admin/AdminSuppliersTab';
+import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { ImageUploadButton } from '../components/admin/ImageUploadButton';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
+import { validateProductReadiness } from '../utils/supplierHelpers';
+import { buildOrderFinancialSnapshot } from '../utils/financialSnapshots';
+import { bdtToPaisa, formatPaisaAsBDT } from '../utils/money';
+import { toCanonicalOrderStatus } from '../utils/orderLifecycle';
 import { adminEnsureReceiptForOrder, adminFetchAllReceiptsMap } from '../utils/receiptDb';
 import { canIssueReceipt } from '../utils/receiptEngine';
 import {
@@ -235,6 +241,8 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [orderPaymentFilter, setOrderPaymentFilter] = useState<'all' | OrderPaymentStatus>('all');
+  const [orderSupplierFilter, setOrderSupplierFilter] = useState<string>('all');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [orderDrafts, setOrderDrafts] = useState<Record<string, OrderDraft>>({});
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
@@ -1039,10 +1047,25 @@ export const AdminDashboardPage: React.FC = () => {
     });
   }, [products, prodSearch, prodCatFilter, showArchivedProducts]);
 
+  const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const orderSupplierOptions = useMemo(() => {
+    const sources = new Set<string>();
+    products.forEach((p) => {
+      if (p.supplierSource) sources.add(p.supplierSource);
+    });
+    return Array.from(sources).sort();
+  }, [products]);
+
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return orders.filter((o) => {
       if (orderStatusFilter !== 'all' && o.status !== orderStatusFilter) return false;
+      if (orderPaymentFilter !== 'all' && o.paymentStatus !== orderPaymentFilter) return false;
+      if (orderSupplierFilter !== 'all') {
+        const orderSuppliers = o.items.map((it) => productById.get(it.productId)?.supplierSource || 'unmapped');
+        if (!orderSuppliers.includes(orderSupplierFilter)) return false;
+      }
       if (!q) return true;
       return (
         o.orderNumber.toLowerCase().includes(q) ||
@@ -1050,7 +1073,7 @@ export const AdminDashboardPage: React.FC = () => {
         o.mobile.includes(q)
       );
     });
-  }, [orders, orderSearch, orderStatusFilter]);
+  }, [orders, orderSearch, orderStatusFilter, orderPaymentFilter, orderSupplierFilter, productById]);
 
   const filteredCustomers = useMemo(() => {
     const q = custSearch.trim().toLowerCase();
@@ -1320,7 +1343,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
     { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
     { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
-    { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার (ম্যানুয়াল)' : 'ShopeMart (Manual)', icon: Plug },
+    { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার ও ম্যাপিং' : 'Suppliers & Mapping', icon: Plug },
     { id: 'migration', label: t.admin.tabMigration, icon: Database },
     { id: 'settings', label: t.admin.tabSettings, icon: Settings },
   ];
@@ -1446,6 +1469,8 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+
+              <AdminFinancialsPanel orders={orders} products={products} lang={lang} />
 
               <AdminAnalyticsPanel orders={orders} products={products} />
 
@@ -2057,13 +2082,36 @@ export const AdminDashboardPage: React.FC = () => {
                   <tbody className="divide-y divide-[#F1F5F9]">
                     {filteredProducts.map((p) => {
                       const profit = calculateExpectedProfit(p.sellingPrice, p.supplierCost, p.applicableExpenses);
+                      const readiness = validateProductReadiness(p);
+                      const missingCost = !p.supplierCost || p.supplierCost <= 0;
                       return (
                         <tr key={p.id} className={p.isArchived ? 'bg-slate-50/70' : ''}>
                           <td className="py-3 px-4">
-                            <p className="font-medium text-[#0F172A] flex items-center gap-2">
+                            <p className="font-medium text-[#0F172A] flex flex-wrap items-center gap-1.5">
                               <span>{p.name}</span>
-                              {p.isArchived && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Archived</span>
+                              {p.isArchived ? (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                                  {lang === 'bn' ? 'আর্কাইভড' : 'Archived'}
+                                </span>
+                              ) : readiness.valid ? (
+                                <span
+                                  title={readiness.warnings.join(' • ') || undefined}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                >
+                                  {lang === 'bn' ? 'সক্রিয়' : 'Active'}
+                                </span>
+                              ) : (
+                                <span
+                                  title={[...readiness.errors, ...readiness.warnings].join(' • ')}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                                >
+                                  {lang === 'bn' ? 'ড্রাফট' : 'Draft'}
+                                </span>
+                              )}
+                              {!p.isArchived && missingCost && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                                  {lang === 'bn' ? 'কস্ট নেই' : 'Missing Cost'}
+                                </span>
                               )}
                             </p>
                             <p className="text-xs text-[#64748B] font-mono">{p.sku} · {p.categoryName}</p>
@@ -2284,6 +2332,32 @@ export const AdminDashboardPage: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                  <select
+                    aria-label={lang === 'bn' ? 'পেমেন্ট স্ট্যাটাস ফিল্টার' : 'Payment status filter'}
+                    value={orderPaymentFilter}
+                    onChange={(e) => setOrderPaymentFilter(e.target.value as 'all' | OrderPaymentStatus)}
+                    className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                  >
+                    <option value="all">{lang === 'bn' ? 'সব পেমেন্ট স্ট্যাটাস' : 'All Payment States'}</option>
+                    <option value="unpaid_cod_pending">{lang === 'bn' ? 'বকেয়া COD' : 'COD Pending'}</option>
+                    <option value="verified_cod">{lang === 'bn' ? 'যাচাইকৃত COD' : 'COD Verified'}</option>
+                    <option value="paid">{lang === 'bn' ? 'পরিশোধিত' : 'Paid'}</option>
+                    <option value="refunded">{lang === 'bn' ? 'রিফান্ডকৃত' : 'Refunded'}</option>
+                  </select>
+                  <select
+                    aria-label={lang === 'bn' ? 'সাপ্লায়ার ফিল্টার' : 'Supplier filter'}
+                    value={orderSupplierFilter}
+                    onChange={(e) => setOrderSupplierFilter(e.target.value)}
+                    className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                  >
+                    <option value="all">{lang === 'bn' ? 'সব সাপ্লায়ার' : 'All Suppliers'}</option>
+                    {orderSupplierOptions.map((src) => (
+                      <option key={src} value={src}>
+                        {src}
+                      </option>
+                    ))}
+                    <option value="unmapped">{lang === 'bn' ? 'আনম্যাপড' : 'Unmapped'}</option>
+                  </select>
                 </div>
 
                 {filteredOrders.length === 0 ? (
@@ -2336,6 +2410,24 @@ export const AdminDashboardPage: React.FC = () => {
                                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                                   {formatOrderStatusLabel(order.status, lang)}
                                 </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                                  {order.paymentMethod} ·{' '}
+                                  {order.paymentStatus === 'paid'
+                                    ? lang === 'bn' ? 'সংগৃহীত' : 'Collected'
+                                    : order.paymentStatus === 'refunded'
+                                    ? lang === 'bn' ? 'রিফান্ড' : 'Refunded'
+                                    : order.paymentStatus === 'verified_cod'
+                                    ? lang === 'bn' ? 'যাচাইকৃত' : 'Verified'
+                                    : lang === 'bn' ? 'বকেয়া' : 'Pending'}
+                                </span>
+                                {order.items.some((item) => {
+                                  const match = products.find((p) => p.id === item.productId);
+                                  return !match || !match.supplierCost || match.supplierCost <= 0;
+                                }) && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                                    {lang === 'bn' ? 'কস্ট অজানা' : 'Missing Cost'}
+                                  </span>
+                                )}
                                 {order.stockDeductedManually && (
                                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
                                     {lang === 'bn' ? 'স্টক কাটা হয়েছে' : 'Stock Deducted'}
@@ -2430,6 +2522,61 @@ export const AdminDashboardPage: React.FC = () => {
                                   </ul>
                                 </div>
                               </div>
+
+                              {(() => {
+                                const finSnap = buildOrderFinancialSnapshot({
+                                  orderId: order.id,
+                                  orderNumber: order.orderNumber,
+                                  items: order.items.map((it) => {
+                                    const prod = productById.get(it.productId);
+                                    const unitCost =
+                                      prod && typeof prod.supplierCost === 'number' && prod.supplierCost > 0
+                                        ? bdtToPaisa(prod.supplierCost)
+                                        : null;
+                                    return {
+                                      productId: it.productId,
+                                      quantity: Math.max(1, Math.round(it.quantity || 1)),
+                                      sellingUnitPricePaisa: bdtToPaisa(Math.max(0, it.unitPrice || 0)),
+                                      supplierUnitCostPaisa: unitCost,
+                                    };
+                                  }),
+                                  discountPaisa: bdtToPaisa(Math.max(0, order.discountAmount || 0)),
+                                  couponCode: order.couponCode,
+                                  customerDeliveryChargePaisa: bdtToPaisa(Math.max(0, order.deliveryCharge || 0)),
+                                  deliveryCostPaisa: null,
+                                  orderStatus: toCanonicalOrderStatus(order.status),
+                                  paymentCollected: order.paymentStatus === 'paid',
+                                  nowIso: order.createdAt,
+                                });
+                                return (
+                                  <div className="rounded-xl border border-[#E2E8F0] bg-white p-3 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    <div>
+                                      <p className="text-[10px] text-[#64748B] font-semibold">Gross Revenue</p>
+                                      <p className="font-bold tabular-nums text-[#0F172A]">
+                                        {formatPaisaAsBDT(finSnap.grossRevenuePaisa)}
+                                      </p>
+                                    </div>
+                                    <div>
+                                      <p className="text-[10px] text-[#64748B] font-semibold">Supplier Cost</p>
+                                      <p className={`font-bold tabular-nums ${finSnap.hasMissingCost ? 'text-red-700' : 'text-[#0F172A]'}`}>
+                                        {finSnap.supplierCostPaisa === null ? 'Missing cost' : formatPaisaAsBDT(finSnap.supplierCostPaisa)}
+                                      </p>
+                                    </div>
+                                    <div>
+                                      <p className="text-[10px] text-[#64748B] font-semibold">Product Gross Profit</p>
+                                      <p className="font-bold tabular-nums text-[#0F766E]">
+                                        {finSnap.productGrossProfitPaisa === null || finSnap.productGrossProfitPaisa === undefined
+                                          ? 'Pending cost'
+                                          : formatPaisaAsBDT(finSnap.productGrossProfitPaisa)}
+                                      </p>
+                                    </div>
+                                    <div>
+                                      <p className="text-[10px] text-[#64748B] font-semibold">Actual Courier Cost</p>
+                                      <p className="font-semibold text-[#64748B]">Not recorded</p>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
 
                               {priceDiff && (
                                 <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
@@ -2734,26 +2881,7 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'supplier' && (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#0F172A]">ShopeMart Bangladesh — Manual Fulfillment</h2>
-                <p className="text-sm text-[#475569] mt-1">
-                  Live API integration is <strong>not configured</strong> in this zero-cost static Starter Tier deployment. No supplier credentials or automated endpoints are active in browser code.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#334155] space-y-1.5 leading-relaxed">
-                <p><strong>Current Workflow:</strong></p>
-                <ol className="list-decimal pl-5 space-y-1">
-                  <li>Open the <strong>Orders</strong> tab and review customer order requests marked <code className="font-mono">pending_manual_review</code>.</li>
-                  <li>Confirm live stock, supplier cost, and delivery charge manually with ShopeMart or your courier.</li>
-                  <li>Place the supplier order manually and record the reference ID in <strong>Manual Supplier Order Ref</strong>.</li>
-                  <li>Mark pricing verified, adjust stock in the <strong>Inventory</strong> tab, and update the order status.</li>
-                </ol>
-              </div>
-              <p className="text-xs text-[#64748B]">
-                Legacy server-side supplier adapter scaffolding remains isolated inside <code className="font-mono">server/services/supplier/</code> for a future paid/backend upgrade if ever approved.
-              </p>
-            </div>
+            <AdminSuppliersTab products={products} lang={lang} showToast={showToast} />
           )}
 
           {tab === 'settings' && (

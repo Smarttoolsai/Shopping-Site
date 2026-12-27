@@ -28,9 +28,16 @@ import type {
   OrderPaymentStatus,
   OrderStatus,
   ProductCostRecord,
+  ProductSupplierMappingRecord,
   PublicProduct,
   StoreSettings,
+  SupplierConfigRecord,
 } from '../types/commerce';
+import {
+  getDefaultSuppliers,
+  validateProductSupplierMapping,
+  validateSupplierConfig,
+} from './supplierHelpers';
 import { evaluateCoupon, type CouponEvaluationResult } from './coupons';
 import {
   buildDeterministicOrderId,
@@ -518,6 +525,16 @@ export async function checkIsAllowlistedAdmin(): Promise<boolean> {
 // ADMIN DATA OPERATIONS (All gated server-side by firestore.rules isAdmin())
 // ---------------------------------------------------------------------------
 
+function sanitizeSupplierSource(raw: unknown): ProductCostRecord['supplierSource'] {
+  if (typeof raw === 'string') {
+    const cleaned = raw.trim().toLowerCase();
+    if (/^[a-z0-9_-]{1,48}$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  return 'sample-local';
+}
+
 export async function adminFetchAllProducts(): Promise<AdminProduct[]> {
   const [prodSnap, costSnap] = await Promise.all([
     getDocs(query(collection(db, 'products'), limit(250))),
@@ -531,7 +548,7 @@ export async function adminFetchAllProducts(): Promise<AdminProduct[]> {
       supplierCost: Number(data.supplierCost || 0),
       applicableExpenses: Number(data.applicableExpenses || 0),
       supplierSku: typeof data.supplierSku === 'string' ? data.supplierSku : undefined,
-      supplierSource: data.supplierSource === 'shopemart-pending' ? 'shopemart-pending' : 'sample-local',
+      supplierSource: sanitizeSupplierSource(data.supplierSource),
     });
   }
   return prodSnap.docs
@@ -689,8 +706,7 @@ export async function adminSaveProduct(input: {
     applicableExpenses: Math.max(0, Math.round(Number(input.applicableExpenses) || 0)),
     supplierSku:
       typeof existingCostData?.supplierSku === 'string' ? existingCostData.supplierSku : undefined,
-    supplierSource:
-      existingCostData?.supplierSource === 'shopemart-pending' ? 'shopemart-pending' : 'sample-local',
+    supplierSource: sanitizeSupplierSource(existingCostData?.supplierSource),
     updatedAt: serverTimestamp(),
   });
 
@@ -1408,3 +1424,126 @@ export async function runNonDestructiveMigration(
 
   return report;
 }
+
+// ---------------------------------------------------------------------------
+// MULTI-SUPPLIER & PRODUCT SUPPLIER MAPPING (Admin-only; additive Phase 2A-2)
+// Falls back safely when proposed rules for these new collections are not yet
+// published in live Firebase Console.
+// ---------------------------------------------------------------------------
+
+export interface AdminSupplierLoadResult {
+  suppliers: SupplierConfigRecord[];
+  rulesPending: boolean;
+}
+
+export async function adminFetchSuppliers(): Promise<AdminSupplierLoadResult> {
+  try {
+    const snap = await getDocs(query(collection(db, 'suppliers'), limit(50)));
+    if (snap.empty) {
+      return { suppliers: getDefaultSuppliers(), rulesPending: false };
+    }
+    const loaded = snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return validateSupplierConfig({ ...data, id: d.id }, toIso(data.updatedAt));
+    });
+    const byId = new Map(loaded.map((s) => [s.id, s]));
+    for (const def of getDefaultSuppliers()) {
+      if (!byId.has(def.id)) {
+        byId.set(def.id, def);
+      }
+    }
+    return { suppliers: [...byId.values()], rulesPending: false };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { suppliers: getDefaultSuppliers(), rulesPending: true };
+    }
+    handleFirestoreError(err, OperationType.LIST, 'suppliers');
+  }
+}
+
+export async function adminSaveSupplier(
+  input: Record<string, unknown>
+): Promise<SupplierConfigRecord> {
+  const adminUid = auth.currentUser?.uid || 'admin';
+  const validated = validateSupplierConfig({ ...input, updatedBy: adminUid });
+  const payload = stripUndefined({
+    id: validated.id,
+    name: validated.name,
+    adapterKey: validated.adapterKey,
+    active: validated.active,
+    fulfillmentMode: validated.fulfillmentMode,
+    connectionState: validated.connectionState,
+    supportsCod: validated.supportsCod,
+    leadTimeDaysMin: validated.leadTimeDaysMin,
+    leadTimeDaysMax: validated.leadTimeDaysMax,
+    website: validated.website,
+    notes: validated.notes,
+    isBuiltIn: validated.isBuiltIn,
+    updatedBy: adminUid,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'suppliers', validated.id), payload);
+    return validated;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `suppliers/${validated.id}`);
+  }
+}
+
+export interface AdminMappingLoadResult {
+  mappings: ProductSupplierMappingRecord[];
+  rulesPending: boolean;
+}
+
+export async function adminFetchProductSupplierMappings(): Promise<AdminMappingLoadResult> {
+  try {
+    const snap = await getDocs(query(collection(db, 'productSupplierMappings'), limit(250)));
+    const mappings = snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return validateProductSupplierMapping(
+        { ...data, localProductId: d.id },
+        toIso(data.updatedAt)
+      );
+    });
+    return { mappings, rulesPending: false };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { mappings: [], rulesPending: true };
+    }
+    handleFirestoreError(err, OperationType.LIST, 'productSupplierMappings');
+  }
+}
+
+export async function adminSaveProductSupplierMapping(
+  input: Record<string, unknown>
+): Promise<ProductSupplierMappingRecord> {
+  const adminUid = auth.currentUser?.uid || 'admin';
+  const validated = validateProductSupplierMapping({ ...input, updatedBy: adminUid });
+  const payload = stripUndefined({
+    localProductId: validated.localProductId,
+    primarySupplierId: validated.primarySupplierId,
+    externalProductId: validated.externalProductId,
+    externalSku: validated.externalSku,
+    supplierCostPaisa: validated.supplierCostPaisa,
+    costOverridePaisa: validated.costOverridePaisa,
+    applicableExpensesPaisa: validated.applicableExpensesPaisa,
+    variantMappings: validated.variantMappings,
+    supplierActive: validated.supplierActive,
+    autoSyncStock: false,
+    autoSyncPrice: false,
+    syncStatus: validated.syncStatus,
+    updatedBy: adminUid,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'productSupplierMappings', validated.localProductId), payload);
+    return validated;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.WRITE,
+      `productSupplierMappings/${validated.localProductId}`
+    );
+  }
+}
+

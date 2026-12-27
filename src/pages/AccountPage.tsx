@@ -28,6 +28,7 @@ import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
+import { canCustomerCancelOrder, formatCanonicalStatusLabel } from '../utils/orderLifecycle';
 import type { Order } from '../types/commerce';
 
 const GoogleMark: React.FC = () => (
@@ -1122,7 +1123,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                               ))}
                             </ul>
                           </div>
-                          <div className="space-y-1 text-[#374151]">
+                          <div className="space-y-1.5 text-[#374151]">
                             <p className="font-bold text-[#131921]">
                               {lang === 'bn' ? 'ডেলিভারি ঠিকানা' : 'Delivery Address'}
                             </p>
@@ -1130,10 +1131,58 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                               {order.address.fullAddress}, {order.address.upazila}, {order.address.district},{' '}
                               {order.address.division}
                             </p>
-                            <p className="pt-1 text-[#565959]">
-                              {lang === 'bn' ? 'পেমেন্ট:' : 'Payment:'} Cash on Delivery (COD)
-                            </p>
+                            <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                                {lang === 'bn' ? 'ক্যাশ অন ডেলিভারি (COD)' : 'Cash on Delivery (COD)'} ·{' '}
+                                {order.paymentStatus === 'paid'
+                                  ? lang === 'bn' ? 'পরিশোধিত' : 'Paid'
+                                  : order.paymentStatus === 'refunded'
+                                  ? lang === 'bn' ? 'রিফান্ডকৃত' : 'Refunded'
+                                  : lang === 'bn' ? 'ডেলিভারিতে প্রদেয়' : 'Pay on Delivery'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                                {formatCanonicalStatusLabel(order.status, lang)}
+                              </span>
+                            </div>
                           </div>
+                        </div>
+
+                        {Array.isArray(order.statusHistory) && order.statusHistory.length > 0 && (
+                          <div className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs space-y-1.5">
+                            <p className="font-bold text-[#131921]">
+                              {lang === 'bn' ? 'অর্ডার অগ্রগতি' : 'Order Timeline'}
+                            </p>
+                            <ol className="space-y-1 text-[#475569]">
+                              {order.statusHistory
+                                .filter((entry) => entry.source !== 'supplier-api')
+                                .slice(-5)
+                                .map((entry, idx) => (
+                                  <li key={`${entry.timestamp}-${idx}`} className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span>
+                                      <strong className="text-[#0F172A]">
+                                        {formatCanonicalStatusLabel(entry.status, lang)}
+                                      </strong>
+                                      {entry.note ? ` — ${entry.note}` : ''}
+                                    </span>
+                                    <span className="text-[10px] text-[#64748B] shrink-0">
+                                      {new Date(entry.timestamp).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB')}
+                                    </span>
+                                  </li>
+                                ))}
+                            </ol>
+                          </div>
+                        )}
+
+                        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569] flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            {canCustomerCancelOrder(order.status)
+                              ? lang === 'bn'
+                                ? 'এই অর্ডারটি ডিসপ্যাচের আগে বাতিলের অনুরোধ করা যাবে — সহায়তার জন্য অর্ডার নম্বরসহ যোগাযোগ করুন।'
+                                : 'Eligible for cancellation before dispatch — contact support with your order number.'
+                              : lang === 'bn'
+                              ? 'অর্ডারটি প্রক্রিয়াকরণে বা পরবর্তী ধাপে আছে। যেকোনো সহায়তার জন্য অর্ডার ট্র্যাকিং বা সাপোর্টে যোগাযোগ করুন।'
+                              : 'Order has progressed past pre-dispatch cancellation. Check Order Tracking or contact support for help.'}
+                          </span>
                         </div>
 
                         <OrderReceiptsPanel

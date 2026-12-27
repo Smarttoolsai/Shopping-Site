@@ -25,6 +25,7 @@ export interface ProductVariant {
   type: 'color' | 'size' | 'edition';
   value: string;
   hex?: string;
+  active?: boolean;
 }
 
 export interface ProductSpec {
@@ -77,16 +78,26 @@ export interface PublicProduct {
   returnWindowDays: number;
   isSampleData: boolean;
   isArchived?: boolean;
+  status?: ProductStatus;
+  availability?: ProductAvailability;
   createdAt: string;
   updatedAt: string;
 }
+
+export type KnownSupplierSource =
+  | 'sample-local'
+  | 'manual'
+  | 'shopemart-pending'
+  | 'dropbazarbd-pending';
+
+export type SupplierSource = KnownSupplierSource | (string & {});
 
 export interface ProductCostRecord {
   id: string;
   supplierCost: number;
   applicableExpenses: number;
   supplierSku?: string;
-  supplierSource: 'sample-local' | 'shopemart-pending';
+  supplierSource: SupplierSource;
   updatedAt?: string;
 }
 
@@ -94,7 +105,7 @@ export interface AdminProduct extends PublicProduct {
   supplierCost: number;
   applicableExpenses: number;
   supplierSku?: string;
-  supplierSource: 'sample-local' | 'shopemart-pending';
+  supplierSource: SupplierSource;
 }
 
 export interface CartItem {
@@ -367,3 +378,353 @@ export interface AdminOverviewStats {
   totalEbooks?: number;
   totalContacts?: number;
 }
+
+// ---------------------------------------------------------------------------
+// MODULE 01 & 03: MULTI-SUPPLIER & PRODUCT SUPPLIER MAPPING
+// ---------------------------------------------------------------------------
+
+export type SupplierFulfillmentMode = 'manual' | 'assisted_manual' | 'api_pending' | 'api_disabled';
+
+export type SupplierConnectionState =
+  | 'manual_ready'
+  | 'not_configured'
+  | 'pending_backend_api'
+  | 'disabled';
+
+export interface SupplierConfigRecord {
+  id: string;
+  name: string;
+  adapterKey: 'manual' | 'shopemart' | 'dropbazarbd' | (string & {});
+  active: boolean;
+  fulfillmentMode: SupplierFulfillmentMode;
+  connectionState: SupplierConnectionState;
+  supportsCod: boolean;
+  leadTimeDaysMin: number;
+  leadTimeDaysMax: number;
+  website?: string;
+  notes?: string;
+  isBuiltIn?: boolean;
+  updatedBy?: string;
+  updatedAt: string;
+  createdAt?: string;
+}
+
+export interface VariantSupplierMapping {
+  localVariantId: string;
+  localVariantLabel: string;
+  externalVariantId?: string;
+  externalSku?: string;
+  supplierCostPaisaOverride?: number;
+}
+
+export interface ProductSupplierMappingRecord {
+  localProductId: string;
+  primarySupplierId: string;
+  externalProductId?: string;
+  externalSku?: string;
+  supplierCostPaisa: number;
+  costOverridePaisa?: number;
+  applicableExpensesPaisa?: number;
+  variantMappings: VariantSupplierMapping[];
+  supplierActive: boolean;
+  autoSyncStock: boolean;
+  autoSyncPrice: boolean;
+  syncStatus: 'manual' | 'unmapped' | 'pending_api' | 'disabled';
+  updatedBy?: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// MODULE 04: PRODUCT MANAGEMENT READINESS
+// ---------------------------------------------------------------------------
+
+export type ProductStatus = 'draft' | 'active' | 'archived';
+
+export type ProductAvailability =
+  | 'in_stock'
+  | 'low_stock'
+  | 'out_of_stock'
+  | 'manual_check';
+
+// ---------------------------------------------------------------------------
+// MODULE 05: INVENTORY MANAGEMENT
+// ---------------------------------------------------------------------------
+
+export interface InventoryRecord {
+  productId: string;
+  onHandQty: number;
+  reservedQty: number;
+  availableQty: number;
+  lowStockThreshold: number;
+  availability: ProductAvailability;
+  updatedBy?: string;
+  updatedAt: string;
+}
+
+export type InventoryMovementType =
+  | 'manual_adjustment'
+  | 'reservation_hold'
+  | 'reservation_release'
+  | 'reservation_expiry'
+  | 'order_deduct'
+  | 'return_restock';
+
+export interface InventoryMovementRecord {
+  id: string;
+  productId: string;
+  type: InventoryMovementType;
+  deltaQty: number;
+  onHandAfter: number;
+  reservedAfter: number;
+  orderId?: string;
+  reservationId?: string;
+  reason: string;
+  actorType: 'admin' | 'system' | 'customer';
+  actorId?: string;
+  createdAt: string;
+}
+
+export interface StockReservationRecord {
+  id: string;
+  orderId: string;
+  idempotencyKey: string;
+  items: Array<{ productId: string; variantId?: string; quantity: number }>;
+  status: 'active' | 'committed' | 'released' | 'expired';
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// MODULE 07 & 15: EXACT-MONEY PRICING & DELIVERY CHARGE CONFIG
+// ---------------------------------------------------------------------------
+
+export interface DeliveryChargeConfig {
+  currency: 'BDT';
+  insideDhakaPaisa: number;
+  outsideDhakaPaisa: number;
+  freeDeliveryEnabled: boolean;
+  freeDeliveryThresholdPaisa: number;
+  supplierDeliveryExpenseInsideDhakaPaisa: number;
+  supplierDeliveryExpenseOutsideDhakaPaisa: number;
+  ratesConfirmed: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface DeliveryChargeSnapshot {
+  zone: 'inside-dhaka' | 'outside-dhaka';
+  customerDeliveryChargePaisa: number;
+  supplierDeliveryExpensePaisa: number | null;
+  freeDeliveryApplied: boolean;
+  manualOverrideApplied: boolean;
+  overrideReason?: string;
+  overrideBy?: string;
+  currency: 'BDT';
+  version: number;
+}
+
+export interface PricingSnapshotItem {
+  productId: string;
+  variantId?: string;
+  variantLabel?: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unitPricePaisa: number;
+  lineTotalPaisa: number;
+}
+
+export interface PricingSnapshot {
+  currency: 'BDT';
+  items: PricingSnapshotItem[];
+  subtotalPaisa: number;
+  discountPaisa: number;
+  couponCode?: string;
+  deliveryChargePaisa: number;
+  totalPaisa: number;
+  amountDueNowPaisa: number;
+  codPayableOnDeliveryPaisa: number;
+  deliveryZone: 'inside-dhaka' | 'outside-dhaka';
+  freeDeliveryApplied: boolean;
+  calculatedAt: string;
+  version: number;
+}
+
+// ---------------------------------------------------------------------------
+// MODULE 09, 10, 16, 17: CANONICAL LIFECYCLE, FULFILLMENT, EVENTS, ADJUSTMENTS
+// ---------------------------------------------------------------------------
+
+export type CanonicalOrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'processing'
+  | 'ready_for_dispatch'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled'
+  | 'returned'
+  | 'failed';
+
+export type FulfillmentStatus =
+  | 'unassigned'
+  | 'manual_pending'
+  | 'supplier_placed'
+  | 'packed'
+  | 'dispatched'
+  | 'in_transit'
+  | 'delivered'
+  | 'cancelled'
+  | 'returned'
+  | 'failed';
+
+export interface FulfillmentRecord {
+  id: string;
+  orderId: string;
+  supplierId: string;
+  supplierOrderRef?: string;
+  courierName?: string;
+  trackingNumber?: string;
+  dispatchStatus: FulfillmentStatus;
+  deliveryStatus: 'pending' | 'in_transit' | 'delivered' | 'returned' | 'failed';
+  internalNotes?: string;
+  dispatchedAt?: string;
+  deliveredAt?: string;
+  updatedBy?: string;
+  updatedAt: string;
+}
+
+export type OrderEventActorType = 'customer' | 'admin' | 'system';
+
+export type OrderEventVisibility = 'customer' | 'admin_only';
+
+export type OrderEventCategory =
+  | 'status'
+  | 'fulfillment'
+  | 'payment'
+  | 'financial_adjustment'
+  | 'inventory'
+  | 'note';
+
+export interface OrderEventRecord {
+  id: string;
+  orderId: string;
+  category: OrderEventCategory;
+  visibility: OrderEventVisibility;
+  actorType: OrderEventActorType;
+  actorId?: string;
+  eventKey: string;
+  fromStatus?: string;
+  toStatus?: string;
+  message: string;
+  createdAt: string;
+}
+
+export type RefundStatus =
+  | 'none'
+  | 'pending_manual'
+  | 'processed_manual'
+  | 'rejected';
+
+export type FinancialAdjustmentType =
+  | 'refund'
+  | 'return_delivery_cost'
+  | 'delivery_expense_correction'
+  | 'supplier_cost_correction'
+  | 'cancellation_loss'
+  | 'partial_writeoff';
+
+export interface FinancialAdjustmentRecord {
+  id: string;
+  orderId: string;
+  type: FinancialAdjustmentType;
+  amountPaisa: number;
+  reason: string;
+  refundStatus?: RefundStatus;
+  idempotencyKey: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// MODULE 13 & 14: PRIVATE ORDER FINANCIAL SNAPSHOTS & P&L
+// ---------------------------------------------------------------------------
+
+export interface OrderFinancialSnapshotItem {
+  productId: string;
+  variantId?: string;
+  quantity: number;
+  sellingUnitPricePaisa: number;
+  lineRevenuePaisa: number;
+  supplierUnitCostPaisa: number | null;
+  lineSupplierCostPaisa: number | null;
+  missingCost: boolean;
+}
+
+export interface OrderFinancialSnapshot {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  currency: 'BDT';
+  calculationVersion: number;
+  items: OrderFinancialSnapshotItem[];
+  grossRevenuePaisa: number;
+  discountPaisa: number;
+  couponCode?: string;
+  couponImpactPaisa: number;
+  customerDeliveryChargePaisa: number;
+  netRevenuePaisa: number;
+  supplierCostPaisa: number | null;
+  deliveryCostPaisa: number | null;
+  refundAmountPaisa: number;
+  returnChargePaisa: number;
+  grossProfitPaisa: number | null;
+  productGrossProfitPaisa?: number | null;
+  deliveryMarginPaisa?: number | null;
+  netProfitPaisa: number | null;
+  hasMissingCost: boolean;
+  missingCostProductIds: string[];
+  appliedAdjustmentIds: string[];
+  paymentCollected: boolean;
+  orderStatus: CanonicalOrderStatus;
+  snapshotCreatedAt: string;
+  updatedAt: string;
+}
+
+export interface ReturnRequestRecord {
+  id: string;
+  orderId: string;
+  requestedBy: string;
+  reason: string;
+  status: 'requested' | 'approved' | 'rejected' | 'completed';
+  refundStatus: RefundStatus;
+  requestedRefundPaisa: number;
+  returnDeliveryCostPaisa: number | null;
+  restockItems: boolean;
+  adminNote?: string;
+  idempotencyKey: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProfitLossSummary {
+  currency: 'BDT';
+  totalOrders: number;
+  deliveredCollectedOrders: number;
+  pendingOrders: number;
+  cancelledOrders: number;
+  returnedOrders: number;
+  missingCostOrders: number;
+  grossRevenuePaisa: number;
+  netRevenuePaisa: number;
+  realizedRevenuePaisa: number;
+  totalSupplierCostPaisa: number;
+  totalDeliveryExpensePaisa: number;
+  totalRefundsPaisa: number;
+  totalReturnChargesPaisa: number;
+  pendingProfitPaisa: number;
+  realizedProfitPaisa: number;
+  cancelledOrderLossPaisa: number;
+  returnLossPaisa: number;
+}
+

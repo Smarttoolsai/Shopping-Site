@@ -1,0 +1,61 @@
+# BazarMart BD — Netlify Hosting Configuration
+# Keeps SPA routing, function routing, and security headers intact.
+# Note: Production-sensitive backend features remain disabled via feature flags by default.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Ensure Netlify Functions and /api/v2 routes are NEVER swallowed by SPA fallback.
+[[redirects]]
+  from = "/.netlify/functions/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/v2/health"
+  to = "/.netlify/functions/health"
+  status = 200
+
+[[redirects]]
+  from = "/api/v2/pricing/quote"
+  to = "/.netlify/functions/pricing-quote"
+  status = 200
+
+[[redirects]]
+  from = "/api/v2/orders/cancel"
+  to = "/.netlify/functions/orders-cancel"
+  status = 200
+
+[[redirects]]
+  from = "/api/v2/orders"
+  to = "/.netlify/functions/orders"
+  status = 200
+
+[[redirects]]
+  from = "/api/v2/admin/suppliers/status"
+  to = "/.netlify/functions/admin-suppliers-status"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "SAMEORIGIN"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

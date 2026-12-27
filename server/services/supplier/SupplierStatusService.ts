@@ -1,29 +1,35 @@
 import type { Order } from '../../../src/types/commerce';
-import { supplierService } from './SupplierService';
+import { supplierRegistry, type SupplierRegistry } from './SupplierRegistry';
 
 export interface SupplierStatusSyncResult {
+  supplierId: string;
   updated: boolean;
-  status: 'not_configured' | 'requires_spec_confirmation';
+  status: 'not_configured' | 'requires_spec_confirmation' | 'failed';
   message: string;
 }
 
 /**
- * Integration-ready adapter for retrieving verified order statuses from ShopeMart Bangladesh.
+ * SERVER-SIDE ONLY: Provider-independent order status polling coordinator.
+ * Never makes external network calls while provider specs remain unverified.
  */
 export class SupplierStatusService {
-  async checkOrderStatus(order: Order): Promise<SupplierStatusSyncResult> {
-    if (!supplierService.isConfigured()) {
-      return {
-        updated: false,
-        status: 'not_configured',
-        message: `Order ${order.orderNumber} cannot poll ShopeMart because API credentials are not configured.`,
-      };
-    }
+  private readonly registry: SupplierRegistry;
+
+  constructor(registry: SupplierRegistry = supplierRegistry) {
+    this.registry = registry;
+  }
+
+  async checkOrderStatus(
+    order: Order,
+    supplierId = 'manual'
+  ): Promise<SupplierStatusSyncResult> {
+    const adapter = this.registry.getAdapterOrManual(supplierId);
+    const res = await adapter.getOrderStatus(order);
     return {
-      updated: false,
-      status: 'requires_spec_confirmation',
-      message:
-        'Verify official ShopeMart order status endpoint documentation before enabling automated status polling.',
+      supplierId: adapter.id,
+      updated: res.updated,
+      status: res.status,
+      message: res.message,
     };
   }
 }

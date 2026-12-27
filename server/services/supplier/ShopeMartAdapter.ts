@@ -68,6 +68,7 @@ export interface ShopeMartErrorDetails {
 }
 
 export interface SupplierAdapter {
+  readonly id: string;
   readonly name: string;
   isConfigured(): boolean;
   getMissingEnvVars(): string[];
@@ -105,6 +106,7 @@ export function readShopeMartConfigFromEnv(env: NodeJS.ProcessEnv = process.env)
 }
 
 export class ShopeMartAdapter implements SupplierAdapter {
+  readonly id = 'shopemart';
   readonly name = 'ShopeMart Bangladesh';
   private readonly submittedIdempotencyKeys = new Map<string, string>();
   private readonly configProvider: () => ShopeMartConfig;

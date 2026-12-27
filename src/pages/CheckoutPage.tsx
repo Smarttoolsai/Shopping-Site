@@ -31,6 +31,10 @@ import { buildWhatsAppUrl } from '../config/siteConfig';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
 import type { ParsedBangladeshAddress } from '../utils/addressParser';
 import { toCustomerSafeError } from '../utils/authErrors';
+import {
+  isSecureCheckoutClientEnabled,
+  submitSecureCodOrderRequest,
+} from '../utils/secureCheckoutClient';
 
 const IDEMPOTENCY_STORAGE_KEY = 'bazarmart_pending_order_key_v1';
 
@@ -330,35 +334,73 @@ export const CheckoutPage: React.FC = () => {
     const idempotencyKey = getOrCreateIdempotencyKey();
 
     try {
-      const { order, duplicatePrevented } = await submitCustomerOrderRequest({
-        ownerId: firebaseUser.uid,
-        customerName: form.fullName,
-        mobile: form.mobile,
-        email: form.email || undefined,
-        address: {
-          division: form.division,
-          district: form.district,
-          upazila: form.upazila,
-          fullAddress,
-          instructions: instructions || undefined,
-        },
-        items: liveCart.map((it) => ({
-          productId: it.productId,
-          sku: it.productId,
-          name: it.name,
-          variantLabel: it.variantLabel,
-          quantity: it.quantity,
-          unitPrice: it.sellingPrice,
-          lineTotal: it.sellingPrice * it.quantity,
-          imageUrl: it.imageUrl,
-        })),
-        estimatedSubtotal: totals.subtotal,
-        estimatedDeliveryCharge: totals.deliveryCharge,
-        estimatedDiscountAmount: activeCoupon?.discountAmount || 0,
-        deliveryZone: zone,
-        couponCode: activeCoupon?.code || undefined,
-        idempotencyKey,
-      });
+      let order;
+      let duplicatePrevented = false;
+
+      if (isSecureCheckoutClientEnabled()) {
+        // Trusted server-side checkout path: send minimal payload ONLY (no client prices/totals).
+        // Never fall back to legacy client-side Firestore order writes if this endpoint fails.
+        const idToken = await firebaseUser.getIdToken();
+        const imageMap = new Map(liveCart.map((it) => [it.productId, it.imageUrl]));
+        const result = await submitSecureCodOrderRequest(
+          idToken,
+          {
+            items: liveCart.map((it) => ({
+              productId: it.productId,
+              ...(it.variantId ? { variantId: it.variantId } : {}),
+              quantity: it.quantity,
+            })),
+            deliveryZone: zone,
+            ...(activeCoupon?.code ? { couponCode: activeCoupon.code } : {}),
+            customerName: form.fullName,
+            mobile: form.mobile,
+            ...(form.email ? { email: form.email } : {}),
+            address: {
+              division: form.division,
+              district: form.district,
+              upazila: form.upazila,
+              fullAddress,
+              ...(instructions ? { instructions } : {}),
+            },
+            idempotencyKey,
+          },
+          imageMap
+        );
+        order = result.order;
+        duplicatePrevented = result.duplicatePrevented;
+      } else {
+        const result = await submitCustomerOrderRequest({
+          ownerId: firebaseUser.uid,
+          customerName: form.fullName,
+          mobile: form.mobile,
+          email: form.email || undefined,
+          address: {
+            division: form.division,
+            district: form.district,
+            upazila: form.upazila,
+            fullAddress,
+            instructions: instructions || undefined,
+          },
+          items: liveCart.map((it) => ({
+            productId: it.productId,
+            sku: it.productId,
+            name: it.name,
+            variantLabel: it.variantLabel,
+            quantity: it.quantity,
+            unitPrice: it.sellingPrice,
+            lineTotal: it.sellingPrice * it.quantity,
+            imageUrl: it.imageUrl,
+          })),
+          estimatedSubtotal: totals.subtotal,
+          estimatedDeliveryCharge: totals.deliveryCharge,
+          estimatedDiscountAmount: activeCoupon?.discountAmount || 0,
+          deliveryZone: zone,
+          couponCode: activeCoupon?.code || undefined,
+          idempotencyKey,
+        });
+        order = result.order;
+        duplicatePrevented = result.duplicatePrevented;
+      }
 
       clearPendingIdempotencyKey();
       setLastCreatedOrder(order);

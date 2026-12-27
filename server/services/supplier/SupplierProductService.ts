@@ -1,31 +1,42 @@
-import { supplierService } from './SupplierService';
+import { supplierRegistry, type SupplierRegistry } from './SupplierRegistry';
 
 export interface SupplierSyncResult {
+  supplierId: string;
   executed: boolean;
   status: 'not_configured' | 'requires_spec_confirmation';
   message: string;
 }
 
 /**
- * Integration-ready adapter for syncing products from ShopeMart Bangladesh.
- * Intentionally does NOT fabricate undocumented endpoints, auth headers, or payloads.
+ * SERVER-SIDE ONLY: Provider-independent catalog sync adapter.
+ * Intentionally does NOT call external APIs or fabricate undocumented payloads.
  */
 export class SupplierProductService {
-  async syncCatalog(): Promise<SupplierSyncResult> {
-    if (!supplierService.isConfigured()) {
+  private readonly registry: SupplierRegistry;
+
+  constructor(registry: SupplierRegistry = supplierRegistry) {
+    this.registry = registry;
+  }
+
+  async syncCatalog(supplierId = 'manual'): Promise<SupplierSyncResult> {
+    const adapter = this.registry.getAdapterOrManual(supplierId);
+    if (!adapter.isConfigured()) {
       return {
+        supplierId: adapter.id,
         executed: false,
         status: 'not_configured',
-        message:
-          'ShopeMart API credentials are missing. Catalog synchronization is disabled; manage sample/local products in Admin.',
+        message: `${adapter.name} API credentials are missing. Catalog synchronization is disabled; manage products in Admin.`,
       };
     }
 
     return {
+      supplierId: adapter.id,
       executed: false,
       status: 'requires_spec_confirmation',
       message:
-        'Credentials are present, but official ShopeMart endpoint mappings must be verified from the official documentation before live syncing is enabled.',
+        adapter.id === 'manual'
+          ? 'Manual fulfillment manages products locally inside BazarMart BD Admin.'
+          : `${adapter.name} official endpoint mappings must be verified before live catalog syncing is enabled.`,
     };
   }
 }
