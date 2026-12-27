@@ -2,15 +2,25 @@
 // STATUS: PROPOSED / DRAFT ONLY — NOT DEPLOYED. LIVE `firestore.rules` IS UNMODIFIED.
 //
 // Includes:
-//   - All 10 existing collections with hardened validation (products image URLs,
-//     coupon <= 100% cap, order estimate arithmetic & history caps, contact mobile lock)
+//   - All 10 existing collections with hardened validation (all 6 product image URLs,
+//     coupon <= 100% cap, order create & admin update arithmetic, status transitions,
+//     verifiedBy authenticity, pricingVerified gate for Confirmed/Delivered, contact mobile lock)
 //   - Section 11: Immutable Digital Receipts (/receipts/{receiptId}) cross-checked
-//     against live /orders/{orderId} document (ownerId, orderNumber, deliveryZone,
-//     paymentMethod, paymentStatus, status, and verified/effective total)
+//     against live /orders/{orderId} document (ownerId, orderNumber, customer identity/address,
+//     amounts, couponCode, deliveryZone, paymentMethod, paymentStatus, status, pricingVerified,
+//     items.size(), and items[0] snapshot equality)
 //   - Optional commented /orderPrivateNotes/{orderId} proposal for future internal notes
 //
+// KNOWN FIRESTORE RULES LIMITATIONS (documented honestly):
+//   - Rules cannot loop over dynamic arrays; orders.items (<=30) and receipts.items (<=100)
+//     validate element [0] and total array length. Full per-item verification for multi-item
+//     orders requires trusted server-side logic (e.g., Cloud Functions / Admin SDK on Blaze).
+//   - products.images is capped at 6 elements, so all indices [0..5] are validated explicitly.
+//   - Public /contactSubmissions create has schema bounds but no rate limiting/App Check
+//     enforcement in rules alone (enable Firebase App Check in Console before broad launch).
+//
 // Review carefully (diff against `firestore.rules`), run ESLint + Emulator tests
-// on a machine with Java 11+, then manually approve & deploy.
+// in CI or on a machine with Java 17+, then manually approve & deploy.
 
 rules_version = '2';
 service cloud.firestore {
@@ -170,6 +180,10 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidProductImage(img) {
+      return img is map && (!('url' in img) || isValidOptionalUrl(img.url));
+    }
+
     // Validation Blueprint: PublicProduct (NO private supplier costs/SKUs/sources!)
     function isValidProduct(data, productId) {
       return data.keys().hasAll(['id', 'slug', 'name', 'categorySlug', 'sellingPrice', 'stock', 'isArchived']) &&
@@ -200,10 +214,12 @@ service cloud.firestore {
         (!('images' in data) || (
           data.images is list &&
           data.images.size() <= 6 &&
-          (data.images.size() == 0 || (
-            data.images[0] is map &&
-            (!('url' in data.images[0]) || isValidOptionalUrl(data.images[0].url))
-          ))
+          (data.images.size() < 1 || isValidProductImage(data.images[0])) &&
+          (data.images.size() < 2 || isValidProductImage(data.images[1])) &&
+          (data.images.size() < 3 || isValidProductImage(data.images[2])) &&
+          (data.images.size() < 4 || isValidProductImage(data.images[3])) &&
+          (data.images.size() < 5 || isValidProductImage(data.images[4])) &&
+          (data.images.size() < 6 || isValidProductImage(data.images[5]))
         )) &&
         (!('tags' in data) || (data.tags is list && data.tags.size() <= 5)) &&
         (!('features' in data) || (data.features is list && data.features.size() <= 12)) &&
@@ -321,6 +337,7 @@ service cloud.firestore {
         item.quantity is number && item.quantity >= 1 && item.quantity <= 99 &&
         isNonNegNumber(item.unitPrice, 10000000) &&
         isNonNegNumber(item.lineTotal, 100000000) &&
+        item.lineTotal == item.unitPrice * item.quantity &&
         (!('variantLabel' in item) || (item.variantLabel is string && item.variantLabel.size() <= 80)) &&
         isValidOptionalUrl(item.imageUrl);
     }
@@ -344,7 +361,7 @@ service cloud.firestore {
           'supplierSyncStatus', 'stockDeductedManually', 'statusHistory',
           'idempotencyKey', 'createdAt', 'updatedAt'
         ]) &&
-        data.id is string && isValidId(data.id) && data.id == orderId &&
+        data.id is string && isValidId(data.id) && data.id.size() <= 105 && data.id == orderId &&
         data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
         data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
         data.customerId is string && data.customerId == request.auth.uid &&
@@ -390,6 +407,17 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    // Allowed server-side order status transitions (mirrors src/utils/orderWorkflow.ts)
+    function isAllowedOrderStatusTransition(fromStatus, toStatus) {
+      return fromStatus == toStatus ||
+        (fromStatus == 'pending_manual_review' && toStatus in ['Confirmed', 'Cancelled']) ||
+        (fromStatus == 'Pending' && toStatus in ['pending_manual_review', 'Confirmed', 'Cancelled']) ||
+        (fromStatus == 'Confirmed' && toStatus in ['Processing', 'Cancelled']) ||
+        (fromStatus == 'Processing' && toStatus in ['Shipped', 'Cancelled']) ||
+        (fromStatus == 'Shipped' && toStatus in ['Delivered', 'Returned']) ||
+        (fromStatus == 'Delivered' && toStatus == 'Returned');
+    }
+
     // Validation Blueprint: Order update (enabled admin only — manual review & verification)
     function isValidAdminOrderUpdate(data) {
       return data.status in ['pending_manual_review', 'Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Returned'] &&
@@ -401,11 +429,37 @@ service cloud.firestore {
         isNonNegNumber(data.deliveryCharge, 100000) &&
         isNonNegNumber(data.discountAmount, 100000000) &&
         isNonNegNumber(data.total, 100000000) &&
+        data.discountAmount <= data.subtotal &&
+        data.total == data.subtotal + data.deliveryCharge - data.discountAmount &&
         (!('verifiedSubtotal' in data) || isNonNegNumber(data.verifiedSubtotal, 100000000)) &&
         (!('verifiedDeliveryCharge' in data) || isNonNegNumber(data.verifiedDeliveryCharge, 100000)) &&
         (!('verifiedDiscountAmount' in data) || isNonNegNumber(data.verifiedDiscountAmount, 100000000)) &&
         (!('verifiedTotal' in data) || isNonNegNumber(data.verifiedTotal, 100000000)) &&
-        data.statusHistory is list && data.statusHistory.size() <= 25 &&
+        (!(
+          'verifiedSubtotal' in data &&
+          'verifiedDeliveryCharge' in data &&
+          'verifiedDiscountAmount' in data &&
+          'verifiedTotal' in data
+        ) || (
+          data.verifiedDiscountAmount <= data.verifiedSubtotal &&
+          data.verifiedTotal == data.verifiedSubtotal + data.verifiedDeliveryCharge - data.verifiedDiscountAmount
+        )) &&
+        (!(data.status in ['Confirmed', 'Processing', 'Shipped', 'Delivered']) || data.pricingVerified == true) &&
+        (data.pricingVerified != true || (
+          'verifiedSubtotal' in data &&
+          'verifiedDeliveryCharge' in data &&
+          'verifiedDiscountAmount' in data &&
+          'verifiedTotal' in data &&
+          data.subtotal == data.verifiedSubtotal &&
+          data.deliveryCharge == data.verifiedDeliveryCharge &&
+          data.discountAmount == data.verifiedDiscountAmount &&
+          data.total == data.verifiedTotal &&
+          'verifiedBy' in data &&
+          data.verifiedBy is string &&
+          data.verifiedBy.size() >= 1 &&
+          data.verifiedBy.size() <= 128
+        )) &&
+        data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 25 &&
         (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 128)) &&
         (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 40)) &&
         (!('adminReviewNote' in data) || (data.adminReviewNote is string && data.adminReviewNote.size() <= 400)) &&
@@ -492,7 +546,8 @@ service cloud.firestore {
         (!('variantLabel' in item) || (item.variantLabel is string && item.variantLabel.size() <= 80)) &&
         item.quantity is number && item.quantity >= 1 && item.quantity <= 999 &&
         isNonNegNumber(item.unitPrice, 10000000) &&
-        isNonNegNumber(item.lineTotal, 100000000);
+        isNonNegNumber(item.lineTotal, 100000000) &&
+        item.lineTotal == item.unitPrice * item.quantity;
     }
 
     // Validation Blueprint: Immutable OrderReceipt (/receipts/{receiptId})
@@ -563,13 +618,33 @@ service cloud.firestore {
         exists(orderPath) &&
         orderData.ownerId == data.ownerId &&
         orderData.orderNumber == data.orderNumber &&
+        orderData.customerName == data.customerName &&
+        orderData.mobile == data.customerMobile &&
+        data.get('customerEmail', '') == orderData.get('email', '') &&
+        orderData.address.division == data.deliveryAddress.division &&
+        orderData.address.district == data.deliveryAddress.district &&
+        orderData.address.upazila == data.deliveryAddress.upazila &&
+        orderData.address.fullAddress == data.deliveryAddress.fullAddress &&
+        orderData.address.get('instructions', '') == data.deliveryAddress.get('instructions', '') &&
         orderData.deliveryZone == data.deliveryZone &&
         orderData.paymentMethod == data.paymentMethod &&
         orderData.paymentStatus == data.paymentStatus &&
         orderData.status == data.orderStatus &&
-        ((orderData.pricingVerified == true && 'verifiedTotal' in orderData)
-          ? orderData.verifiedTotal == data.total
-          : orderData.total == data.total);
+        orderData.pricingVerified == true &&
+        data.pricingVerified == true &&
+        data.get('couponCode', '') == orderData.get('couponCode', '') &&
+        orderData.get('verifiedSubtotal', orderData.subtotal) == data.subtotal &&
+        orderData.get('verifiedDiscountAmount', orderData.get('discountAmount', 0)) == data.discountAmount &&
+        orderData.get('verifiedDeliveryCharge', orderData.deliveryCharge) == data.deliveryCharge &&
+        orderData.get('verifiedTotal', orderData.total) == data.total &&
+        orderData.items.size() == data.items.size() &&
+        data.items[0].productId == orderData.items[0].productId &&
+        data.items[0].sku == orderData.items[0].sku &&
+        data.items[0].name == orderData.items[0].name &&
+        data.items[0].quantity == orderData.items[0].quantity &&
+        data.items[0].unitPrice == orderData.items[0].unitPrice &&
+        data.items[0].lineTotal == orderData.items[0].lineTotal &&
+        data.items[0].get('variantLabel', '') == orderData.items[0].get('variantLabel', '');
     }
 
     // -----------------------------------------------------------------------
@@ -700,6 +775,11 @@ service cloud.firestore {
       allow update: if isAdmin() &&
         isValidId(orderId) &&
         isValidAdminOrderUpdate(incoming()) &&
+        isAllowedOrderStatusTransition(existing().status, incoming().status) &&
+        (!('verifiedBy' in incoming()) ||
+          incoming().verifiedBy == request.auth.uid ||
+          (existing().get('pricingVerified', false) == true &&
+            incoming().verifiedBy == existing().get('verifiedBy', ''))) &&
         incoming().ownerId == existing().ownerId &&
         incoming().customerId == existing().customerId &&
         incoming().orderNumber == existing().orderNumber &&

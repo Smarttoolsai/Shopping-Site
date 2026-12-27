@@ -925,11 +925,23 @@ export async function adminUpdateOrderReview(
     );
   }
 
+  const nextPricingVerified = updates.pricingVerified ?? order.pricingVerified ?? false;
+  const requiresVerifiedPricing =
+    updates.status === 'Confirmed' ||
+    updates.status === 'Processing' ||
+    updates.status === 'Shipped' ||
+    updates.status === 'Delivered';
+  if (requiresVerifiedPricing && !nextPricingVerified) {
+    throw new Error(
+      `Pricing verification is required before changing order status to "${updates.status}".`
+    );
+  }
+
   const adminUid = auth.currentUser?.uid || 'admin';
   const adminActor = auth.currentUser?.email || adminUid.slice(0, 10);
   const rawNote =
     updates.adminReviewNote?.trim() ||
-    (updates.pricingVerified
+    (nextPricingVerified
       ? `Manually verified. Status set to ${updates.status}.`
       : `Status updated to ${updates.status}.`);
   const stampedNote = formatAuditHistoryNote(rawNote, adminActor);
@@ -951,12 +963,24 @@ export async function adminUpdateOrderReview(
   const vSub = typeof updates.verifiedSubtotal === 'number' ? Math.max(0, Math.round(updates.verifiedSubtotal)) : order.verifiedSubtotal;
   const vDel = typeof updates.verifiedDeliveryCharge === 'number' ? Math.max(0, Math.round(updates.verifiedDeliveryCharge)) : order.verifiedDeliveryCharge;
   const vDisc = typeof updates.verifiedDiscountAmount === 'number' ? Math.max(0, Math.round(updates.verifiedDiscountAmount)) : order.verifiedDiscountAmount;
+  if (typeof vSub === 'number' && typeof vDisc === 'number' && vDisc > vSub) {
+    throw new Error('Discount amount cannot exceed subtotal.');
+  }
   const vTot =
     typeof updates.verifiedTotal === 'number'
       ? Math.max(0, Math.round(updates.verifiedTotal))
       : typeof vSub === 'number' && typeof vDel === 'number'
       ? Math.max(0, vSub + vDel - (vDisc || 0))
       : order.verifiedTotal;
+  if (
+    typeof vSub === 'number' &&
+    typeof vDel === 'number' &&
+    typeof vDisc === 'number' &&
+    typeof vTot === 'number' &&
+    vTot !== vSub + vDel - vDisc
+  ) {
+    throw new Error('Total must equal subtotal + delivery charge - discount.');
+  }
 
   const shouldUseStockTx = stockAction !== 'none' && qtyByProduct.size > 0;
 
@@ -1019,8 +1043,11 @@ export async function adminUpdateOrderReview(
           finalHistoryNote = formatAuditHistoryNote(`${rawNote} (stock released)`, adminActor);
         }
 
+        const liveHistory = Array.isArray(liveOrder.statusHistory)
+          ? (liveOrder.statusHistory as Order['statusHistory'])
+          : order.statusHistory;
         const nextHistory = [
-          ...order.statusHistory.slice(-19),
+          ...liveHistory.slice(-19),
           {
             status: updates.status,
             timestamp: new Date().toISOString(),

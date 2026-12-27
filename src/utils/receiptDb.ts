@@ -141,6 +141,9 @@ export async function adminEnsureReceiptForOrder(
     };
   } catch (err) {
     if (isPermissionDeniedError(err)) {
+      console.warn(
+        `[Receipts] Permission denied when persisting ${stage} receipt for order ${order.id}; returning unsaved preview.`
+      );
       const language =
         preferredLangOverride || (await adminFetchCustomerPreferredLanguage(order.ownerId || order.customerId));
       const fallback = createReceiptSnapshotFromOrder(order, stage, {
@@ -159,19 +162,22 @@ export async function adminEnsureReceiptForOrder(
 
 export interface FetchOrderReceiptsResult {
   receipts: OrderReceipt[];
+  persistedReceiptIds: string[];
   rulesPending: boolean;
 }
 
 /**
  * Fetches persisted immutable receipts for an order. Falls back safely to read-only
  * verified order snapshots when `/receipts` rules have not been deployed yet.
+ * Tracks `persistedReceiptIds` so UI accurately distinguishes saved official receipts
+ * from unsaved derived previews.
  */
 export async function fetchOrderReceiptsForOrder(
   order: Order,
   options: { isAdmin?: boolean; fallbackLanguage?: ReceiptLanguage } = {}
 ): Promise<FetchOrderReceiptsResult> {
   if (!canIssueReceipt(order.status, 'confirmation') && !canIssueReceipt(order.status, 'delivery')) {
-    return { receipts: [], rulesPending: false };
+    return { receipts: [], persistedReceiptIds: [], rulesPending: false };
   }
 
   const ownerId = String(order.ownerId || order.customerId || '').trim();
@@ -189,6 +195,7 @@ export async function fetchOrderReceiptsForOrder(
     const list = snap.docs
       .map((d) => mapReceiptDoc(d.id, d.data()))
       .sort((a, b) => (a.stage === b.stage ? 0 : a.stage === 'confirmation' ? -1 : 1));
+    const persistedReceiptIds = list.map((r) => r.id);
 
     // If order is eligible for a stage that wasn't saved yet, supplement with derived view without mutating DB
     const existingStages = new Set(list.map((r) => r.stage));
@@ -199,16 +206,22 @@ export async function fetchOrderReceiptsForOrder(
       }
     }
 
-    return { receipts: list, rulesPending: false };
+    return { receipts: list, persistedReceiptIds, rulesPending: false };
   } catch (err) {
     if (isPermissionDeniedError(err)) {
+      console.warn(
+        `[Receipts] Permission denied when reading receipts for order ${order.id}; showing unsaved preview.`
+      );
       return {
         receipts: deriveFallbackReceiptsFromOrder(order, options.fallbackLanguage || 'bn'),
+        persistedReceiptIds: [],
         rulesPending: true,
       };
     }
+    console.error(`[Receipts] Failed to fetch receipts for order ${order.id}:`, err);
     return {
       receipts: deriveFallbackReceiptsFromOrder(order, options.fallbackLanguage || 'bn'),
+      persistedReceiptIds: [],
       rulesPending: false,
     };
   }
@@ -216,13 +229,16 @@ export async function fetchOrderReceiptsForOrder(
 
 export async function adminFetchAllReceiptsMap(): Promise<{
   byOrderId: Record<string, OrderReceipt[]>;
+  persistedReceiptIds: string[];
   rulesPending: boolean;
 }> {
   try {
     const snap = await getDocs(query(collection(db, 'receipts'), limit(500)));
     const byOrderId: Record<string, OrderReceipt[]> = {};
+    const persistedReceiptIds: string[] = [];
     for (const docSnap of snap.docs) {
       const receipt = mapReceiptDoc(docSnap.id, docSnap.data());
+      persistedReceiptIds.push(receipt.id);
       if (!byOrderId[receipt.orderId]) {
         byOrderId[receipt.orderId] = [];
       }
@@ -231,8 +247,13 @@ export async function adminFetchAllReceiptsMap(): Promise<{
     for (const key of Object.keys(byOrderId)) {
       byOrderId[key].sort((a, b) => (a.stage === b.stage ? 0 : a.stage === 'confirmation' ? -1 : 1));
     }
-    return { byOrderId, rulesPending: false };
+    return { byOrderId, persistedReceiptIds, rulesPending: false };
   } catch (err) {
-    return { byOrderId: {}, rulesPending: isPermissionDeniedError(err) };
+    if (isPermissionDeniedError(err)) {
+      console.warn('[Receipts] Permission denied when listing /receipts; rules may not be deployed yet.');
+      return { byOrderId: {}, persistedReceiptIds: [], rulesPending: true };
+    }
+    console.error('[Receipts] Failed to list /receipts:', err);
+    return { byOrderId: {}, persistedReceiptIds: [], rulesPending: false };
   }
 }

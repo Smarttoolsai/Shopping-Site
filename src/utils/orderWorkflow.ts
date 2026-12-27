@@ -45,13 +45,13 @@ export function buildDeterministicOrderId(ownerId: string, idempotencyKey: strin
   const safeUid = ownerId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) || 'user';
   const safeKey = idempotencyKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   if (safeKey.length >= 8) {
-    const candidate = `ord_${safeUid}_${safeKey}`.slice(0, 120);
+    const candidate = `ord_${safeUid}_${safeKey}`.slice(0, 105);
     if (isSafeDocumentId(candidate)) {
       return candidate;
     }
   }
   const fallback = `ord_${safeUid}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  return fallback.slice(0, 120);
+  return fallback.slice(0, 105);
 }
 
 /**

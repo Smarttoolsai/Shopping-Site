@@ -9,7 +9,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "lint:rules": "npx eslint firestore.rules PROPOSED_receipts_firestore.rules DRAFT_firestore.rules",
+    "test": "npx tsx --test firestore.rules.test.ts src/utils/receiptEngine.test.ts src/utils/orderWorkflow.test.ts src/utils/validation.test.ts src/utils/commerce.test.ts src/utils/authErrors.test.ts src/utils/addressParser.test.ts server/services/supplier/ShopeMartAdapter.test.ts",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-bazarmart-bd \"npx tsx --test firestore.rules.emulator.test.ts\""
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -29,6 +32,7 @@
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",

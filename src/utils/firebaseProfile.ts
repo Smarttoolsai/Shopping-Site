@@ -221,3 +221,28 @@ export async function deleteFirebaseAddress(
   }
   return loadFirebaseAddresses(uid);
 }
+
+/**
+ * Deletes all saved address documents under /users/{uid}/addresses before removing
+ * /users/{uid} so no orphaned address documents remain after account deletion.
+ */
+export async function deleteCustomerProfileWithAddresses(uid: string): Promise<number> {
+  if (!isSafeId(uid)) {
+    throw new Error('Invalid user identifier.');
+  }
+  const addresses = await loadFirebaseAddresses(uid);
+  const { writeBatch } = await import('firebase/firestore');
+  const batch = writeBatch(db);
+  for (const addr of addresses) {
+    if (isSafeId(addr.id)) {
+      batch.delete(doc(db, 'users', uid, 'addresses', addr.id));
+    }
+  }
+  batch.delete(doc(db, 'users', uid));
+  try {
+    await batch.commit();
+    return addresses.length;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}`);
+  }
+}

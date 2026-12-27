@@ -26,6 +26,7 @@
     ]
   },
   "firestore": {
+    "database": "ai-studio-bazarmartbd-ae3b439f-7ecf-45d1-8ac8-217acdd75ac4",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },

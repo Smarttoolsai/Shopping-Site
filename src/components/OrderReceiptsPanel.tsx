@@ -17,6 +17,7 @@ interface OrderReceiptsPanelProps {
   preferredAccountLang?: ReceiptLanguage;
   isAdmin?: boolean;
   preloadedReceipts?: OrderReceipt[];
+  preloadedPersistedIds?: string[];
   preloadedRulesPending?: boolean;
   onToast?: (message: string, type: 'success' | 'error' | 'info') => void;
 }
@@ -27,10 +28,12 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
   preferredAccountLang,
   isAdmin = false,
   preloadedReceipts,
+  preloadedPersistedIds,
   preloadedRulesPending = false,
   onToast,
 }) => {
   const [receipts, setReceipts] = useState<OrderReceipt[]>(preloadedReceipts || []);
+  const [persistedIds, setPersistedIds] = useState<string[]>(preloadedPersistedIds || []);
   const [rulesPending, setRulesPending] = useState(preloadedRulesPending);
   const [loading, setLoading] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<OrderReceipt | null>(null);
@@ -41,11 +44,13 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
   useEffect(() => {
     if (preloadedReceipts) {
       setReceipts(preloadedReceipts);
+      setPersistedIds(preloadedPersistedIds || []);
       setRulesPending(preloadedRulesPending);
       return;
     }
     if (!hasConfirmation && !hasDelivery) {
       setReceipts([]);
+      setPersistedIds([]);
       return;
     }
     let active = true;
@@ -57,11 +62,13 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
       .then((res) => {
         if (!active) return;
         setReceipts(res.receipts);
+        setPersistedIds(res.persistedReceiptIds);
         setRulesPending(res.rulesPending);
       })
       .catch(() => {
         if (!active) return;
         setReceipts([]);
+        setPersistedIds([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -77,6 +84,7 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
     hasConfirmation,
     hasDelivery,
     preloadedReceipts,
+    preloadedPersistedIds,
     preloadedRulesPending,
   ]);
 
@@ -118,13 +126,16 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
         <div className="flex flex-wrap gap-2">
           {receipts.map((receipt) => {
             const isDelivery = receipt.stage === 'delivery';
+            const isSaved = persistedIds.includes(receipt.id);
             return (
               <button
                 key={receipt.id}
                 type="button"
                 onClick={() => setActiveReceipt(receipt)}
                 className={`h-9 px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors btn-press ${
-                  isDelivery
+                  !isSaved
+                    ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E] hover:bg-[#FEF3C7]'
+                    : isDelivery
                     ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#007600] hover:bg-[#D1FAE5]'
                     : 'bg-[#FFFFFF] border-[#007185]/40 text-[#131921] hover:bg-[#F0F9FF]'
                 }`}
@@ -132,7 +143,7 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
                 {isDelivery ? (
                   <PackageCheck className="w-3.5 h-3.5 shrink-0" />
                 ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#007185] shrink-0" />
+                  <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${!isSaved ? 'text-[#D97706]' : 'text-[#007185]'}`} />
                 )}
                 <span>
                   {isDelivery
@@ -143,6 +154,11 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
                     ? 'কনফার্মেশন রশিদ'
                     : 'Confirmation Receipt'}
                 </span>
+                {!isSaved && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-900">
+                    {uiLang === 'bn' ? 'প্রিভিউ' : 'Preview'}
+                  </span>
+                )}
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/5">
                   {receipt.language.toUpperCase()}
                 </span>
@@ -153,11 +169,15 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
         </div>
       )}
 
-      {isAdmin && rulesPending && !loading && (
+      {!loading && receipts.some((r) => !persistedIds.includes(r.id)) && (
         <p className="text-[11px] text-amber-800">
-          {uiLang === 'bn'
-            ? 'যাচাইকৃত অর্ডার থেকে সরাসরি রশিদ দেখানো হচ্ছে (সার্ভার স্ন্যাপশট চালু করতে প্রস্তাবিত নিয়ম ডিপ্লয় করুন)।'
-            : 'Showing receipt directly from verified order data (deploy proposed receipt rules to persist snapshots).'}
+          {isAdmin
+            ? uiLang === 'bn'
+              ? 'প্রিভিউ হিসেবে দেখানো হচ্ছে — স্থায়ী স্ন্যাপশট সংরক্ষণের জন্য প্রস্তাবিত /receipts নিয়ম চালু করতে হবে।'
+              : 'Shown as an unsaved preview — deploy proposed /receipts rules to persist immutable snapshots.'
+            : uiLang === 'bn'
+            ? 'এটি আপনার অর্ডারের তথ্যের ভিত্তিতে তৈরি একটি অস্থায়ী প্রিভিউ, স্থায়ী সংরক্ষিত রশিদ নয়।'
+            : 'This is a temporary preview generated from your order details, not a saved official receipt.'}
         </p>
       )}
 
@@ -165,6 +185,7 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
         <ReceiptModal
           receipt={activeReceipt}
           rulesPending={rulesPending}
+          isPersisted={persistedIds.includes(activeReceipt.id)}
           isAdmin={isAdmin}
           onClose={() => setActiveReceipt(null)}
           onToast={onToast}

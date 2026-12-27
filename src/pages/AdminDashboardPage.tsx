@@ -201,6 +201,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [orderDrafts, setOrderDrafts] = useState<Record<string, OrderDraft>>({});
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
   const [receiptsByOrderId, setReceiptsByOrderId] = useState<Record<string, OrderReceipt[]>>({});
+  const [persistedReceiptIds, setPersistedReceiptIds] = useState<string[]>([]);
   const [receiptsRulesPending, setReceiptsRulesPending] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
@@ -244,6 +245,7 @@ export const AdminDashboardPage: React.FC = () => {
       setCustomers(custs);
       setContacts(msgs);
       setReceiptsByOrderId(receiptsRes.byOrderId);
+      setPersistedReceiptIds(receiptsRes.persistedReceiptIds);
       setReceiptsRulesPending(receiptsRes.rulesPending);
       const baseCfg = cfg || publicSettingsRef.current;
       setSettingsForm({
@@ -508,6 +510,20 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleSaveOrderReview = async (order: Order) => {
     const draft = getDraft(order);
+    const requiresVerifiedPricing =
+      draft.status === 'Confirmed' ||
+      draft.status === 'Processing' ||
+      draft.status === 'Shipped' ||
+      draft.status === 'Delivered';
+    if (requiresVerifiedPricing && !draft.pricingVerified) {
+      showToast(
+        lang === 'bn'
+          ? 'অর্ডারটি Confirmed/Processing/Shipped/Delivered করার আগে "মূল্য যাচাইকৃত" (Pricing Verified) চেকবক্সটি টিক দিন।'
+          : 'Please check "Pricing Verified" before setting status to Confirmed, Processing, Shipped, or Delivered.',
+        'error'
+      );
+      return;
+    }
     const vSub = Math.max(0, Math.round(Number(draft.verifiedSubtotal) || 0));
     const vDel = Math.max(0, Math.round(Number(draft.verifiedDeliveryCharge) || 0));
     const vDisc = Math.max(0, Math.min(vSub, Math.round(Number(draft.verifiedDiscountAmount) || 0)));
@@ -563,32 +579,54 @@ export const AdminDashboardPage: React.FC = () => {
       };
 
       let receiptSuffix = '';
+      let receiptFailed = false;
       if (canIssueReceipt(draft.status, 'confirmation')) {
         try {
           const confirmRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'confirmation');
           if (confirmRes.created) {
             receiptSuffix = lang === 'bn' ? ' · কনফার্মেশন রশিদ তৈরি হয়েছে' : ' · Confirmation receipt created';
           }
+          if (confirmRes.rulesPending) {
+            setReceiptsRulesPending(true);
+            receiptSuffix =
+              lang === 'bn'
+                ? ' · কনফার্মেশন রশিদ প্রিভিউ প্রস্তুত (স্থায়ী সংরক্ষণের জন্য প্রস্তাবিত নিয়ম চালু করুন)'
+                : ' · Confirmation receipt preview ready (deploy proposed rules to persist)';
+          }
           if (canIssueReceipt(draft.status, 'delivery')) {
             const delivRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'delivery');
             if (delivRes.created) {
               receiptSuffix = lang === 'bn' ? ' · চূড়ান্ত ডেলিভারি রশিদ তৈরি হয়েছে' : ' · Final delivery receipt created';
             }
+            if (delivRes.rulesPending) {
+              setReceiptsRulesPending(true);
+              receiptSuffix =
+                lang === 'bn'
+                  ? ' · ডেলিভারি রশিদ প্রিভিউ প্রস্তুত (স্থায়ী সংরক্ষণের জন্য প্রস্তাবিত নিয়ম চালু করুন)'
+                  : ' · Delivery receipt preview ready (deploy proposed rules to persist)';
+            }
           }
-          if (confirmRes.rulesPending) {
-            setReceiptsRulesPending(true);
-          }
-        } catch {
-          // Receipt generation failure should not roll back a successful order review save
+        } catch (receiptErr) {
+          receiptFailed = true;
+          console.error(`[Admin] Receipt creation failed for order ${order.id}:`, receiptErr);
+          const detail = receiptErr instanceof Error ? receiptErr.message : 'Unknown error';
+          showToast(
+            lang === 'bn'
+              ? `অর্ডার সংরক্ষিত হয়েছে, কিন্তু ডিজিটাল রশিদ তৈরি করা যায়নি (${detail})। অনুগ্রহ করে অর্ডারের তথ্য যাচাই করুন।`
+              : `Order review saved, but receipt creation failed (${detail}). Please check the order details.`,
+            'error'
+          );
         }
       }
 
-      showToast(
-        lang === 'bn'
-          ? `${order.orderNumber}-এর তথ্য সংরক্ষিত হয়েছে${stockSuffix}${receiptSuffix}।`
-          : `Saved verification & status for ${order.orderNumber}${stockSuffix}${receiptSuffix}.`,
-        'success'
-      );
+      if (!receiptFailed) {
+        showToast(
+          lang === 'bn'
+            ? `${order.orderNumber}-এর তথ্য সংরক্ষিত হয়েছে${stockSuffix}${receiptSuffix}।`
+            : `Saved verification & status for ${order.orderNumber}${stockSuffix}${receiptSuffix}.`,
+          'success'
+        );
+      }
       await loadAdminData();
     } catch (err) {
       showToast(
@@ -640,6 +678,7 @@ export const AdminDashboardPage: React.FC = () => {
           : '';
 
       let receiptNote = '';
+      let receiptFailed = false;
       if (nextStatus === 'Confirmed') {
         try {
           const updatedOrderForReceipt: Order = {
@@ -676,15 +715,25 @@ export const AdminDashboardPage: React.FC = () => {
                 ? ' রশিদ দেখার জন্য প্রস্তুত (প্রস্তাবিত নিয়ম ডিপ্লয় হলে স্থায়ীভাবে সংরক্ষিত হবে)।'
                 : ' Receipt preview ready (deploy proposed rules to persist snapshot).';
           }
-        } catch {
-          // Do not block order confirmation toast if receipt check fails
+        } catch (receiptErr) {
+          receiptFailed = true;
+          console.error(`[Admin] Confirmation receipt failed for order ${order.id}:`, receiptErr);
+          const detail = receiptErr instanceof Error ? receiptErr.message : 'Unknown error';
+          showToast(
+            lang === 'bn'
+              ? `${order.orderNumber} নিশ্চিত হয়েছে, কিন্তু কনফার্মেশন রশিদ তৈরি করা যায়নি (${detail})।`
+              : `${order.orderNumber} confirmed, but confirmation receipt creation failed (${detail}).`,
+            'error'
+          );
         }
       }
 
-      showToast(
-        `${order.orderNumber} → ${formatOrderStatusLabel(nextStatus, lang)}.${stockNote}${receiptNote}`,
-        'success'
-      );
+      if (!receiptFailed) {
+        showToast(
+          `${order.orderNumber} → ${formatOrderStatusLabel(nextStatus, lang)}.${stockNote}${receiptNote}`,
+          'success'
+        );
+      }
       await loadAdminData();
     } catch (err) {
       showToast(err instanceof Error ? err.message : t.admin.stockInsufficientError, 'error');
@@ -1937,6 +1986,7 @@ export const AdminDashboardPage: React.FC = () => {
                                     ? receiptsByOrderId[order.id]
                                     : undefined
                                 }
+                                preloadedPersistedIds={persistedReceiptIds}
                                 preloadedRulesPending={receiptsRulesPending}
                                 onToast={showToast}
                               />

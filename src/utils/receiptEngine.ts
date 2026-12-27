@@ -407,6 +407,9 @@ export interface ReceiptLabels {
   closePreview: string;
   originalLanguageBadge: string;
   additionalCopyBadge: string;
+  previewBadge: string;
+  previewRecordNote: string;
+  previewNoticeCustomer: string;
   viewBnCopy: string;
   viewEnCopy: string;
   rulesPendingNotice: string;
@@ -480,10 +483,15 @@ export function getReceiptLabels(lang: ReceiptLanguage): ReceiptLabels {
       closePreview: 'বন্ধ করুন',
       originalLanguageBadge: 'মূল ভাষা',
       additionalCopyBadge: 'অতিরিক্ত ভাষার কপি',
+      previewBadge: 'অর্ডার প্রিভিউ (অসংরক্ষিত)',
+      previewRecordNote:
+        'সাময়িক অর্ডার প্রিভিউ — এটি এখনো স্থায়ী অফিশিয়াল রশিদ হিসেবে ডাটাবেসে সংরক্ষিত হয়নি।',
+      previewNoticeCustomer:
+        'এটি আপনার অর্ডারের সাময়িক প্রিভিউ। স্থায়ী অফিশিয়াল ডিজিটাল রশিদ এখনো ডাটাবেসে সংরক্ষিত হয়নি।',
       viewBnCopy: 'বাংলা কপি',
       viewEnCopy: 'English Copy',
       rulesPendingNotice:
-        'সার্ভার-সংরক্ষিত রশিদ চালু করতে প্রস্তাবিত Firestore নিয়মগুলো ম্যানুয়ালি রিভিউ করে ডিপ্লয় করুন। এখন যাচাইকৃত অর্ডার থেকে সরাসরি রশিদ দেখানো হচ্ছে।',
+        'সার্ভার-সংরক্ষিত স্থায়ী রশিদ চালু করতে প্রস্তাবিত Firestore নিয়মগুলো ম্যানুয়ালি রিভিউ করে ডিপ্লয় করুন। এখন অসংরক্ষিত প্রিভিউ দেখানো হচ্ছে।',
       confirmationStageShort: 'কনফার্মেশন রশিদ',
       deliveryStageShort: 'ডেলিভারি রশিদ',
       skuLabel: 'SKU',
@@ -553,10 +561,15 @@ export function getReceiptLabels(lang: ReceiptLanguage): ReceiptLabels {
     closePreview: 'Close',
     originalLanguageBadge: 'Original Language',
     additionalCopyBadge: 'Additional Language Copy',
+    previewBadge: 'Order Preview (Not Persisted)',
+    previewRecordNote:
+      'Temporary order preview — not yet saved as a permanent official receipt in the database.',
+    previewNoticeCustomer:
+      'This is a temporary preview from your order record. A permanent official digital receipt has not been saved yet.',
     viewBnCopy: 'বাংলা কপি',
     viewEnCopy: 'English Copy',
     rulesPendingNotice:
-      'To persist immutable receipt snapshots server-side, review and manually deploy the proposed receipt rules. Showing verified order snapshot in the meantime.',
+      'To persist immutable receipt snapshots server-side, review and manually deploy the proposed receipt rules. Showing an unsaved preview in the meantime.',
     confirmationStageShort: 'Confirmation Receipt',
     deliveryStageShort: 'Delivery Receipt',
     skuLabel: 'SKU',

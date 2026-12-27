@@ -15,6 +15,8 @@ export const ContactPage: React.FC = () => {
   const { t, lang } = useLanguage();
 
   const [form, setForm] = useState({ name: '', email: '', mobile: '', subject: '', message: '' });
+  const [honeypot, setHoneypot] = useState('');
+  const [cooldownUntil, setCooldownUntil] = useState<number>(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
@@ -23,11 +25,28 @@ export const ContactPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     setResultMsg(null);
+    // Client-side honeypot trap (keeps Firestore schema unchanged)
+    if (honeypot.trim().length > 0) {
+      setResultMsg(t.contact.successMsg);
+      setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
+      return;
+    }
+    const now = Date.now();
+    if (now < cooldownUntil) {
+      const waitSec = Math.ceil((cooldownUntil - now) / 1000);
+      setError(
+        lang === 'bn'
+          ? `অনুগ্রহ করে পুনরায় বার্তা পাঠানোর আগে ${waitSec} সেকেন্ড অপেক্ষা করুন।`
+          : `Please wait ${waitSec} seconds before sending another message.`
+      );
+      return;
+    }
     setBusy(true);
     try {
       await submitContactMessage(form);
       setResultMsg(t.contact.successMsg);
       setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
+      setCooldownUntil(Date.now() + 30_000);
     } catch (err) {
       const msg = toCustomerSafeError(
         err,
@@ -160,6 +179,18 @@ export const ContactPage: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            <div aria-hidden="true" className="hidden">
+              <label htmlFor="cnt-website">Website</label>
+              <input
+                id="cnt-website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="cnt-name" className="block text-xs font-bold text-[#0F1111] mb-1">{t.contact.fullName}</label>

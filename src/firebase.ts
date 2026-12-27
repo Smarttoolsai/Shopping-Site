@@ -24,6 +24,22 @@ export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+// Opt-in Firebase App Check preparation (inactive until VITE_FIREBASE_APP_CHECK_SITE_KEY is set).
+// Does NOT enforce App Check on Firebase Console automatically.
+const appCheckSiteKey = (import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY || '').trim();
+if (typeof window !== 'undefined' && appCheckSiteKey) {
+  import('firebase/app-check')
+    .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+      initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    })
+    .catch((err) => {
+      console.warn('[Firebase App Check] Initialization skipped:', err);
+    });
+}
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

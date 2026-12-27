@@ -176,14 +176,16 @@ test('Candidate /receipts rules enforce owner-only read, admin create-only, immu
   assert.match(fnSec, /orderData\.paymentMethod == data\.paymentMethod/);
   assert.match(fnSec, /orderData\.paymentStatus == data\.paymentStatus/);
   assert.match(fnSec, /orderData\.status == data\.orderStatus/);
-  assert.match(fnSec, /orderData\.pricingVerified == true && 'verifiedTotal' in orderData/);
+  assert.match(fnSec, /orderData\.pricingVerified == true &&\s*data\.pricingVerified == true/);
+  assert.match(fnSec, /orderData\.get\('verifiedTotal', orderData\.total\) == data\.total/);
   assert.match(fnSec, /issuer\.website\.matches\('\^https:\/\/\.\*'\)/);
   assert.match(fnSec, /isValidOptionalUrl\(issuer\.logoPath\)/);
 });
 
 test('Candidate rules harden products, coupons, orders, and contactSubmissions beyond live baseline', () => {
-  // Product image URL and numeric bounds
-  assert.match(candidateRulesText, /isValidOptionalUrl\(data\.images\[0\]\.url\)/);
+  // Product image URL and numeric bounds (validated via isValidProductImage helper across indices 0..5)
+  assert.match(candidateRulesText, /function isValidProductImage\(img\)[\s\S]*isValidOptionalUrl\(img\.url\)/);
+  assert.match(candidateRulesText, /isValidProductImage\(data\.images\[0\]\)/);
   assert.match(candidateRulesText, /isNonNegNumber\(data\.originalPrice, 10000000\)/);
   assert.match(candidateRulesText, /isNonNegNumber\(data\.returnWindowDays, 365\)/);
 
@@ -199,15 +201,31 @@ test('Candidate rules harden products, coupons, orders, and contactSubmissions b
   assert.match(candidateRulesText, /data\.statusHistory\[0\]\.note\.size\(\) <= 400/);
   assert.match(candidateRulesText, /data\.statusHistory\[0\]\.timestamp\.size\(\) <= 40/);
 
+  // Hardened order status transitions, pricingVerified, arithmetic, verifiedBy, and receipt item checks
+  assert.match(candidateRulesText, /function isAllowedOrderStatusTransition\(fromStatus, toStatus\)/);
+  assert.match(candidateRulesText, /isAllowedOrderStatusTransition\(existing\(\)\.status, incoming\(\)\.status\)/);
+  assert.match(candidateRulesText, /!\(data\.status in \['Confirmed', 'Processing', 'Shipped', 'Delivered'\]\) \|\| data\.pricingVerified == true/);
+  assert.match(candidateRulesText, /incoming\(\)\.verifiedBy == request\.auth\.uid/);
+  assert.match(candidateRulesText, /orderData\.customerName == data\.customerName/);
+  assert.match(candidateRulesText, /orderData\.mobile == data\.customerMobile/);
+  assert.match(candidateRulesText, /orderData\.items\.size\(\) == data\.items\.size\(\)/);
+  assert.match(candidateRulesText, /item\.lineTotal == item\.unitPrice \* item\.quantity/);
+
+  // All 6 product image indices validated
+  for (let i = 0; i < 6; i += 1) {
+    assert.match(candidateRulesText, new RegExp(`data\\.images\\[${i}\\]`));
+  }
+
   // Contact submission mobile field locked immutable on admin update
   assert.match(candidateRulesText, /incoming\(\)\.get\('mobile', ''\) == existing\(\)\.get\('mobile', ''\)/);
 });
 
-test('Storage rules enforce default deny and firebase.json keeps live firestore.rules untouched', () => {
+test('Storage rules enforce default deny and firebase.json targets named DB while keeping live firestore.rules untouched', () => {
   assert.match(storageRulesText, /service firebase\.storage/);
   assert.match(storageRulesText, /allow read, write: if false;/);
 
   const firebaseJson = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+  assert.equal(firebaseJson.firestore.database, 'ai-studio-bazarmartbd-ae3b439f-7ecf-45d1-8ac8-217acdd75ac4');
   assert.equal(firebaseJson.firestore.rules, 'firestore.rules');
   assert.equal(firebaseJson.firestore.indexes, 'firestore.indexes.json');
   assert.equal(firebaseJson.storage.rules, 'storage.rules');

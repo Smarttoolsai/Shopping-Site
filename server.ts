@@ -158,6 +158,21 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'BazarMart BD API' });
 });
 
+// Isolate legacy JSON-store Express API routes in production unless explicitly enabled.
+// Active storefront/admin flows run directly against Firebase Auth & Firestore.
+const LEGACY_API_ENABLED =
+  process.env.NODE_ENV !== 'production' || process.env.ENABLE_LEGACY_EXPRESS_API === 'true';
+
+app.use('/api', (req, res, next) => {
+  if (LEGACY_API_ENABLED || req.path === '/health') {
+    next();
+    return;
+  }
+  res.status(404).json({
+    error: 'Legacy Express API is disabled in production. Set ENABLE_LEGACY_EXPRESS_API=true only when needed.',
+  });
+});
+
 app.get('/api/settings', (_req, res) => {
   const db = loadDb();
   const { deliveryRatesNote: _privateNote, ...publicSettings } = db.settings;

@@ -26,11 +26,13 @@ interface ReceiptDocumentProps {
   receipt: OrderReceipt;
   displayLanguage: ReceiptLanguage;
   rulesPending?: boolean;
+  isPersisted?: boolean;
 }
 
 export const ReceiptDocument = React.forwardRef<HTMLDivElement, ReceiptDocumentProps>(
-  ({ receipt, displayLanguage }, ref) => {
+  ({ receipt, displayLanguage, rulesPending = false, isPersisted }, ref) => {
     const t = getReceiptLabels(displayLanguage);
+    const savedInFirestore = isPersisted ?? !rulesPending;
     const isDelivery = receipt.stage === 'delivery';
     const isTranslatedCopy = displayLanguage !== receipt.language;
     const originalLangName = receipt.language === 'bn' ? 'বাংলা (BN)' : 'English (EN)';
@@ -105,17 +107,21 @@ export const ReceiptDocument = React.forwardRef<HTMLDivElement, ReceiptDocumentP
             <div className="sm:text-right space-y-2 shrink-0">
               <div
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md border text-[11px] font-bold ${
-                  isDelivery
+                  !savedInFirestore
+                    ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+                    : isDelivery
                     ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#007600]'
                     : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#131921]'
                 }`}
               >
-                {isDelivery ? (
+                {!savedInFirestore ? (
+                  <Clock className="w-3.5 h-3.5 text-[#D97706]" />
+                ) : isDelivery ? (
                   <PackageCheck className="w-3.5 h-3.5" />
                 ) : (
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#007185]" />
                 )}
-                <span>{t.officialBadge}</span>
+                <span>{savedInFirestore ? t.officialBadge : t.previewBadge}</span>
               </div>
               <div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#131921] leading-tight">
@@ -343,7 +349,9 @@ export const ReceiptDocument = React.forwardRef<HTMLDivElement, ReceiptDocumentP
           <div className="sm:max-w-[360px] rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3.5 space-y-2 text-[11px] text-[#374151] leading-relaxed">
             <p className="font-semibold text-[#131921]">{paymentNote}</p>
             <p className="text-[#64748B]">
-              {isTranslatedCopy
+              {!savedInFirestore
+                ? t.previewRecordNote
+                : isTranslatedCopy
                 ? `${t.translatedCopyBanner} ${originalLangName}`
                 : t.originalRecordNote}
             </p>
