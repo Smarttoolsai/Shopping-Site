@@ -120,9 +120,9 @@ export default function App() {
       <LanguageProvider>
         <StoreProvider>
           <AppRouter />
+          <Analytics />
         </StoreProvider>
       </LanguageProvider>
-      <Analytics />
     </ErrorBoundary>
   );
 }
