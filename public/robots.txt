@@ -1,6 +1,15 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /account
+Disallow: /login
+Disallow: /register
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order-confirmation
+Disallow: /wishlist
+Disallow: /search
 Disallow: /api/
+Disallow: /.netlify/
 
 Sitemap: https://bazarmartbd.com/sitemap.xml

@@ -13,7 +13,8 @@ export const OrderConfirmationPage: React.FC = () => {
 
   usePageSeo(
     t.confirmation.title,
-    'Your BazarMart BD Cash on Delivery order request has been received.'
+    'Your BazarMart BD Cash on Delivery order request has been received.',
+    { canonicalPath: '/order-confirmation', robots: 'noindex, nofollow' }
   );
 
   if (!lastCreatedOrder) {

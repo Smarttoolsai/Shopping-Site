@@ -14,7 +14,8 @@ import {
   Tag,
   Truck,
 } from 'lucide-react';
-import { usePageSeo, useStore } from '../context/StoreContext';
+import { useSeoMetadata, useStore } from '../context/StoreContext';
+import { buildHomepageSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
 import { RevealSection } from '../components/RevealSection';
@@ -147,10 +148,8 @@ export const HomePage: React.FC = () => {
   const [heroIdx, setHeroIdx] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
 
-  usePageSeo(
-    'Discover More. Live Better.',
-    'Shop fashion, electronics, watches, beauty, and home essentials online at BazarMart BD with Cash on Delivery across Bangladesh.'
-  );
+  const homepageSeo = buildHomepageSeo();
+  useSeoMetadata(homepageSeo);
 
   const slideCount = heroSlides.length;
 
@@ -793,6 +792,84 @@ export const HomePage: React.FC = () => {
           </section>
         </RevealSection>
       )}
+
+      {/* Bangladesh Storefront Overview & Semantic Internal Links */}
+      <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
+        <div className="bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-7 space-y-3">
+          <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0F1111] tracking-tight">
+            {lang === 'bn'
+              ? 'বাংলাদেশে নির্ভরযোগ্য অনলাইন শপিং — বাজারমার্ট বিডি'
+              : 'Online Shopping in Bangladesh with Cash on Delivery'}
+          </h2>
+          <p className="text-sm text-[#374151] leading-relaxed max-w-4xl">
+            {lang === 'bn'
+              ? 'BazarMart BD-তে দৈনন্দিন প্রয়োজনীয় পণ্য, ইলেকট্রনিক্স, ফ্যাশন, ঘড়ি, বিউটি ও হোম লিভিং পণ্য ক্যাশ অন ডেলিভারিতে অর্ডার করুন। ঢাকা ও সারা বাংলাদেশে ডেলিভারি সুবিধা এবং সরাসরি কাস্টমার সাপোর্ট।'
+              : 'BazarMart BD connects shoppers across Bangladesh with electronics, fashion, watches, beauty, and everyday lifestyle essentials. Browse available products with transparent pricing and convenient Cash on Delivery.'}
+          </p>
+          <nav aria-label="Explore store sections" className="flex flex-wrap gap-x-4 gap-y-2 text-xs sm:text-sm font-semibold pt-1">
+            <a
+              href="/categories"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/categories');
+              }}
+              className="text-[#007185] hover:text-[#B12704] hover:underline"
+            >
+              {t.nav.allCategories}
+            </a>
+            <a
+              href="/about"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/about');
+              }}
+              className="text-[#007185] hover:text-[#B12704] hover:underline"
+            >
+              {lang === 'bn' ? 'আমাদের সম্পর্কে' : 'About BazarMart BD'}
+            </a>
+            <a
+              href="/shipping-policy"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/shipping-policy');
+              }}
+              className="text-[#007185] hover:text-[#B12704] hover:underline"
+            >
+              {lang === 'bn' ? 'ডেলিভারি তথ্য' : 'Shipping Policy'}
+            </a>
+            <a
+              href="/return-policy"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/return-policy');
+              }}
+              className="text-[#007185] hover:text-[#B12704] hover:underline"
+            >
+              {lang === 'bn' ? 'রিটার্ন নীতিমালা' : 'Return Policy'}
+            </a>
+            <a
+              href="/faq"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/faq');
+              }}
+              className="text-[#007185] hover:text-[#B12704] hover:underline"
+            >
+              {lang === 'bn' ? 'সাধারণ প্রশ্ন' : 'FAQ'}
+            </a>
+            <a
+              href="/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/contact');
+              }}
+              className="text-[#007185] hover:text-[#B12704] hover:underline"
+            >
+              {lang === 'bn' ? 'যোগাযোগ' : 'Contact Us'}
+            </a>
+          </nav>
+        </div>
+      </section>
 
       {/* Direct Customer Service Callout */}
       <RevealSection>

@@ -215,6 +215,10 @@ service cloud.firestore {
           (data.images.size() < 5 || isValidProductImage(data.images[4])) &&
           (data.images.size() < 6 || isValidProductImage(data.images[5]))
         )) &&
+        (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 120)) &&
+        (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 220)) &&
+        (!('canonicalUrlOverride' in data) || (data.canonicalUrlOverride is string && data.canonicalUrlOverride.size() <= 300 && (data.canonicalUrlOverride.size() == 0 || data.canonicalUrlOverride.matches('^https://.*')))) &&
+        (!('primaryImageAlt' in data) || (data.primaryImageAlt is string && data.primaryImageAlt.size() <= 160)) &&
         (!('tags' in data) || (data.tags is list && data.tags.size() <= 5)) &&
         (!('features' in data) || (data.features is list && data.features.size() <= 12)) &&
         (!('specs' in data) || (data.specs is list && data.specs.size() <= 20)) &&
@@ -245,6 +249,8 @@ service cloud.firestore {
         data.name.size() >= 1 &&
         data.name.size() <= 80 &&
         data.isArchived is bool &&
+        (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 120)) &&
+        (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 220)) &&
         (!('subcategories' in data) || (data.subcategories is list && data.subcategories.size() <= 20));
     }
 

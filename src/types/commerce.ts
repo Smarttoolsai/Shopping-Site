@@ -53,6 +53,8 @@ export interface Category {
   featured: boolean;
   bannerSubtitle: string;
   isArchived?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
 }
 
 export interface PublicProduct {
@@ -82,6 +84,10 @@ export interface PublicProduct {
   availability?: ProductAvailability;
   createdAt: string;
   updatedAt: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalUrlOverride?: string;
+  primaryImageAlt?: string;
 }
 
 export type KnownSupplierSource =

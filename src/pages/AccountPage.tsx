@@ -121,7 +121,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
       : authMode === 'login'
       ? t.auth.signInTab
       : t.auth.createAccountTab,
-    'Sign in or register for a BazarMart BD customer account to manage addresses and track orders.'
+    'Sign in or register for a BazarMart BD customer account to manage addresses and track orders.',
+    { canonicalPath: authMode === 'login' ? '/login' : authMode === 'register' ? '/register' : '/account', robots: 'noindex, nofollow' }
   );
 
   const [form, setForm] = useState({ fullName: '', mobile: '', email: '', password: '' });

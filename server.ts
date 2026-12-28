@@ -32,6 +32,14 @@ import {
 } from './src/utils/commerce';
 import { evaluateCoupon } from './src/utils/coupons';
 import {
+  buildMerchantFeedXml,
+  buildSitemapEntries,
+  buildSitemapXml,
+  resolveSiteOrigin,
+} from './src/utils/seo';
+import { createFirestorePublicCatalogLoader } from './server/seo/publicCatalogClient';
+import { renderSeoPage } from './server/seo/htmlRenderer';
+import {
   BLOG_CATEGORIES,
   ORDER_STATUSES,
   type AdminOverviewStats,
@@ -158,6 +166,71 @@ function csvSafeCell(value: unknown): string {
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'BazarMart BD API' });
+});
+
+const seoCatalogLoader = createFirestorePublicCatalogLoader({
+  cacheTtlMs: process.env.NODE_ENV === 'production' ? 30_000 : 0,
+});
+
+app.get('/sitemap.xml', async (req, res) => {
+  const origin = resolveSiteOrigin(process.env.SITE_URL || process.env.VITE_SITE_URL);
+  const bypassCache = req.query.fresh === '1';
+  try {
+    const snapshot = await seoCatalogLoader.loadCatalog({ bypassCache });
+    const xml = buildSitemapXml(
+      buildSitemapEntries({
+        origin,
+        products: snapshot.products,
+        categories: snapshot.categories,
+        blogPosts: snapshot.blogPosts,
+      })
+    );
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=60');
+    res.setHeader('X-Sitemap-Status', 'ok');
+    res.setHeader('X-Sitemap-Catalog-Source', snapshot.source);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(xml);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'Catalog data source unavailable';
+    console.warn('[sitemap] Public catalog unavailable:', reason);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Retry-After', '300');
+    res.setHeader('X-Sitemap-Status', 'catalog-unavailable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res
+      .status(503)
+      .send(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Sitemap temporarily unavailable: public catalog data source unreachable -->\n'
+      );
+  }
+});
+
+app.get('/merchant-feed.xml', async (_req, res) => {
+  if (process.env.FF_MERCHANT_FEED_ENABLED !== 'true') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(503).json({
+      error: {
+        code: 'FEATURE_DISABLED',
+        message: 'Merchant Center product feed is prepared but disabled by default.',
+      },
+    });
+    return;
+  }
+  const origin = resolveSiteOrigin(process.env.SITE_URL || process.env.VITE_SITE_URL);
+  try {
+    const snapshot = await seoCatalogLoader.loadCatalog();
+    const xml = buildMerchantFeedXml(snapshot.products, { origin });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=900');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(xml);
+  } catch {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Retry-After', '300');
+    res.status(503).send('Merchant feed temporarily unavailable.');
+  }
 });
 
 // Trusted backend foundation routes (feature-flagged; no secrets exposed)
@@ -1704,19 +1777,99 @@ async function startServer() {
     next();
   });
 
+  const shouldRenderSeoHtml = (req: Request): boolean => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+    const p = req.path || '/';
+    if (
+      p.startsWith('/api/') ||
+      p.startsWith('/@') ||
+      p.startsWith('/node_modules/') ||
+      p.startsWith('/src/') ||
+      p.startsWith('/assets/') ||
+      p.startsWith('/.netlify/')
+    ) {
+      return false;
+    }
+    if (/\.[a-z0-9]{1,8}$/i.test(p)) return false;
+    return true;
+  };
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      if (!shouldRenderSeoHtml(req)) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(process.cwd(), 'index.html');
+        const templateHtml = fs.readFileSync(indexPath, 'utf8');
+        const origin = resolveSiteOrigin(process.env.SITE_URL || process.env.VITE_SITE_URL);
+        const rawSearch = req.originalUrl.includes('?')
+          ? req.originalUrl.slice(req.originalUrl.indexOf('?'))
+          : '';
+        const rendered = await renderSeoPage({
+          templateHtml,
+          pathname: req.path,
+          search: rawSearch,
+          origin,
+          catalogLoader: seoCatalogLoader,
+          cacheControlPublic: 'no-store',
+          bypassCache: req.query.fresh === '1',
+        });
+        for (const [k, v] of Object.entries(rendered.headers)) {
+          res.setHeader(k, v);
+        }
+        if (rendered.status >= 300 && rendered.status < 400) {
+          res.status(rendered.status).end();
+          return;
+        }
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rendered.body);
+        res.status(rendered.status).send(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
+      app.use(express.static(distDir, { index: false }));
+      app.get('*', async (req, res, next) => {
+        if (!shouldRenderSeoHtml(req)) {
+          res.status(404).end();
+          return;
+        }
+        try {
+          const indexPath = path.join(distDir, 'index.html');
+          const templateHtml = fs.readFileSync(indexPath, 'utf8');
+          const origin = resolveSiteOrigin(process.env.SITE_URL || process.env.VITE_SITE_URL);
+          const rawSearch = req.originalUrl.includes('?')
+            ? req.originalUrl.slice(req.originalUrl.indexOf('?'))
+            : '';
+          const rendered = await renderSeoPage({
+            templateHtml,
+            pathname: req.path,
+            search: rawSearch,
+            origin,
+            catalogLoader: seoCatalogLoader,
+            bypassCache: req.query.fresh === '1',
+          });
+          for (const [k, v] of Object.entries(rendered.headers)) {
+            res.setHeader(k, v);
+          }
+          if (rendered.status >= 300 && rendered.status < 400) {
+            res.status(rendered.status).end();
+            return;
+          }
+          res.status(rendered.status).send(rendered.body);
+        } catch (err) {
+          next(err);
+        }
       });
     }
   }

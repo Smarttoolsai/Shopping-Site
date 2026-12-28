@@ -1,4 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { applySeoToDocument } from '../utils/domSeo';
+import {
+  buildCanonicalUrl,
+  DEFAULT_OG_IMAGE_PATH,
+  resolveSiteOrigin,
+  toAbsoluteUrl,
+  type SeoMetadata,
+} from '../utils/seo';
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -782,18 +790,82 @@ export function useStore(): StoreContextValue {
   return ctx;
 }
 
-export function usePageSeo(title: string, description: string): void {
+export interface PageSeoOptions extends Partial<Omit<SeoMetadata, 'title' | 'description'>> {
+  /** Override exact document title instead of appending " | BazarMart BD". */
+  exactTitle?: string;
+  /** Route pathname used to compute canonicalUrl if canonicalUrl is not passed directly. */
+  canonicalPath?: string;
+}
+
+export function usePageSeo(title: string, description: string, options?: PageSeoOptions): void {
+  const serializedLd = options?.structuredData ? JSON.stringify(options.structuredData) : '';
+  const canonicalPath = options?.canonicalPath;
+  const canonicalUrl = options?.canonicalUrl;
+  const exactTitle = options?.exactTitle;
+  const robots = options?.robots;
+  const ogType = options?.ogType;
+  const ogImage = options?.ogImage;
+  const ogImageAlt = options?.ogImageAlt;
+  const ogLocale = options?.ogLocale;
+  const twitterCard = options?.twitterCard;
+
   useEffect(() => {
-    const fullTitle = `${title} | BazarMart BD`;
-    document.title = fullTitle;
-    const setMeta = (selector: string, content: string) => {
-      const el = document.querySelector(selector);
-      if (el) el.setAttribute('content', content);
-    };
-    setMeta('meta[name="description"]', description);
-    setMeta('meta[property="og:title"]', fullTitle);
-    setMeta('meta[property="og:description"]', description);
-    setMeta('meta[name="twitter:title"]', fullTitle);
-    setMeta('meta[name="twitter:description"]', description);
-  }, [title, description]);
+    const origin = resolveSiteOrigin();
+    const resolvedTitle = exactTitle
+      ? exactTitle
+      : title.includes('BazarMart BD')
+      ? title
+      : `${title} | BazarMart BD`;
+    const fallbackPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const resolvedCanonical = canonicalUrl || buildCanonicalUrl(canonicalPath ?? fallbackPath, origin);
+    const resolvedOgImage = toAbsoluteUrl(ogImage || DEFAULT_OG_IMAGE_PATH, origin);
+
+    applySeoToDocument({
+      title: resolvedTitle,
+      description,
+      canonicalUrl: resolvedCanonical,
+      robots: robots || 'index, follow',
+      ogType: ogType || 'website',
+      ogImage: resolvedOgImage,
+      ogImageAlt: ogImageAlt || resolvedTitle,
+      ogLocale: ogLocale || 'bn_BD',
+      twitterCard: twitterCard || 'summary_large_image',
+      structuredData: serializedLd ? JSON.parse(serializedLd) : undefined,
+    });
+  }, [
+    title,
+    description,
+    exactTitle,
+    canonicalPath,
+    canonicalUrl,
+    robots,
+    ogType,
+    ogImage,
+    ogImageAlt,
+    ogLocale,
+    twitterCard,
+    serializedLd,
+  ]);
+}
+
+export function useSeoMetadata(meta: SeoMetadata | null): void {
+  const serializedLd = meta?.structuredData ? JSON.stringify(meta.structuredData) : '';
+  useEffect(() => {
+    if (!meta) return;
+    applySeoToDocument({
+      ...meta,
+      structuredData: serializedLd ? JSON.parse(serializedLd) : undefined,
+    });
+  }, [
+    meta?.title,
+    meta?.description,
+    meta?.canonicalUrl,
+    meta?.robots,
+    meta?.ogType,
+    meta?.ogImage,
+    meta?.ogImageAlt,
+    meta?.ogLocale,
+    meta?.twitterCard,
+    serializedLd,
+  ]);
 }

@@ -1,0 +1,713 @@
+import type { BlogPost, Category, PublicProduct } from '../../src/types/commerce';
+import { SITE_CONFIG } from '../../src/config/siteConfig';
+import { isPubliclyVisibleProduct } from '../../src/utils/productValidation';
+import {
+  buildBreadcrumbSchema,
+  buildCanonicalUrl,
+  buildCategorySeo,
+  buildHomepageSeo,
+  buildProductSeo,
+  DEFAULT_OG_IMAGE_PATH,
+  resolveSiteOrigin,
+  safeJsonLdStringify,
+  sanitizeMetaText,
+  STATIC_INDEXABLE_ROUTES,
+  toAbsoluteUrl,
+  type SeoMetadata,
+} from '../../src/utils/seo';
+import { CatalogUnavailableError, type PublicCatalogLoader } from './publicCatalogClient';
+
+/**
+ * Shared Initial-HTML SEO Renderer for BazarMart BD.
+ *
+ * Works identically across:
+ *   - Express dev/production server (server.ts)
+ *   - Netlify Function (netlify/functions/seo-page.ts)
+ *
+ * Solves the SPA non-JS crawler & social preview limitation WITHOUT user-agent cloaking:
+ * Every visitor (human browser, Googlebot, Facebook, WhatsApp, Messenger, Telegram, curl)
+ * receives identical initial HTTP HTML containing:
+ *   - Accurate HTTP status code (200 / 301 / 404 / 503)
+ *   - Per-route <title>, <meta name="description">, <meta name="robots">, <link rel="canonical">
+ *   - Complete Open Graph & Twitter Card tags with absolute URLs
+ *   - Valid XSS-escaped JSON-LD structured data (Organization/WebSite/Product/Offer/BreadcrumbList/ItemList/Article)
+ *   - Equivalent semantic, readable visible content inside <div id="root">...</div>
+ * When JavaScript runs, React cleanly mounts into <div id="root"> preserving all interactivity.
+ */
+
+export interface SeoRenderResult {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+const PRIVATE_NOINDEX_ROUTES: Readonly<Record<string, { title: string; description: string }>> = {
+  '/cart': {
+    title: 'Shopping Cart | BazarMart BD',
+    description: 'Review your BazarMart BD shopping cart before Cash on Delivery checkout.',
+  },
+  '/checkout': {
+    title: 'Checkout | BazarMart BD',
+    description: 'Complete your Cash on Delivery order request at BazarMart BD.',
+  },
+  '/order-confirmation': {
+    title: 'Order Confirmation | BazarMart BD',
+    description: 'Your BazarMart BD Cash on Delivery order request summary.',
+  },
+  '/track-order': {
+    title: 'Track Order | BazarMart BD',
+    description: 'Track your BazarMart BD orders securely inside your customer account.',
+  },
+  '/login': {
+    title: 'Sign In | BazarMart BD',
+    description: 'Sign in to your BazarMart BD customer account.',
+  },
+  '/register': {
+    title: 'Create Account | BazarMart BD',
+    description: 'Create a BazarMart BD customer account for faster checkout and order tracking.',
+  },
+  '/account': {
+    title: 'My Account | BazarMart BD',
+    description: 'Manage your BazarMart BD account, saved addresses, and orders.',
+  },
+  '/admin': {
+    title: 'Admin Dashboard | BazarMart BD',
+    description: 'Allowlisted BazarMart BD store administration portal.',
+  },
+  '/wishlist': {
+    title: 'My Wishlist | BazarMart BD',
+    description: 'View saved wishlist items on BazarMart BD.',
+  },
+  '/search': {
+    title: 'Search Products | BazarMart BD',
+    description: 'Search products across BazarMart BD with Cash on Delivery in Bangladesh.',
+  },
+};
+
+export function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeAttr(raw: unknown): string {
+  return escapeHtml(raw).replace(/`/g, '&#96;');
+}
+
+function formatBdtPrice(amount: number): string {
+  return `৳${Math.round(amount).toLocaleString('en-BD')}`;
+}
+
+function safeDecode(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
+function stripExistingHeadSeo(html: string): string {
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/gi, '')
+    .replace(/<meta\s+name="(?:description|robots|twitter:[^"]+)"[^>]*\/?>/gi, '')
+    .replace(/<meta\s+property="og:[^"]+"[^>]*\/?>/gi, '')
+    .replace(/<link\s+rel="canonical"[^>]*\/?>/gi, '')
+    .replace(/<script\s+id="bm-(?:site|page)-ldjson"[^>]*>[\s\S]*?<\/script>/gi, '');
+}
+
+function buildHeadTags(meta: SeoMetadata, scriptId: 'bm-site-ldjson' | 'bm-page-ldjson'): string {
+  const tags = [
+    `<title>${escapeHtml(meta.title)}</title>`,
+    `<meta name="description" content="${escapeAttr(meta.description)}" />`,
+    `<meta name="robots" content="${escapeAttr(meta.robots)}" />`,
+    `<link rel="canonical" href="${escapeAttr(meta.canonicalUrl)}" />`,
+    `<meta property="og:type" content="${escapeAttr(meta.ogType)}" />`,
+    `<meta property="og:locale" content="${escapeAttr(meta.ogLocale)}" />`,
+    `<meta property="og:locale:alternate" content="en_US" />`,
+    `<meta property="og:site_name" content="${escapeAttr(SITE_CONFIG.brandName)}" />`,
+    `<meta property="og:url" content="${escapeAttr(meta.canonicalUrl)}" />`,
+    `<meta property="og:title" content="${escapeAttr(meta.title)}" />`,
+    `<meta property="og:description" content="${escapeAttr(meta.description)}" />`,
+    `<meta property="og:image" content="${escapeAttr(meta.ogImage)}" />`,
+    `<meta property="og:image:alt" content="${escapeAttr(meta.ogImageAlt)}" />`,
+    `<meta name="twitter:card" content="${escapeAttr(meta.twitterCard)}" />`,
+    `<meta name="twitter:title" content="${escapeAttr(meta.title)}" />`,
+    `<meta name="twitter:description" content="${escapeAttr(meta.description)}" />`,
+    `<meta name="twitter:image" content="${escapeAttr(meta.ogImage)}" />`,
+  ];
+  if (meta.structuredData) {
+    tags.push(
+      `<script id="${scriptId}" type="application/ld+json">${safeJsonLdStringify(meta.structuredData)}</script>`
+    );
+  }
+  return tags.join('\n    ');
+}
+
+function injectIntoDocument(
+  templateHtml: string,
+  meta: SeoMetadata,
+  bodyHtml: string,
+  scriptId: 'bm-site-ldjson' | 'bm-page-ldjson' = 'bm-page-ldjson'
+): string {
+  const cleaned = stripExistingHeadSeo(templateHtml);
+  const headTags = buildHeadTags(meta, scriptId);
+  const withHead = cleaned.replace('</head>', `    ${headTags}\n  </head>`);
+  return withHead.replace(/<div id="root">[\s\S]*?<\/div>/, `<div id="root">${bodyHtml}</div>`);
+}
+
+function renderShellHtml(inner: string): string {
+  return `<main class="max-w-5xl mx-auto px-4 py-8">${inner}</main>`;
+}
+
+function renderHomepageFallback(
+  categories: Category[],
+  featuredProducts: PublicProduct[]
+): string {
+  const catLinks = categories
+    .slice(0, 12)
+    .map(
+      (c) =>
+        `<li><a href="/category/${escapeAttr(c.slug)}">${escapeHtml(c.name)}</a></li>`
+    )
+    .join('');
+
+  const prodLinks = featuredProducts
+    .slice(0, 12)
+    .map((p) => {
+      const img = p.images?.[0]?.url
+        ? `<img src="${escapeAttr(toAbsoluteUrl(p.images[0].url))}" alt="${escapeAttr(p.primaryImageAlt || p.images[0].alt || p.name)}" width="240" height="240" />`
+        : '';
+      return `<li><a href="/product/${escapeAttr(p.slug || p.id)}">${img}<span>${escapeHtml(p.name)}</span> — <span>${escapeHtml(formatBdtPrice(p.sellingPrice))}</span></a></li>`;
+    })
+    .join('');
+
+  return renderShellHtml(
+    `<header><h1>BazarMart BD | Online Shopping in Bangladesh</h1>` +
+      `<p>Shop quality products online in Bangladesh. Discover electronics, lifestyle essentials and everyday products with convenient Cash on Delivery.</p></header>` +
+      (catLinks ? `<section><h2>Categories</h2><ul>${catLinks}</ul></section>` : '') +
+      (prodLinks ? `<section><h2>Available Products</h2><ul>${prodLinks}</ul></section>` : '') +
+      `<nav aria-label="Store information"><ul>` +
+      `<li><a href="/categories">All Categories</a></li>` +
+      `<li><a href="/about">About BazarMart BD</a></li>` +
+      `<li><a href="/shipping-policy">Shipping Policy</a></li>` +
+      `<li><a href="/return-policy">Return Policy</a></li>` +
+      `<li><a href="/faq">FAQ</a></li>` +
+      `<li><a href="/contact">Contact Us</a></li>` +
+      `</ul></nav>`
+  );
+}
+
+function renderProductFallback(
+  product: PublicProduct,
+  relatedProducts: PublicProduct[],
+  origin: string
+): string {
+  const inStock =
+    product.status !== 'out_of_stock' &&
+    product.availability !== 'out_of_stock' &&
+    Number(product.stock) > 0;
+  const primaryImage = product.images?.[0];
+  const imgHtml = primaryImage?.url
+    ? `<img src="${escapeAttr(toAbsoluteUrl(primaryImage.url, origin))}" alt="${escapeAttr(
+        product.primaryImageAlt || primaryImage.alt || product.name
+      )}" width="640" height="640" />`
+    : '';
+  const featuresHtml = (product.features || []).length
+    ? `<ul>${product.features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>`
+    : '';
+  const specsHtml = (product.specs || []).length
+    ? `<dl>${product.specs
+        .map((s) => `<dt>${escapeHtml(s.label)}</dt><dd>${escapeHtml(s.value)}</dd>`)
+        .join('')}</dl>`
+    : '';
+  const relatedHtml = relatedProducts.length
+    ? `<section><h2>Related Products</h2><ul>${relatedProducts
+        .slice(0, 4)
+        .map(
+          (rp) =>
+            `<li><a href="/product/${escapeAttr(rp.slug || rp.id)}">${escapeHtml(rp.name)} — ${escapeHtml(
+              formatBdtPrice(rp.sellingPrice)
+            )}</a></li>`
+        )
+        .join('')}</ul></section>`
+    : '';
+
+  const breadcrumbHtml =
+    `<nav aria-label="Breadcrumb"><ol>` +
+    `<li><a href="/">Home</a></li>` +
+    (product.categorySlug
+      ? `<li><a href="/category/${escapeAttr(product.categorySlug)}">${escapeHtml(
+          product.categoryName || product.categorySlug
+        )}</a></li>`
+      : '') +
+    `<li>${escapeHtml(product.name)}</li>` +
+    `</ol></nav>`;
+
+  return renderShellHtml(
+    `${breadcrumbHtml}<article>` +
+      `${imgHtml}` +
+      `<h1>${escapeHtml(product.name)}</h1>` +
+      (product.brand ? `<p>Brand: ${escapeHtml(product.brand)}</p>` : '') +
+      `<p><strong>${escapeHtml(formatBdtPrice(product.sellingPrice))}</strong> (BDT)</p>` +
+      `<p>Availability: ${inStock ? 'In Stock' : 'Out of Stock'}</p>` +
+      `<p>Payment: Cash on Delivery across Bangladesh</p>` +
+      `<section><h2>Product Description</h2><p>${escapeHtml(product.description)}</p></section>` +
+      featuresHtml +
+      specsHtml +
+      `</article>${relatedHtml}`
+  );
+}
+
+function renderCategoryFallback(
+  category: Category,
+  products: PublicProduct[],
+  origin: string
+): string {
+  const items = products
+    .slice(0, 48)
+    .map((p) => {
+      const inStock =
+        p.status !== 'out_of_stock' && p.availability !== 'out_of_stock' && Number(p.stock) > 0;
+      const img = p.images?.[0]?.url
+        ? `<img src="${escapeAttr(toAbsoluteUrl(p.images[0].url, origin))}" alt="${escapeAttr(
+            p.primaryImageAlt || p.images[0].alt || p.name
+          )}" width="240" height="240" />`
+        : '';
+      return `<li><a href="/product/${escapeAttr(p.slug || p.id)}">${img}<h2>${escapeHtml(
+        p.name
+      )}</h2><p>${escapeHtml(formatBdtPrice(p.sellingPrice))} — ${
+        inStock ? 'In Stock' : 'Out of Stock'
+      }</p></a></li>`;
+    })
+    .join('');
+
+  return renderShellHtml(
+    `<nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/categories">Categories</a></li><li>${escapeHtml(
+      category.name
+    )}</li></ol></nav>` +
+      `<h1>${escapeHtml(category.name)}</h1>` +
+      (category.description ? `<p>${escapeHtml(category.description)}</p>` : '') +
+      (items
+        ? `<ul>${items}</ul>`
+        : `<p>No active products are currently listed in this category.</p>`)
+  );
+}
+
+function renderBlogFallback(post: BlogPost): string {
+  return renderShellHtml(
+    `<nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/blog">Blog</a></li><li>${escapeHtml(
+      post.title
+    )}</li></ol></nav>` +
+      `<article><h1>${escapeHtml(post.title)}</h1>` +
+      `<p>${escapeHtml(post.excerpt)}</p>` +
+      `<div>${escapeHtml(post.content)}</div></article>`
+  );
+}
+
+function htmlHeaders(cacheControl: string, extra?: Record<string, string>): Record<string, string> {
+  return {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...(extra || {}),
+  };
+}
+
+function notFoundMetadata(origin: string, pathname: string, title: string, description: string): SeoMetadata {
+  return {
+    title,
+    description,
+    canonicalUrl: buildCanonicalUrl(pathname, origin),
+    robots: 'noindex, nofollow',
+    ogType: 'website',
+    ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin),
+    ogImageAlt: SITE_CONFIG.brandName,
+    ogLocale: 'bn_BD',
+    twitterCard: 'summary_large_image',
+  };
+}
+
+export async function renderSeoPage(params: {
+  templateHtml: string;
+  pathname: string;
+  search?: string;
+  origin?: string;
+  catalogLoader: PublicCatalogLoader;
+  cacheControlPublic?: string;
+  bypassCache?: boolean;
+}): Promise<SeoRenderResult> {
+  const origin = resolveSiteOrigin(params.origin);
+  const rawPath = (params.pathname || '/').split('?')[0].split('#')[0];
+  const cleanPath = rawPath.replace(/\/+$/, '') || '/';
+  const search = params.search || '';
+  const searchParams = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const publicCache =
+    params.cacheControlPublic ?? 'public, max-age=0, s-maxage=60, stale-while-revalidate=30';
+
+  // Legacy route redirects
+  if (cleanPath === '/updates') {
+    return {
+      status: 301,
+      headers: { Location: `${origin}/blog`, 'Cache-Control': 'public, max-age=3600' },
+      body: '',
+    };
+  }
+  if (cleanPath === '/ebooks' || cleanPath === '/category/ebooks') {
+    return {
+      status: 301,
+      headers: { Location: `${origin}/categories`, 'Cache-Control': 'public, max-age=3600' },
+      body: '',
+    };
+  }
+
+  // Private / non-indexable application routes
+  if (cleanPath in PRIVATE_NOINDEX_ROUTES) {
+    const info = PRIVATE_NOINDEX_ROUTES[cleanPath];
+    const meta = notFoundMetadata(origin, cleanPath, info.title, info.description);
+    return {
+      status: 200,
+      headers: htmlHeaders('no-store'),
+      body: injectIntoDocument(params.templateHtml, meta, renderShellHtml(`<h1>${escapeHtml(info.title)}</h1><p>${escapeHtml(info.description)}</p>`)),
+    };
+  }
+
+  // Static public indexable pages (non-homepage)
+  if (cleanPath !== '/') {
+    const staticRoute = STATIC_INDEXABLE_ROUTES.find((r) => r.path === cleanPath);
+    if (staticRoute) {
+      const meta: SeoMetadata = {
+        title: staticRoute.title,
+        description: staticRoute.description,
+        canonicalUrl: buildCanonicalUrl(staticRoute.path, origin),
+        robots: 'index, follow',
+        ogType: 'website',
+        ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin),
+        ogImageAlt: staticRoute.title,
+        ogLocale: 'bn_BD',
+        twitterCard: 'summary_large_image',
+        structuredData: buildBreadcrumbSchema(
+          [
+            { name: 'Home', path: '/' },
+            { name: staticRoute.title.replace(/\s*\|\s*BazarMart BD$/, ''), path: staticRoute.path },
+          ],
+          origin
+        ),
+      };
+      let extraLinks = '';
+      if (cleanPath === '/categories') {
+        try {
+          const snap = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+          if (snap.categories.length > 0) {
+            extraLinks = `<ul>${snap.categories
+              .map((c) => `<li><a href="/category/${escapeAttr(c.slug)}">${escapeHtml(c.name)}</a></li>`)
+              .join('')}</ul>`;
+          }
+        } catch {
+          // Static directory still renders cleanly without inventing categories.
+        }
+      }
+      return {
+        status: 200,
+        headers: htmlHeaders(publicCache),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml(
+            `<h1>${escapeHtml(staticRoute.title.replace(/\s*\|\s*BazarMart BD$/, ''))}</h1><p>${escapeHtml(
+              staticRoute.description
+            )}</p>${extraLinks}`
+          )
+        ),
+      };
+    }
+  }
+
+  // Homepage
+  if (cleanPath === '/') {
+    const meta = buildHomepageSeo(origin);
+    let categories: Category[] = [];
+    let products: PublicProduct[] = [];
+    try {
+      const snap = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+      categories = snap.categories;
+      products = snap.products;
+    } catch {
+      // Homepage remains available with verified static metadata even if catalog is briefly unreachable.
+    }
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache),
+      body: injectIntoDocument(
+        params.templateHtml,
+        meta,
+        renderHomepageFallback(categories, products),
+        'bm-site-ldjson'
+      ),
+    };
+  }
+
+  // Dynamic Product Route (/product/:slugOrId)
+  if (cleanPath.startsWith('/product/')) {
+    const slugOrId = safeDecode(cleanPath.slice('/product/'.length)).trim();
+    if (!slugOrId || slugOrId.includes('/')) {
+      const meta = notFoundMetadata(origin, cleanPath, 'Product Not Found | BazarMart BD', 'The requested product could not be found.');
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Product Not Found</h1><p>This product does not exist or is no longer available.</p><p><a href="/categories">Browse categories</a></p>')),
+      };
+    }
+
+    let snapshot;
+    try {
+      snapshot = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+    } catch (err) {
+      const message = err instanceof CatalogUnavailableError ? err.message : 'Catalog temporarily unavailable.';
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Temporarily Unavailable | BazarMart BD',
+        'Product details are temporarily unavailable. Please try again shortly.'
+      );
+      return {
+        status: 503,
+        headers: htmlHeaders('no-store', { 'Retry-After': '60', 'X-SEO-Catalog-Status': 'unavailable' }),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml(`<h1>Temporarily Unavailable</h1><p>We could not load live product data right now. Please try again shortly.</p><!-- ${escapeHtml(message)} -->`)
+        ),
+      };
+    }
+
+    const bySlug = snapshot.products.find((p) => p.slug === slugOrId && isPubliclyVisibleProduct(p) && !p.isSampleData);
+    if (!bySlug) {
+      const byId = snapshot.products.find((p) => p.id === slugOrId && isPubliclyVisibleProduct(p) && !p.isSampleData);
+      if (byId && byId.slug && byId.slug !== slugOrId) {
+        return {
+          status: 301,
+          headers: {
+            Location: `${origin}/product/${encodeURIComponent(byId.slug)}`,
+            'Cache-Control': 'public, max-age=300',
+          },
+          body: '',
+        };
+      }
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Product Not Found | BazarMart BD',
+        'The requested product is unavailable, draft, or has been removed.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>Product Not Found</h1><p>This product is unavailable or has been removed.</p><p><a href="/">Return to homepage</a></p>')
+        ),
+      };
+    }
+
+    const meta = buildProductSeo(bySlug, origin);
+    const related = snapshot.products.filter(
+      (p) => p.id !== bySlug.id && p.categorySlug === bySlug.categorySlug
+    );
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache, {
+        'X-SEO-Renderer': 'initial-html',
+        'X-SEO-Catalog-Source': snapshot.source,
+      }),
+      body: injectIntoDocument(params.templateHtml, meta, renderProductFallback(bySlug, related, origin)),
+    };
+  }
+
+  // Dynamic Category Route (/category/:slug)
+  if (cleanPath.startsWith('/category/')) {
+    const slug = safeDecode(cleanPath.slice('/category/'.length)).trim();
+    if (!slug || slug.includes('/')) {
+      const meta = notFoundMetadata(origin, cleanPath, 'Category Not Found | BazarMart BD', 'The requested category could not be found.');
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Category Not Found</h1><p><a href="/categories">Browse all categories</a></p>')),
+      };
+    }
+
+    let snapshot;
+    try {
+      snapshot = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+    } catch {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Temporarily Unavailable | BazarMart BD',
+        'Category details are temporarily unavailable. Please try again shortly.'
+      );
+      return {
+        status: 503,
+        headers: htmlHeaders('no-store', { 'Retry-After': '60', 'X-SEO-Catalog-Status': 'unavailable' }),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Temporarily Unavailable</h1><p>Please try again shortly.</p>')),
+      };
+    }
+
+    const category = snapshot.categories.find((c) => c.slug === slug && !c.isArchived);
+    if (!category) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Category Not Found | BazarMart BD',
+        'The requested category does not exist or is archived.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Category Not Found</h1><p><a href="/categories">Browse all categories</a></p>')),
+      };
+    }
+
+    const catProducts = snapshot.products.filter((p) => p.categorySlug === category.slug);
+    const hasActiveFilters = Boolean(
+      searchParams.get('q') ||
+        searchParams.get('min') ||
+        searchParams.get('max') ||
+        searchParams.get('tag') ||
+        searchParams.get('sort')
+    );
+    const meta = buildCategorySeo(category, category.slug, catProducts, {
+      origin,
+      hasActiveFilters,
+    });
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache, {
+        'X-SEO-Renderer': 'initial-html',
+        'X-SEO-Catalog-Source': snapshot.source,
+      }),
+      body: injectIntoDocument(params.templateHtml, meta, renderCategoryFallback(category, catProducts, origin)),
+    };
+  }
+
+  // Blog index & article detail routes
+  if (cleanPath === '/blog' || cleanPath.startsWith('/blog/')) {
+    let snapshot;
+    try {
+      snapshot = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+    } catch {
+      const meta = notFoundMetadata(origin, cleanPath, 'Temporarily Unavailable | BazarMart BD', 'Blog articles are temporarily unavailable.');
+      return {
+        status: 503,
+        headers: htmlHeaders('no-store', { 'Retry-After': '60' }),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Temporarily Unavailable</h1>')),
+      };
+    }
+
+    if (cleanPath === '/blog') {
+      const posts = snapshot.blogPosts;
+      const meta: SeoMetadata = {
+        title: 'Blog & Updates | BazarMart BD',
+        description: 'Latest updates, shopping guides, and announcements from BazarMart BD.',
+        canonicalUrl: buildCanonicalUrl('/blog', origin),
+        robots: posts.length > 0 ? 'index, follow' : 'noindex, follow',
+        ogType: 'website',
+        ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin),
+        ogImageAlt: 'BazarMart BD Blog',
+        ogLocale: 'bn_BD',
+        twitterCard: 'summary_large_image',
+      };
+      const listHtml = posts.length
+        ? `<ul>${posts
+            .map(
+              (post) =>
+                `<li><a href="/blog/${escapeAttr(post.slug)}">${escapeHtml(post.title)}</a> — ${escapeHtml(
+                  post.excerpt
+                )}</li>`
+            )
+            .join('')}</ul>`
+        : '<p>No published articles yet.</p>';
+      return {
+        status: 200,
+        headers: htmlHeaders(publicCache),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml(`<h1>Blog &amp; Updates</h1>${listHtml}`)),
+      };
+    }
+
+    const postSlug = safeDecode(cleanPath.slice('/blog/'.length)).trim();
+    const post = snapshot.blogPosts.find((p) => p.slug === postSlug && p.published);
+    if (!post) {
+      const meta = notFoundMetadata(origin, cleanPath, 'Article Not Found | BazarMart BD', 'The requested article could not be found.');
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Article Not Found</h1><p><a href="/blog">Back to blog</a></p>')),
+      };
+    }
+    const meta: SeoMetadata = {
+      title: `${sanitizeMetaText(post.title)} | BazarMart BD`,
+      description: sanitizeMetaText(post.excerpt || post.title, 160),
+      canonicalUrl: buildCanonicalUrl(`/blog/${post.slug}`, origin),
+      robots: 'index, follow',
+      ogType: 'article',
+      ogImage: toAbsoluteUrl(post.coverImageUrl || DEFAULT_OG_IMAGE_PATH, origin),
+      ogImageAlt: sanitizeMetaText(post.title),
+      ogLocale: 'bn_BD',
+      twitterCard: 'summary_large_image',
+      structuredData: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: sanitizeMetaText(post.title),
+          description: sanitizeMetaText(post.excerpt),
+          author: { '@type': 'Organization', name: sanitizeMetaText(post.author || SITE_CONFIG.brandName) },
+          publisher: {
+            '@type': 'Organization',
+            name: SITE_CONFIG.brandName,
+            logo: { '@type': 'ImageObject', url: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin) },
+          },
+          datePublished: post.createdAt,
+          dateModified: post.updatedAt || post.createdAt,
+          mainEntityOfPage: buildCanonicalUrl(`/blog/${post.slug}`, origin),
+          ...(post.coverImageUrl ? { image: [toAbsoluteUrl(post.coverImageUrl, origin)] } : {}),
+        },
+        buildBreadcrumbSchema(
+          [
+            { name: 'Home', path: '/' },
+            { name: 'Blog', path: '/blog' },
+            { name: post.title, path: `/blog/${post.slug}` },
+          ],
+          origin
+        ),
+      ],
+    };
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache),
+      body: injectIntoDocument(params.templateHtml, meta, renderBlogFallback(post)),
+    };
+  }
+
+  // Genuine HTTP 404 for unknown routes (never returns indexable homepage 200)
+  const meta = notFoundMetadata(
+    origin,
+    cleanPath,
+    'Page Not Found (404) | BazarMart BD',
+    'The page you requested could not be found on BazarMart BD.'
+  );
+  return {
+    status: 404,
+    headers: htmlHeaders('no-store'),
+    body: injectIntoDocument(
+      params.templateHtml,
+      meta,
+      renderShellHtml(
+        '<h1>Page Not Found (404)</h1><p>The page you requested could not be found.</p><p><a href="/">Go to Homepage</a> · <a href="/categories">All Categories</a></p>'
+      )
+    ),
+  };
+}

@@ -1,6 +1,6 @@
 # BazarMart BD — Netlify Hosting Configuration
-# Keeps SPA routing, function routing, and security headers intact.
-# Note: Production-sensitive backend features remain disabled via feature flags by default.
+# Keeps initial-HTML SEO rendering, authoritative dynamic sitemap, API routing, and security headers intact.
+# Note: Production-sensitive backend features (checkout, supplier sync, merchant feed) remain disabled by default.
 
 [build]
   command = "npm run build"
@@ -9,8 +9,9 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  included_files = ["dist/index.html", "firebase-applet-config.json"]
 
-# Ensure Netlify Functions and /api/v2 routes are NEVER swallowed by SPA fallback.
+# Ensure Netlify Functions and /api/v2 routes are NEVER swallowed by HTML routing.
 [[redirects]]
   from = "/.netlify/functions/*"
   to = "/.netlify/functions/:splat"
@@ -46,9 +47,46 @@
   to = "/.netlify/functions/admin-suppliers-status"
   status = 200
 
+# Single authoritative production sitemap endpoint (static public/sitemap.xml removed to prevent shadowing).
+[[redirects]]
+  from = "/sitemap.xml"
+  to = "/.netlify/functions/sitemap"
+  status = 200
+  force = true
+
+# Optional Merchant Center product feed preparation (disabled by default: returns 503 FEATURE_DISABLED).
+[[redirects]]
+  from = "/merchant-feed.xml"
+  to = "/.netlify/functions/merchant-feed"
+  status = 200
+  force = true
+
+# Serve static assets directly from CDN.
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/src/assets/*"
+  to = "/src/assets/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/robots.txt"
+  to = "/robots.txt"
+  status = 200
+
+# Initial-HTML SEO rendering for homepage and all dynamic/unknown routes (accurate 200/301/404/503).
+[[redirects]]
+  from = "/"
+  to = "/.netlify/functions/seo-page"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
-  to = "/index.html"
+  to = "/.netlify/functions/seo-page"
   status = 200
 
 [[headers]]

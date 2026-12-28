@@ -18,7 +18,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { usePageSeo, useStore } from '../context/StoreContext';
+import { useSeoMetadata, useStore } from '../context/StoreContext';
+import { buildCanonicalUrl, buildProductSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
 import { ProductCard } from '../components/ProductCard';
@@ -55,12 +56,21 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
 
   const product = products.find((p) => p.slug === slug || p.id === slug);
 
-  usePageSeo(
-    product ? product.name : 'Product Details',
-    product
-      ? product.description.slice(0, 155)
-      : 'View product specifications, pricing, and delivery options at BazarMart BD.'
-  );
+  const productSeo = useMemo(() => {
+    if (product) return buildProductSeo(product);
+    return {
+      title: 'Product Not Found | BazarMart BD',
+      description: 'The requested product could not be found on BazarMart BD.',
+      canonicalUrl: buildCanonicalUrl(`/product/${slug}`),
+      robots: 'noindex, nofollow',
+      ogType: 'website' as const,
+      ogImage: 'https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png',
+      ogImageAlt: 'BazarMart BD',
+      ogLocale: 'bn_BD',
+      twitterCard: 'summary_large_image' as const,
+    };
+  }, [product, slug]);
+  useSeoMetadata(productSeo);
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState<string | undefined>(undefined);

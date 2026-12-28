@@ -29,7 +29,8 @@ export const OrderTrackingPage: React.FC = () => {
 
   usePageSeo(
     t.tracking.title,
-    'Track your private BazarMart BD orders securely inside your verified customer account.'
+    'Track your private BazarMart BD orders securely inside your verified customer account.',
+    { canonicalPath: '/track-order', robots: 'noindex, nofollow' }
   );
 
   const trackSteps: Array<{ status: OrderStatus; label: string }> = useMemo(

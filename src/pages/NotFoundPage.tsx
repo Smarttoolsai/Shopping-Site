@@ -9,7 +9,8 @@ export const NotFoundPage: React.FC = () => {
 
   usePageSeo(
     lang === 'bn' ? 'পৃষ্ঠা পাওয়া যায়নি (404)' : 'Page Not Found (404)',
-    'The page you requested could not be found on BazarMart BD.'
+    'The page you requested could not be found on BazarMart BD.',
+    { robots: 'noindex, nofollow' }
   );
 
   return (

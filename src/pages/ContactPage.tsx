@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Clock, Mail, MapPin, PhoneCall, Send } from 'lucide-react';
 import { usePageSeo } from '../context/StoreContext';
+import { buildBreadcrumbSchema } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
@@ -10,7 +11,14 @@ import { toCustomerSafeError } from '../utils/authErrors';
 export const ContactPage: React.FC = () => {
   usePageSeo(
     'Contact Us',
-    'Reach BazarMart BD customer support by WhatsApp, direct phone, email, or our Tejgaon, Dhaka office.'
+    'Reach BazarMart BD customer support by WhatsApp, direct phone, email, or our Tejgaon, Dhaka office.',
+    {
+      canonicalPath: '/contact',
+      structuredData: buildBreadcrumbSchema([
+        { name: 'Home', path: '/' },
+        { name: 'Contact Us', path: '/contact' },
+      ]),
+    }
   );
   const { t, lang } = useLanguage();
 

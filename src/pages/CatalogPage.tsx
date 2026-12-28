@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Filter, Search, SlidersHorizontal, Sparkles, Tag, X } from 'lucide-react';
-import { usePageSeo, useStore } from '../context/StoreContext';
+import { useSeoMetadata, useStore } from '../context/StoreContext';
+import { buildCanonicalUrl, buildCategorySeo, DEFAULT_OG_IMAGE_PATH, toAbsoluteUrl } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
 import {
@@ -69,13 +70,43 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                     ? `${t.common.search}: "${initialQuery}"`
                     : t.catalog.allProducts;
 
-  usePageSeo(
-    pageTitle,
-    activeCategory?.description ||
-      'Browse curated BazarMart BD products with filtering, sorting, and Cash on Delivery across Bangladesh.'
+  const activeQuery = localQuery;
+  const hasActiveSeoFilters = Boolean(
+    activeQuery.trim() || minPrice.trim() || maxPrice.trim() || inStockOnly || initialTag
   );
 
-  const activeQuery = localQuery;
+  const categoryProductsForSeo = useMemo(() => {
+    if (mode !== 'category' || !effectiveCatSlug) return [];
+    return products.filter((p) => p.categorySlug === effectiveCatSlug);
+  }, [mode, effectiveCatSlug, products]);
+
+  const catalogSeo = useMemo(() => {
+    if (mode === 'category' && effectiveCatSlug) {
+      return buildCategorySeo(activeCategory || null, effectiveCatSlug, categoryProductsForSeo, {
+        hasActiveFilters: hasActiveSeoFilters,
+      });
+    }
+    const isPrivateOrSearch = mode === 'search' || mode === 'wishlist';
+    const canonicalPath =
+      mode === 'categories-dir' ? '/categories' : mode === 'wishlist' ? '/wishlist' : '/search';
+    const resolvedTitle = pageTitle.includes('BazarMart BD') ? pageTitle : `${pageTitle} | BazarMart BD`;
+    return {
+      title: resolvedTitle,
+      description:
+        mode === 'categories-dir'
+          ? 'Browse all product categories at BazarMart BD — electronics, fashion, beauty, watches, and home essentials with Cash on Delivery across Bangladesh.'
+          : 'Browse curated BazarMart BD products with filtering, sorting, and Cash on Delivery across Bangladesh.',
+      canonicalUrl: buildCanonicalUrl(canonicalPath),
+      robots: isPrivateOrSearch ? 'noindex, follow' : 'index, follow',
+      ogType: 'website' as const,
+      ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH),
+      ogImageAlt: resolvedTitle,
+      ogLocale: 'bn_BD',
+      twitterCard: 'summary_large_image' as const,
+    };
+  }, [mode, effectiveCatSlug, activeCategory, categoryProductsForSeo, hasActiveSeoFilters, pageTitle]);
+
+  useSeoMetadata(catalogSeo);
 
   const baseCatalog = useMemo(
     () => (mode === 'wishlist' ? products.filter((p) => wishlistIds.includes(p.id)) : products),

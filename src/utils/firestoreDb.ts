@@ -131,6 +131,16 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
     ['in_stock', 'low_stock', 'out_of_stock', 'manual_check'].includes(d.availability)
       ? { availability: d.availability as PublicProduct['availability'] }
       : {}),
+    ...(typeof d.seoTitle === 'string' && d.seoTitle.trim() ? { seoTitle: d.seoTitle.trim() } : {}),
+    ...(typeof d.seoDescription === 'string' && d.seoDescription.trim()
+      ? { seoDescription: d.seoDescription.trim() }
+      : {}),
+    ...(typeof d.canonicalUrlOverride === 'string' && d.canonicalUrlOverride.trim()
+      ? { canonicalUrlOverride: d.canonicalUrlOverride.trim() }
+      : {}),
+    ...(typeof d.primaryImageAlt === 'string' && d.primaryImageAlt.trim()
+      ? { primaryImageAlt: d.primaryImageAlt.trim() }
+      : {}),
     createdAt: toIso(d.createdAt),
     updatedAt: toIso(d.updatedAt),
   };
@@ -147,6 +157,10 @@ function mapCategoryDoc(id: string, d: Record<string, unknown>): Category {
     featured: Boolean(d.featured),
     bannerSubtitle: String(d.bannerSubtitle || ''),
     isArchived: Boolean(d.isArchived),
+    ...(typeof d.seoTitle === 'string' && d.seoTitle.trim() ? { seoTitle: d.seoTitle.trim() } : {}),
+    ...(typeof d.seoDescription === 'string' && d.seoDescription.trim()
+      ? { seoDescription: d.seoDescription.trim() }
+      : {}),
   };
 }
 
@@ -610,10 +624,16 @@ export async function adminSaveProduct(input: {
   tags: PublicProduct['tags'];
   status?: PublicProduct['status'];
   isArchived?: boolean;
+  slug?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalUrlOverride?: string;
+  primaryImageAlt?: string;
 }): Promise<string> {
   const safeUrl = sanitizeImageUrl(input.imageUrl);
   const id = input.id && isSafeDocumentId(input.id) ? input.id : `prod-${Date.now()}`;
-  const slug = slugifyText(input.name, 'product');
+  const requestedSlug = typeof input.slug === 'string' && input.slug.trim() ? slugifyText(input.slug, 'product') : '';
+  const slug = requestedSlug || slugifyText(input.name, 'product');
   const nowIso = new Date().toISOString();
 
   const [existingSnap, existingCostSnap] = input.id
@@ -681,10 +701,15 @@ export async function adminSaveProduct(input: {
     ? (existingData.variants as PublicProduct['variants']).slice(0, 16)
     : [];
 
+  const canonicalOverride =
+    typeof input.canonicalUrlOverride === 'string' && input.canonicalUrlOverride.trim().startsWith('https://')
+      ? clip(input.canonicalUrlOverride.trim(), 300)
+      : undefined;
+
   const publicDoc: Record<string, unknown> = stripUndefined({
     id,
     sku: clip(input.sku || `BM-${id.slice(-6).toUpperCase()}`, 64),
-    slug: clip(existingData?.slug || slug, 140),
+    slug: clip(requestedSlug || existingData?.slug || slug, 140),
     name: clip(input.name, 180),
     categorySlug: clip(input.categorySlug, 80),
     categoryName: clip(input.categoryName, 80),
@@ -714,6 +739,19 @@ export async function adminSaveProduct(input: {
       365,
       Math.max(0, Math.round(Number(input.returnWindowDays ?? existingData?.returnWindowDays ?? 7)))
     ),
+    seoTitle:
+      typeof input.seoTitle === 'string' && input.seoTitle.trim()
+        ? clip(input.seoTitle.trim(), 120)
+        : undefined,
+    seoDescription:
+      typeof input.seoDescription === 'string' && input.seoDescription.trim()
+        ? clip(input.seoDescription.trim(), 220)
+        : undefined,
+    canonicalUrlOverride: canonicalOverride,
+    primaryImageAlt:
+      typeof input.primaryImageAlt === 'string' && input.primaryImageAlt.trim()
+        ? clip(input.primaryImageAlt.trim(), 160)
+        : undefined,
     isSampleData: existingData ? Boolean(existingData.isSampleData) : false,
     isArchived: Boolean(input.isArchived) || input.status === 'archived',
     status:
@@ -778,22 +816,43 @@ export async function adminSaveCategory(input: {
   id?: string;
   name: string;
   parentGroup: string;
+  seoTitle?: string;
+  seoDescription?: string;
 }): Promise<string> {
   const id = input.id && isSafeDocumentId(input.id) ? input.id : `cat-${slugifyText(input.name, 'cat').slice(0, 40)}`;
   const existing = input.id ? await getDoc(doc(db, 'categories', id)) : null;
   const ex = existing?.exists() ? (existing.data() as Record<string, unknown>) : null;
   try {
-    await setDoc(doc(db, 'categories', id), {
-      id,
-      slug: clip(ex?.slug || slugifyText(input.name, 'category'), 80),
-      name: clip(input.name, 80),
-      description: clip(ex?.description || '', 300),
-      parentGroup: clip(input.parentGroup || 'General', 60),
-      subcategories: Array.isArray(ex?.subcategories) ? (ex.subcategories as string[]).slice(0, 20) : [],
-      featured: ex ? Boolean(ex.featured) : false,
-      bannerSubtitle: clip(ex?.bannerSubtitle || '', 160),
-      isArchived: ex ? Boolean(ex.isArchived) : false,
-    });
+    await setDoc(
+      doc(db, 'categories', id),
+      stripUndefined({
+        id,
+        slug: clip(ex?.slug || slugifyText(input.name, 'category'), 80),
+        name: clip(input.name, 80),
+        description: clip(ex?.description || '', 300),
+        parentGroup: clip(input.parentGroup || 'General', 60),
+        subcategories: Array.isArray(ex?.subcategories) ? (ex.subcategories as string[]).slice(0, 20) : [],
+        featured: ex ? Boolean(ex.featured) : false,
+        bannerSubtitle: clip(ex?.bannerSubtitle || '', 160),
+        isArchived: ex ? Boolean(ex.isArchived) : false,
+        seoTitle:
+          input.seoTitle !== undefined
+            ? input.seoTitle.trim()
+              ? clip(input.seoTitle.trim(), 120)
+              : undefined
+            : typeof ex?.seoTitle === 'string' && ex.seoTitle.trim()
+            ? clip(ex.seoTitle.trim(), 120)
+            : undefined,
+        seoDescription:
+          input.seoDescription !== undefined
+            ? input.seoDescription.trim()
+              ? clip(input.seoDescription.trim(), 220)
+              : undefined
+            : typeof ex?.seoDescription === 'string' && ex.seoDescription.trim()
+            ? clip(ex.seoDescription.trim(), 220)
+            : undefined,
+      })
+    );
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `categories/${id}`);

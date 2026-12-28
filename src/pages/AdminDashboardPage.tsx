@@ -46,6 +46,8 @@ import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { ImageUploadButton } from '../components/admin/ImageUploadButton';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
+import { AdminProductSeoFields } from '../components/AdminProductSeoFields';
+import { isValidCanonicalOverride, validateSeoSlug } from '../utils/seo';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
 import { validateProductReadiness } from '../utils/supplierHelpers';
 import {
@@ -170,6 +172,11 @@ const EMPTY_PROD_FORM = {
   tags: ['new'] as string[],
   status: 'active' as 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived',
   isArchived: false,
+  slug: '',
+  seoTitle: '',
+  seoDescription: '',
+  primaryImageAlt: '',
+  canonicalUrlOverride: '',
 };
 
 interface OrderDraft {
@@ -216,7 +223,10 @@ export const AdminDashboardPage: React.FC = () => {
     showToast,
   } = useStore();
   const { t, lang, toggleLang } = useLanguage();
-  usePageSeo('Admin Dashboard', 'Allowlisted BazarMart BD store administration portal.');
+  usePageSeo('Admin Dashboard', 'Allowlisted BazarMart BD store administration portal.', {
+    canonicalPath: '/admin',
+    robots: 'noindex, nofollow',
+  });
 
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -551,6 +561,24 @@ export const AdminDashboardPage: React.FC = () => {
         return;
       }
 
+      if (prodForm.slug.trim()) {
+        const slugCheck = validateSeoSlug(
+          prodForm.slug,
+          products.map((item) => ({ id: item.id, slug: item.slug })),
+          prodForm.id || undefined
+        );
+        if (!slugCheck.valid) {
+          showToast(slugCheck.error || 'Invalid product slug.', 'error');
+          setProdBusy(false);
+          return;
+        }
+      }
+      if (!isValidCanonicalOverride(prodForm.canonicalUrlOverride)) {
+        showToast('Canonical URL override must start with https:// or be left empty.', 'error');
+        setProdBusy(false);
+        return;
+      }
+
       await adminSaveProduct({
         id: prodForm.id || undefined,
         name: prodForm.name,
@@ -576,6 +604,11 @@ export const AdminDashboardPage: React.FC = () => {
         tags: prodForm.tags as PublicProduct['tags'],
         status: prodForm.isArchived ? 'archived' : prodForm.status,
         isArchived: prodForm.isArchived || prodForm.status === 'archived',
+        slug: prodForm.slug.trim() || undefined,
+        seoTitle: prodForm.seoTitle.trim() || undefined,
+        seoDescription: prodForm.seoDescription.trim() || undefined,
+        primaryImageAlt: prodForm.primaryImageAlt.trim() || undefined,
+        canonicalUrlOverride: prodForm.canonicalUrlOverride.trim() || undefined,
       });
       showToast(
         prodForm.id
@@ -642,6 +675,11 @@ export const AdminDashboardPage: React.FC = () => {
       tags: [...p.tags],
       status: p.isArchived ? 'archived' : p.status || (p.stock <= 0 ? 'out_of_stock' : 'active'),
       isArchived: Boolean(p.isArchived),
+      slug: p.slug || '',
+      seoTitle: p.seoTitle || '',
+      seoDescription: p.seoDescription || '',
+      primaryImageAlt: p.primaryImageAlt || '',
+      canonicalUrlOverride: p.canonicalUrlOverride || '',
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2041,6 +2079,28 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
+
+                  <AdminProductSeoFields
+                    value={{
+                      slug: prodForm.slug,
+                      seoTitle: prodForm.seoTitle,
+                      seoDescription: prodForm.seoDescription,
+                      primaryImageAlt: prodForm.primaryImageAlt,
+                      canonicalUrlOverride: prodForm.canonicalUrlOverride,
+                    }}
+                    onChange={(patch) => setProdForm((p) => ({ ...p, ...patch }))}
+                    productName={prodForm.name}
+                    productDescription={prodForm.description}
+                    categoryName={
+                      categories.find((c) => c.slug === prodForm.categorySlug)?.name ||
+                      prodForm.categorySlug
+                    }
+                    sellingPrice={Number(prodForm.sellingPrice || 0)}
+                    primaryImageUrl={prodForm.images[0]?.url || prodForm.imageUrl}
+                    productId={prodForm.id || undefined}
+                    existingSlugs={products.map((item) => ({ id: item.id, slug: item.slug }))}
+                    lang={lang}
+                  />
 
                   <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-4">
                     <span className="text-xs font-semibold text-[#475569]">{lang === 'bn' ? 'ট্যাগ:' : 'Tags:'}</span>

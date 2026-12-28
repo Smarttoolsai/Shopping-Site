@@ -1,5 +1,6 @@
 import React from 'react';
 import { usePageSeo } from '../context/StoreContext';
+import { buildBreadcrumbSchema } from '../utils/seo';
 import { SITE_CONFIG } from '../config/siteConfig';
 
 export type InfoPageKind =
@@ -159,7 +160,13 @@ const PAGE_DATA: Record<InfoPageKind, { title: string; subtitle: string; section
 
 export const InfoPolicyPage: React.FC<{ kind: InfoPageKind }> = ({ kind }) => {
   const data = PAGE_DATA[kind];
-  usePageSeo(data.title, data.subtitle);
+  usePageSeo(data.title, data.subtitle, {
+    canonicalPath: `/${kind}`,
+    structuredData: buildBreadcrumbSchema([
+      { name: 'Home', path: '/' },
+      { name: data.title, path: `/${kind}` },
+    ]),
+  });
 
   return (
     <main className="max-w-3xl mx-auto px-4 lg:px-6 py-10">

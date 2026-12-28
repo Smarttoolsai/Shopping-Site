@@ -60,7 +60,8 @@ export const CheckoutPage: React.FC = () => {
 
   usePageSeo(
     t.checkout.title,
-    'Complete your Cash on Delivery order request at BazarMart BD.'
+    'Complete your Cash on Delivery order request at BazarMart BD.',
+    { canonicalPath: '/checkout', robots: 'noindex, nofollow' }
   );
 
   // Sync cart items with live Firestore catalog to avoid stale cached prices or overselling.

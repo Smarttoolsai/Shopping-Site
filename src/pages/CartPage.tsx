@@ -43,7 +43,8 @@ export const CartPage: React.FC = () => {
 
   usePageSeo(
     t.cart.title,
-    'Review your BazarMart BD shopping cart before Cash on Delivery checkout.'
+    'Review your BazarMart BD shopping cart before Cash on Delivery checkout.',
+    { canonicalPath: '/cart', robots: 'noindex, nofollow' }
   );
 
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');

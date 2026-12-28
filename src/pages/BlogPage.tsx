@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
+import { buildBreadcrumbSchema, buildCanonicalUrl, toAbsoluteUrl } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl } from '../config/siteConfig';
@@ -75,7 +76,36 @@ function renderSafeArticleBody(content: string) {
 const BlogDetailView: React.FC<{ post: BlogPost; related: BlogPost[] }> = ({ post, related }) => {
   const { navigate, showToast } = useStore();
   const { lang, t } = useLanguage();
-  usePageSeo(post.title, post.excerpt);
+  usePageSeo(post.title, post.excerpt || `${post.title} — BazarMart BD`, {
+    canonicalPath: `/blog/${post.slug || post.id}`,
+    ogType: 'article',
+    ogImage: post.coverImageUrl || undefined,
+    ogImageAlt: post.title,
+    robots: post.published ? 'index, follow' : 'noindex, nofollow',
+    structuredData: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: post.title,
+        description: post.excerpt,
+        author: { '@type': 'Organization', name: post.author || 'BazarMart BD' },
+        publisher: {
+          '@type': 'Organization',
+          name: 'BazarMart BD',
+          logo: { '@type': 'ImageObject', url: toAbsoluteUrl(undefined) },
+        },
+        datePublished: post.createdAt,
+        dateModified: post.updatedAt || post.createdAt,
+        mainEntityOfPage: buildCanonicalUrl(`/blog/${post.slug || post.id}`),
+        ...(post.coverImageUrl ? { image: [toAbsoluteUrl(post.coverImageUrl)] } : {}),
+      },
+      buildBreadcrumbSchema([
+        { name: 'Home', path: '/' },
+        { name: 'Blog', path: '/blog' },
+        { name: post.title, path: `/blog/${post.slug || post.id}` },
+      ]),
+    ],
+  });
 
   const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
   const waShareUrl = buildWhatsAppUrl(`Check out this BazarMart BD article: ${post.title}\n${shareUrl}`);
@@ -212,7 +242,11 @@ export const BlogPage: React.FC<{ slug?: string }> = ({ slug }) => {
 
   usePageSeo(
     t.blog.badge,
-    t.blog.heroSubtitle
+    t.blog.heroSubtitle,
+    {
+      canonicalPath: '/blog',
+      robots: blogPosts.length > 0 ? 'index, follow' : 'noindex, follow',
+    }
   );
 
   const activePost = useMemo(() => {
