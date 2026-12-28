@@ -424,7 +424,7 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(activeSlide.ctaTo)}
-                      className="h-11 px-6 rounded-xl btn-bm-gold text-sm font-extrabold inline-flex items-center gap-2 transition-all whitespace-nowrap btn-press cursor-pointer"
+                      className="h-12 px-6 sm:px-7 rounded-xl btn-bm-gold text-sm sm:text-[15px] font-extrabold inline-flex items-center gap-2 transition-all whitespace-nowrap btn-press cursor-pointer"
                     >
                       <span>{activeSlide.ctaLabel}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -432,7 +432,7 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(activeSlide.secondaryTo)}
-                      className="h-11 px-5 rounded-xl bg-white/12 hover:bg-white/22 backdrop-blur-md text-white border border-white/30 text-sm font-semibold transition-all whitespace-nowrap btn-press cursor-pointer"
+                      className="h-12 px-5 sm:px-6 rounded-xl bg-white/14 hover:bg-white/24 backdrop-blur-md text-white border border-white/35 text-sm font-semibold transition-all whitespace-nowrap btn-press cursor-pointer"
                     >
                       {activeSlide.secondaryLabel}
                     </button>
@@ -489,9 +489,7 @@ export const HomePage: React.FC = () => {
                     desc:
                       lang === 'bn'
                         ? t.home.trustDeliveryDesc
-                        : `Dhaka ${formatBDT(settings.deliveryChargeInsideDhaka)} · Outside ${formatBDT(settings.deliveryChargeOutsideDhaka)}${
-                            settings.deliveryRatesConfirmed === false ? ' (pending confirmation)' : ''
-                          }`,
+                        : `Dhaka ${formatBDT(settings.deliveryChargeInsideDhaka)} · Outside ${formatBDT(settings.deliveryChargeOutsideDhaka)}`,
                   },
                   {
                     icon: RefreshCcw,
@@ -516,7 +514,7 @@ export const HomePage: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <h2 className="text-xs sm:text-sm font-bold text-white leading-tight">{title}</h2>
-                      <p className="text-[11px] text-[#DCE6F2] mt-0.5 leading-snug">{desc}</p>
+                      <p className="text-xs text-[#DCE6F2] mt-0.5 leading-snug">{desc}</p>
                     </div>
                   </div>
                 ))}
@@ -557,7 +555,7 @@ export const HomePage: React.FC = () => {
                       <p className="text-xs font-extrabold text-[#C81E3A] font-mono tracking-wide">
                         {coupon.code}
                       </p>
-                      <p className="text-[11px] text-[#78350F] truncate">{coupon.badgeText}</p>
+                      <p className="text-xs text-[#78350F] truncate">{coupon.badgeText}</p>
                     </div>
                     <Copy className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
                   </button>
@@ -694,10 +692,10 @@ export const HomePage: React.FC = () => {
                         />
                       </div>
                       <div className="p-3">
-                        <h3 className="text-sm font-bold text-[#0B192C] group-hover:text-[#0B5FD7] transition-colors">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-[#0B192C] group-hover:text-[#0B5FD7] transition-colors">
                           {cat.title}
                         </h3>
-                        <p className="text-[11px] text-[#526277] mt-0.5 truncate">{cat.subtitle}</p>
+                        <p className="text-xs text-[#526277] mt-0.5 truncate">{cat.subtitle}</p>
                       </div>
                     </button>
                   ))}

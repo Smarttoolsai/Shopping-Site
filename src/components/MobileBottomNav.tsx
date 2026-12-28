@@ -91,7 +91,7 @@ export const MobileBottomNav: React.FC = () => {
               type="button"
               onClick={item.onClick}
               aria-current={item.active ? 'page' : undefined}
-              className={`relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 btn-press cursor-pointer ${
+              className={`relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 btn-press cursor-pointer ${
                 item.active ? 'text-[#0B5FD7] bg-[#EFF6FF]/90' : 'text-[#475569] hover:text-[#07162E]'
               }`}
             >

@@ -586,13 +586,13 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-2">
               {product.tags.includes('bestseller') && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF9900] text-[#131921] text-[10px] font-extrabold uppercase tracking-wide">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF9900] text-[#131921] text-[11px] font-extrabold uppercase tracking-wide">
                   <Flame className="w-3 h-3" />
                   {t.common.hotSeller}
                 </span>
               )}
               {product.tags.includes('deal') && (
-                <span className="px-2 py-0.5 rounded bg-[#CC0C39] text-white text-[10px] font-extrabold uppercase tracking-wide">
+                <span className="px-2 py-0.5 rounded bg-[#CC0C39] text-white text-[11px] font-extrabold uppercase tracking-wide">
                   {t.common.topDeal}
                 </span>
               )}
@@ -789,13 +789,13 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             )}
             {settings.showCouponsOnHomepage === true && coupons.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] text-[#78350F] font-semibold">Available:</span>
+                <span className="text-[11px] text-[#78350F] font-semibold">Available:</span>
                 {coupons.slice(0, 6).map((c) => (
                   <button
                     key={c.code}
                     type="button"
                     onClick={() => void handleApplyCoupon(c.code)}
-                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-[#FDBA74] text-[#B45309] hover:bg-[#FEF3C7] transition-colors btn-press"
+                    className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-[#FDBA74] text-[#B45309] hover:bg-[#FEF3C7] transition-colors btn-press"
                   >
                     {c.code} ({c.badgeText})
                   </button>
@@ -804,14 +804,14 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             )}
           </div>
 
-          {/* Primary Actions (Amazon Gold + Amber Orange) */}
+          {/* Primary Actions (BazarMart Gold + Cobalt) */}
           <div className="space-y-2.5 pt-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 disabled={!inStock}
                 onClick={() => handleAddToCart(false)}
-                className="h-11 px-5 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] disabled:bg-[#D5D9D9] text-[#0F1111] text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+                className="h-12 px-5 rounded-xl btn-bm-gold disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:shadow-none text-sm font-extrabold flex items-center justify-center gap-2 transition-all btn-press cursor-pointer"
               >
                 <ShoppingCart className="w-4 h-4" />
                 <span>{t.product.addToCart}</span>
@@ -820,7 +820,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 type="button"
                 disabled={!inStock}
                 onClick={() => handleAddToCart(true)}
-                className="h-11 px-5 rounded-full bg-[#FA8900] hover:bg-[#E07900] border border-[#E07900] disabled:bg-[#D5D9D9] text-white text-sm font-bold shadow-sm transition-all btn-press"
+                className="h-12 px-5 rounded-xl btn-bm-cobalt disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:shadow-none text-sm font-extrabold transition-all btn-press cursor-pointer"
               >
                 {t.product.buyNow}
               </button>
@@ -833,16 +833,16 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="pdp-whatsapp-support"
-                className="h-10 px-4 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+                className="h-11 px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white text-[13px] font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
                 <SocialIcon id="whatsapp" className="w-4 h-4 shrink-0" />
                 <span>{t.pdp.askWhatsapp}</span>
               </a>
               <a
                 href={SITE_CONFIG.contact.phoneHref}
-                className="h-10 px-4 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
+                className="h-11 px-4 rounded-xl bg-[#232F3E] hover:bg-[#131921] text-white text-[13px] font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
-                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <Phone className="w-4 h-4 shrink-0" />
                 <span>{lang === 'bn' ? `কল ${SITE_CONFIG.contact.phoneDisplay}` : `Call ${SITE_CONFIG.contact.phoneDisplay}`}</span>
               </a>
             </div>

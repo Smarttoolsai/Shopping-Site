@@ -116,22 +116,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* Top-left Genuine Discount, Campaign & Tag Badges */}
         <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
           {discount > 0 && (
-            <span className="bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white text-[11px] font-extrabold px-2 py-0.5 rounded-md shadow-sm tabular-nums tracking-tight">
-              -{discount}% OFF
+            <span className="bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md shadow-sm tabular-nums tracking-tight">
+              -{discount}%
             </span>
           )}
           {campaignBadge ? (
-            <span className="bg-[#07162E]/92 text-[#FFD24C] text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md shadow-sm max-w-[140px] truncate backdrop-blur-sm">
+            <span className="bg-[#07162E]/92 text-[#FFD24C] text-[11px] font-bold tracking-wide px-2 py-0.5 rounded-md shadow-sm max-w-[140px] truncate backdrop-blur-sm">
               {campaignBadge}
             </span>
           ) : dealTag ? (
             <span
-              className={`${dealTag.style} text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md shadow-sm`}
+              className={`${dealTag.style} text-[11px] font-bold tracking-wide px-2 py-0.5 rounded-md shadow-sm`}
             >
               {dealTag.label}
             </span>
           ) : showNewBadge ? (
-            <span className="bg-gradient-to-r from-[#0A2247] to-[#113970] text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md shadow-sm">
+            <span className="bg-gradient-to-r from-[#0A2247] to-[#113970] text-white text-[11px] font-bold tracking-wide px-2 py-0.5 rounded-md shadow-sm">
               {t.common.newArrival}
             </span>
           ) : null}
@@ -151,14 +151,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   ? `উইশলিস্টে ${product.name} যোগ করুন`
                   : `Save ${product.name} to wishlist`
             }
-            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border shadow-sm transition-all btn-press cursor-pointer ${
+            className={`w-8 h-8 rounded-full flex items-center justify-center border shadow-sm transition-all btn-press cursor-pointer ${
               wished
                 ? 'bg-gradient-to-br from-[#E11D48] to-[#BE123C] border-[#BE123C] text-white'
                 : 'bg-white/95 border-[#E2E8F0] text-[#334155] hover:text-[#E11D48] hover:border-[#FDA4AF]'
             }`}
           >
             <Heart
-              className={`w-3.5 h-3.5 ${heartPop ? 'animate-heart-pop' : ''}`}
+              className={`w-4 h-4 ${heartPop ? 'animate-heart-pop' : ''}`}
               fill={wished ? 'currentColor' : 'none'}
             />
           </button>
@@ -169,9 +169,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               openQuickView(product);
             }}
             aria-label={lang === 'bn' ? `দ্রুত দেখুন: ${product.name}` : `Quick view ${product.name}`}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/95 border border-[#E2E8F0] text-[#334155] hover:text-[#0B5FD7] hover:border-[#60A5FA] flex items-center justify-center shadow-sm transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 btn-press cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/95 border border-[#E2E8F0] text-[#334155] hover:text-[#0B5FD7] hover:border-[#60A5FA] flex items-center justify-center shadow-sm transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 btn-press cursor-pointer"
           >
-            <Eye className="w-3.5 h-3.5" />
+            <Eye className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -200,14 +200,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Subtle Cash on Delivery Ribbon */}
-        <span className="hidden sm:inline-block absolute bottom-2 left-2.5 bg-[#FEF3C7]/95 text-[#92400E] text-[10px] font-bold px-2 py-0.5 rounded border border-[#FDE68A] pointer-events-none">
+        <span className="hidden sm:inline-block absolute bottom-2 left-2.5 bg-[#FEF3C7]/95 text-[#92400E] text-[11px] font-bold px-2 py-0.5 rounded border border-[#FDE68A] pointer-events-none">
           {t.product.cashOnDelivery}
         </span>
       </div>
 
       {/* Metadata & Details */}
-      <div className="p-2.5 sm:p-4 flex flex-col flex-1">
-        <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[#526277] mb-1">
+      <div className="p-3 sm:p-4 flex flex-col flex-1">
+        <div className="flex items-center gap-1.5 text-[11px] text-[#526277] mb-1">
           <span className="truncate">{product.categoryName}</span>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
           <span
@@ -219,7 +219,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </span>
         </div>
 
-        <h3 className="font-display text-[12.5px] sm:text-[15px] font-semibold text-[#0B192C] leading-snug line-clamp-2 mb-2 sm:mb-2.5">
+        <h3 className="font-display text-[13.5px] sm:text-[15px] font-semibold text-[#0B192C] leading-snug line-clamp-2 mb-2 sm:mb-2.5">
           <a
             href={`/product/${product.slug}`}
             onClick={(e) => {
@@ -232,20 +232,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </a>
         </h3>
 
-        <div className="mt-auto space-y-2 sm:space-y-2.5">
+        <div className="mt-auto space-y-2.5">
           <div>
             <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-              <span className="text-[15px] sm:text-[18px] font-extrabold text-[#C81E3A] tabular-nums">
+              <span className="text-[16px] sm:text-[19px] font-extrabold text-[#C81E3A] tabular-nums">
                 {formatBDT(product.sellingPrice)}
               </span>
               {product.originalPrice && product.originalPrice > product.sellingPrice && (
-                <span className="text-[11px] sm:text-xs text-[#64748B] line-through tabular-nums">
+                <span className="text-xs text-[#64748B] line-through tabular-nums">
                   {formatBDT(product.originalPrice)}
                 </span>
               )}
             </div>
             {saveAmount > 0 && (
-              <p className="text-[10.5px] sm:text-[11px] font-semibold text-[#047857] tabular-nums mt-0.5">
+              <p className="text-[11px] font-semibold text-[#047857] tabular-nums mt-0.5">
                 {t.product.saveAmount} {formatBDT(saveAmount)}
               </p>
             )}
@@ -256,7 +256,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               type="button"
               disabled={!inStock}
               onClick={handleAdd}
-              className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1 sm:gap-1.5 transition-all whitespace-nowrap btn-press cursor-pointer ${
+              className={`h-9 sm:h-10 px-3 rounded-xl disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed text-xs sm:text-[13px] font-extrabold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap btn-press cursor-pointer ${
                 justAdded
                   ? 'bg-[#047857] text-white shadow-sm'
                   : 'btn-bm-gold'
@@ -264,12 +264,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             >
               {justAdded ? (
                 <>
-                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <Check className="w-4 h-4 shrink-0" />
                   <span>{t.common.added}</span>
                 </>
               ) : (
                 <>
-                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                  <ShoppingCart className="w-4 h-4 shrink-0" />
                   <span>{inStock ? t.product.addToCart : t.product.outOfStock}</span>
                 </>
               )}
@@ -277,7 +277,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <button
               type="button"
               onClick={() => navigate(`/product/${product.slug}`)}
-              className="hidden sm:flex h-9 px-3 rounded-lg border border-[#CBD5E1] hover:border-[#0B5FD7] hover:bg-[#EFF6FF] text-[#0B192C] hover:text-[#0B5FD7] text-xs font-semibold items-center justify-center transition-colors whitespace-nowrap btn-press cursor-pointer"
+              className="hidden sm:flex h-10 px-3.5 rounded-xl border border-[#CBD5E1] hover:border-[#0B5FD7] hover:bg-[#EFF6FF] text-[#0B192C] hover:text-[#0B5FD7] text-xs font-semibold items-center justify-center transition-colors whitespace-nowrap btn-press cursor-pointer"
             >
               {t.product.details}
             </button>
@@ -291,7 +291,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 export const ProductCardSkeleton: React.FC = () => (
   <div
     aria-hidden="true"
-    className="bg-white rounded-xl border border-[#D5D9D9] flex flex-col h-full overflow-hidden animate-pulse"
+    className="bg-white rounded-2xl border border-[#E2E8F0] flex flex-col h-full overflow-hidden animate-pulse"
   >
     <div className="aspect-[4/3] w-full bg-[#E5E7EB]" />
     <div className="p-2.5 sm:p-4 flex flex-col flex-1 gap-2.5">

@@ -131,14 +131,14 @@ export const Footer: React.FC = () => {
               <h2 className="text-sm font-bold text-white mb-4">{t.footer.shopDepartments}</h2>
               <ul className="space-y-2.5 text-sm text-[#CBD5E1]">
                 {[
-                  { label: t.footer.allProducts, to: '/search' },
-                  { label: t.nav.todaysDeals, to: '/search?tag=deal' },
-                  { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
-                  { label: t.nav.newArrivals, to: '/search?tag=new' },
-                  { label: t.home.deptMens, to: '/category/mens-fashion' },
-                  { label: t.home.deptElectronics, to: '/category/electronics' },
-                  { label: lang === 'bn' ? 'বিউটি ও পার্সোনাল কেয়ার' : 'Beauty & Personal Care', to: '/category/beauty-personal-care' },
-                  { label: t.home.deptHome, to: '/category/kitchen-dining' },
+                  { label: lang === 'bn' ? 'উইন্টার ফ্যাশন ও শীতবস্ত্র' : 'Winter Fashion', to: '/category/winter-collection' },
+                  { label: lang === 'bn' ? 'মেন্স ফ্যাশন' : "Men's Fashion", to: '/category/mens-fashion' },
+                  { label: lang === 'bn' ? 'ওমেন্স ফ্যাশন' : "Women's Fashion", to: '/category/womens-fashion' },
+                  { label: lang === 'bn' ? 'কিডস কালেকশন' : 'Kids Collection', to: '/category/kids-collection' },
+                  { label: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding', to: '/category/bedding-blankets' },
+                  { label: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances', to: '/category/winter-appliances' },
+                  { label: lang === 'bn' ? 'অর্গানিক ফুড ও গ্রোসারি' : 'Organic Foods & Grocery', to: '/category/organic-grocery' },
+                  { label: t.nav.allCategories, to: '/categories' },
                 ].map((link) => (
                   <li key={link.label}>
                     <a
@@ -260,8 +260,23 @@ export const Footer: React.FC = () => {
               </a>
             </div>
           </div>
-          <p className="text-[11px] leading-relaxed text-[#94A3B8] max-w-4xl">
-            {SITE_CONFIG.trademarkNotice}
+          <p className="text-xs leading-relaxed text-[#A3B1C6] max-w-4xl">
+            BazarMart{' '}
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate('/admin')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  navigate('/admin');
+                }
+              }}
+              className="cursor-default select-text"
+            >
+              BD
+            </span>
+            {SITE_CONFIG.trademarkNotice.replace(/^BazarMart BD/, '')}
           </p>
         </div>
       </div>

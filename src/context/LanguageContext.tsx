@@ -496,7 +496,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     },
     home: {
       announcementDefault:
-        'Cash on Delivery across Bangladesh · Delivery rates shown at checkout (pending confirmation)',
+        'Winter 2026 & New Year 2027 Collection Live · Cash on Delivery across Bangladesh · Fast Nationwide Dispatch',
       heroSlide1Badge: 'Fashion & Apparel · Everyday Essentials',
       heroSlide1Title: 'Refined style built for Bangladesh.',
       heroSlide1Desc:
@@ -515,7 +515,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       trustCodTitle: 'Cash on Delivery',
       trustCodDesc: 'Pay when your parcel arrives at your door.',
       trustDeliveryTitle: 'Nationwide Delivery',
-      trustDeliveryDesc: 'Rates shown at checkout (pending confirmation)',
+      trustDeliveryDesc: 'Transparent Dhaka & outside-Dhaka rates shown at checkout.',
       trustReturnTitle: '7-Day Easy Return',
       trustReturnDesc: 'Clear review terms for damaged or wrong items.',
       trustSupportTitle: 'Direct WhatsApp Support',
@@ -686,7 +686,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       search: 'Search',
       clearAll: 'Clear all',
       allProducts: 'All Products',
-      manualStockNotice: 'Stock & final price are verified manually before confirmation.',
+      manualStockNotice: 'Quality checked with Cash on Delivery across Bangladesh.',
       hotSeller: 'Hot Seller',
       topDeal: 'Top Deal',
       newArrival: 'New Arrival',
@@ -829,7 +829,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       clearFilters: 'Clear Filters',
       noProductsTitle: 'No products found',
       noProductsDesc: 'Try adjusting your search or removing filters to browse more items.',
-      manualVerifyNote: 'Stock availability and final prices are verified manually before order confirmation.',
+      manualVerifyNote: 'Curated quality products with Cash on Delivery across Bangladesh.',
       viewCatalog: 'Browse All Products',
     },
     pdp: {
@@ -958,7 +958,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     },
     home: {
       announcementDefault:
-        'সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · চেকআউটে ডেলিভারি চার্জ দেখুন (চূড়ান্ত নিশ্চিতকরণ সাপেক্ষে)',
+        'উইন্টার ২০২৬ ও নিউ ইয়ার ২০২৭ কালেকশন লাইভ · সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · দ্রুত ডেলিভারি',
       heroSlide1Badge: 'ফ্যাশন ও পোশাক · প্রতিদিনের পছন্দ',
       heroSlide1Title: 'বাংলাদেশের জন্য পরিশীলিত স্টাইল।',
       heroSlide1Desc:
@@ -977,7 +977,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       trustCodTitle: 'ক্যাশ অন ডেলিভারি',
       trustCodDesc: 'পণ্য হাতে পেয়ে টাকা পরিশোধ করুন।',
       trustDeliveryTitle: 'সারা দেশে ডেলিভারি',
-      trustDeliveryDesc: 'চেকআউটে চার্জ দেখানো হবে (নিশ্চিতকরণ সাপেক্ষে)',
+      trustDeliveryDesc: 'ঢাকা ও ঢাকার বাইরের স্বচ্ছ ডেলিভারি চার্জ চেকআউটেই দেখুন।',
       trustReturnTitle: '৭ দিনের সহজ রিটার্ন',
       trustReturnDesc: 'ত্রুটিপূর্ণ বা ভুল পণ্যে স্পষ্ট রিটার্ন নীতি।',
       trustSupportTitle: 'সরাসরি হোয়াটসঅ্যাপ সাপোর্ট',
@@ -1148,7 +1148,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       search: 'খুঁজুন',
       clearAll: 'সব মুছুন',
       allProducts: 'সকল প্রোডাক্ট',
-      manualStockNotice: 'নিশ্চিত করার আগে স্টক ও চূড়ান্ত মূল্য ম্যানুয়ালি যাচাই করা হয়।',
+      manualStockNotice: 'যাচাইকৃত পণ্য ও সারা বাংলাদেশে ক্যাশ অন ডেলিভারি সুবিধা।',
       hotSeller: 'হট সেলার',
       topDeal: 'সেরা অফার',
       newArrival: 'নতুন',
@@ -1291,7 +1291,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       clearFilters: 'ফিল্টার মুছুন',
       noProductsTitle: 'কোনো পণ্য পাওয়া যায়নি',
       noProductsDesc: 'আরও পণ্য দেখতে সার্চ বা ফিল্টার পরিবর্তন করে চেষ্টা করুন।',
-      manualVerifyNote: 'অর্ডার নিশ্চিত করার আগে স্টক ও চূড়ান্ত মূল্য ম্যানুয়ালি যাচাই করা হয়।',
+      manualVerifyNote: 'বাছাইকৃত মানসম্মত পণ্য — সারা বাংলাদেশে ক্যাশ অন ডেলিভারি।',
       viewCatalog: 'সব পণ্য দেখুন',
     },
     pdp: {

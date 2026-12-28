@@ -73,7 +73,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   deliveryRatesNote: 'Placeholder rates pending final confirmation with ShopeMart / courier partners.',
   defaultReturnDays: 7,
   announcementText:
-    'Cash on Delivery across Bangladesh · Delivery rates shown at checkout (pending confirmation)',
+    'Winter 2026 & New Year 2027 Collection Live · Cash on Delivery across Bangladesh · Fast Nationwide Dispatch',
   showAnnouncementBar: true,
   showCouponsOnHomepage: false,
   showBlogOnHomepage: true,

@@ -379,22 +379,23 @@ test('isOfficialSocialProfileUrl and getPublicSocialLinks omit generic placehold
   assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/'), false);
   assert.equal(isOfficialSocialProfileUrl('http://instagram.com/bazarmartbd'), false);
   assert.equal(isOfficialSocialProfileUrl('javascript:alert(1)'), false);
-  assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/share/1fDpattj92/'), true);
+  assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/share/1AEqJZw8s1/'), true);
+  assert.equal(isOfficialSocialProfileUrl('https://www.youtube.com/@bazarmartbd'), true);
+  assert.equal(isOfficialSocialProfileUrl('https://www.tiktok.com/@bazarmartbd'), true);
   assert.equal(isOfficialSocialProfileUrl('https://instagram.com/bazarmartbd'), true);
 
   const defaultPublic = getPublicSocialLinks();
   assert.deepEqual(
     defaultPublic.map((s) => s.id),
-    ['facebook', 'whatsapp']
+    ['facebook', 'youtube', 'tiktok', 'whatsapp']
   );
 
   const withOverride = getPublicSocialLinks({
     instagram: 'https://instagram.com/bazarmartbd',
-    youtube: 'https://youtube.com/', // generic root still rejected
   });
   assert.deepEqual(
     withOverride.map((s) => s.id),
-    ['facebook', 'instagram', 'whatsapp']
+    ['facebook', 'instagram', 'youtube', 'tiktok', 'whatsapp']
   );
 });
 

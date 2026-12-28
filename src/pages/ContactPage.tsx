@@ -4,7 +4,8 @@ import { usePageSeo } from '../context/StoreContext';
 import { buildBreadcrumbSchema } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
-import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { buildWhatsAppUrl, getPublicSocialLinks, SITE_CONFIG } from '../config/siteConfig';
+import { useAppearanceOverrides } from '../utils/appearance';
 import { submitContactMessage } from '../utils/firestoreDb';
 import { toCustomerSafeError } from '../utils/authErrors';
 
@@ -21,6 +22,10 @@ export const ContactPage: React.FC = () => {
     }
   );
   const { t, lang } = useLanguage();
+  const appearance = useAppearanceOverrides();
+  const socialProfiles = getPublicSocialLinks(appearance.socialLinks).filter(
+    (s) => s.id === 'facebook' || s.id === 'youtube' || s.id === 'tiktok' || s.id === 'instagram'
+  );
 
   const [form, setForm] = useState({ name: '', email: '', mobile: '', subject: '', message: '' });
   const [honeypot, setHoneypot] = useState('');
@@ -96,7 +101,7 @@ export const ContactPage: React.FC = () => {
               <p className="text-sm font-semibold text-[#047857] mt-0.5">
                 {SITE_CONFIG.contact.whatsappDisplay}
               </p>
-              <p className="text-[11px] text-[#065F46]/80 mt-0.5">
+              <p className="text-xs text-[#065F46]/85 mt-0.5">
                 {t.contact.waHint}
               </p>
             </div>
@@ -156,15 +161,33 @@ export const ContactPage: React.FC = () => {
             </div>
           </div>
 
-          <a
-            href={SITE_CONFIG.contact.facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full h-11 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors btn-press"
-          >
-            <SocialIcon id="facebook" className="w-4 h-4" />
-            <span>{t.contact.facebookBtn}</span>
-          </a>
+          <div className="pt-2 border-t border-[#E5E7EB] space-y-2.5">
+            <p className="text-xs font-bold text-[#334155]">
+              {lang === 'bn' ? 'আমাদের অফিসিয়াল সোশ্যাল মিডিয়া' : 'Official Social Channels'}
+            </p>
+            <div className="grid grid-cols-1 gap-2">
+              {socialProfiles.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`w-full h-11 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 transition-all btn-press ${
+                    item.id === 'facebook'
+                      ? 'bg-[#1877F2] hover:bg-[#166FE5]'
+                      : item.id === 'youtube'
+                      ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
+                      : item.id === 'tiktok'
+                      ? 'bg-[#0F172A] hover:bg-black'
+                      : 'bg-[#E1306C] hover:bg-[#C13584]'
+                  }`}
+                >
+                  <SocialIcon id={item.id} className="w-4 h-4" />
+                  <span>{item.id === 'facebook' ? t.contact.facebookBtn : `Follow on ${item.label}`}</span>
+                </a>
+              ))}
+            </div>
+          </div>
         </aside>
 
         <section className="lg:col-span-7 bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 space-y-5 shadow-sm">
