@@ -66,11 +66,16 @@ export default async function handler(req: VercelWebhookReq, res: VercelRes): Pr
     return;
   }
 
-  const result = await handleDropbazarWebhookRequest({
-    rawBody,
-    signatureHeader: getSingleHeader(req.headers, 'x-webhook-signature'),
-    webhookIdHeader: getSingleHeader(req.headers, 'x-webhook-id'),
-  });
+  try {
+    const result = await handleDropbazarWebhookRequest({
+      rawBody,
+      signatureHeader: getSingleHeader(req.headers, 'x-webhook-signature'),
+      webhookIdHeader: getSingleHeader(req.headers, 'x-webhook-id'),
+    });
 
-  res.status(result.statusCode).json(result.body);
+    res.status(result.statusCode).json(result.body);
+  } catch (err) {
+    console.error('[api/webhooks/dropshipping/dropbazar] Unhandled error:', err instanceof Error ? err.message : 'unknown');
+    res.status(500).json({ received: false, error: 'internal_error' });
+  }
 }

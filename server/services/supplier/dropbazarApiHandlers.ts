@@ -1,10 +1,6 @@
 import crypto from 'node:crypto';
 import { loadServerBackendConfig } from '../../backend/config';
-import {
-  extractBearerFromHeader,
-  initializeFirebaseAdmin,
-  type AdminRuntimeHandle,
-} from '../../backend/firebaseAdmin';
+import type { AdminRuntimeHandle } from '../../backend/firebaseAdmin';
 import { verifyFirebaseIdToken } from '../../firebaseToken';
 import {
   DropbazarApiError,
@@ -44,6 +40,22 @@ function rememberWebhookDelivery(deliveryId: string): boolean {
 
 export function resetWebhookDedupCacheForTests(): void {
   recentWebhookIds.clear();
+}
+
+function extractBearerFromHeader(headerValue?: string | null): string | null {
+  if (!headerValue) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
+  const token = match?.[1]?.trim();
+  return token && token.length >= 20 ? token : null;
+}
+
+function hasFirebaseAdminIam(): boolean {
+  return (
+    Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS) ||
+    Boolean(process.env.FIRESTORE_EMULATOR_HOST) ||
+    Boolean(process.env.K_SERVICE) ||
+    process.env.FIREBASE_ADMIN_ENABLED === 'true'
+  );
 }
 
 export interface DropbazarAdminAuthDeps {
@@ -112,14 +124,24 @@ export function createLiveDropbazarAdminAuthDeps(): DropbazarAdminAuthDeps {
       }
 
       const config = loadServerBackendConfig();
-      // First try Admin SDK Firestore when IAM credentials are configured;
-      // otherwise check /admins/{uid} via Firestore REST forwarding the caller's own ID token.
+      // Only use Admin SDK Firestore when IAM credentials/emulator are configured.
+      // Otherwise go straight to Firestore REST forwarding the caller's own ID token
+      // (avoids hanging/crashing inside firebase-admin ADC lookup on Vercel).
       let isAdmin = false;
-      try {
-        const handle = initializeFirebaseAdmin(config);
-        const snap = await handle.db.doc(`admins/${verified.uid}`).get();
-        isAdmin = snap.exists && snap.data()?.enabled === true;
-      } catch {
+      const adminHandle = await tryGetAdminFirestore();
+      if (adminHandle) {
+        try {
+          const snap = await adminHandle.db.doc(`admins/${verified.uid}`).get();
+          isAdmin = snap.exists && snap.data()?.enabled === true;
+        } catch {
+          isAdmin = await checkAdminDocViaRest(
+            config.firebaseProjectId,
+            config.firestoreDatabaseId,
+            verified.uid,
+            token
+          );
+        }
+      } else {
         isAdmin = await checkAdminDocViaRest(
           config.firebaseProjectId,
           config.firestoreDatabaseId,
@@ -359,15 +381,11 @@ export async function handleDropbazarAdminRequest(params: {
   }
 }
 
-function tryGetAdminFirestore(): AdminRuntimeHandle | null {
-  // Only attempt Admin SDK Firestore writes when service credentials/emulator are present.
-  const hasIam =
-    Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS) ||
-    Boolean(process.env.FIRESTORE_EMULATOR_HOST) ||
-    Boolean(process.env.K_SERVICE) ||
-    Boolean(process.env.FIREBASE_ADMIN_ENABLED === 'true');
-  if (!hasIam) return null;
+async function tryGetAdminFirestore(): Promise<AdminRuntimeHandle | null> {
+  // Only dynamically load firebase-admin when service credentials/emulator are present.
+  if (!hasFirebaseAdminIam()) return null;
   try {
+    const { initializeFirebaseAdmin } = await import('../../backend/firebaseAdmin');
     return initializeFirebaseAdmin(loadServerBackendConfig());
   } catch {
     return null;
@@ -434,7 +452,7 @@ export async function handleDropbazarWebhookRequest(params: {
   }
 
   const mappedStatus = mapDropbazarStatusToBazarMart(event.rawStatus);
-  const handle = params.adminHandle !== undefined ? params.adminHandle : tryGetAdminFirestore();
+  const handle = params.adminHandle !== undefined ? params.adminHandle : await tryGetAdminFirestore();
 
   if (!handle) {
     return {

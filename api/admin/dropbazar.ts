@@ -67,24 +67,34 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  const method = (req.method || 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
-    res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
-    return;
+  try {
+    const method = (req.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
+      return;
+    }
+
+    const query = normalizeQuery(req);
+    const body = normalizeBody(req.body);
+    const action = String(query.action || body.action || 'status');
+
+    const result = await handleDropbazarAdminRequest({
+      method,
+      action,
+      query,
+      body,
+      authHeader: getSingleHeader(req.headers, 'authorization'),
+    });
+
+    res.status(result.statusCode).json(result.body);
+  } catch (err) {
+    console.error('[api/admin/dropbazar] Unhandled error:', err instanceof Error ? err.message : 'unknown');
+    res.status(500).json({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'DropbazarBD proxy failed on the server. Check Vercel Function Logs.',
+      },
+    });
   }
-
-  const query = normalizeQuery(req);
-  const body = normalizeBody(req.body);
-  const action = String(query.action || body.action || 'status');
-
-  const result = await handleDropbazarAdminRequest({
-    method,
-    action,
-    query,
-    body,
-    authHeader: getSingleHeader(req.headers, 'authorization'),
-  });
-
-  res.status(result.statusCode).json(result.body);
 }

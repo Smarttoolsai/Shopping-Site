@@ -158,13 +158,24 @@ async function callProxy<T>(
     body: method === 'POST' ? JSON.stringify({ action, ...(options.body || {}) }) : undefined,
   });
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawText = await res.text().catch(() => '');
+  let data: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        data = parsed as Record<string, unknown>;
+      }
+    } catch {
+      data = {};
+    }
+  }
   if (!res.ok) {
     const errObj = data.error as { message?: string } | string | undefined;
     const msg =
       (typeof errObj === 'object' && errObj?.message) ||
       (typeof errObj === 'string' && errObj) ||
-      `Request failed (HTTP ${res.status}).`;
+      (rawText && rawText.length < 180 ? `${rawText.trim()} (HTTP ${res.status})` : `Request failed (HTTP ${res.status}).`);
     throw new Error(msg);
   }
   return data as T;

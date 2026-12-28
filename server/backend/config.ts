@@ -43,11 +43,13 @@ export function loadServerBackendConfig(
   const firebaseProjectId = (
     env.FIREBASE_PROJECT_ID ||
     env.GCLOUD_PROJECT ||
+    env.VITE_FIREBASE_PROJECT_ID ||
     fileCfg.projectId ||
     ''
   ).trim();
   const firestoreDatabaseId = (
     env.FIREBASE_FIRESTORE_DATABASE_ID ||
+    env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
     fileCfg.firestoreDatabaseId ||
     ''
   ).trim();

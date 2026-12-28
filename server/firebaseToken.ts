@@ -27,6 +27,10 @@ function getFirebaseProjectId(): string | null {
     cachedProjectId = process.env.FIREBASE_PROJECT_ID.trim();
     return cachedProjectId;
   }
+  if (process.env.VITE_FIREBASE_PROJECT_ID) {
+    cachedProjectId = process.env.VITE_FIREBASE_PROJECT_ID.trim();
+    return cachedProjectId;
+  }
   try {
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     if (fs.existsSync(cfgPath)) {
@@ -47,7 +51,14 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   if (certCache && certCache.expiresAt > now) {
     return certCache.certs;
   }
-  const resp = await fetch(GOOGLE_CERTS_URL);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  let resp: Response;
+  try {
+    resp = await fetch(GOOGLE_CERTS_URL, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!resp.ok) {
     throw new Error(`Failed to fetch Firebase public certificates (${resp.status}).`);
   }
