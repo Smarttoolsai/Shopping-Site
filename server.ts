@@ -639,7 +639,7 @@ app.post('/api/contact', contactLimiter, (req, res) => {
     saved: true,
     emailDelivered: false,
     message:
-      'Thank you! Your message has been received by the BazarMart BD support team. For faster replies, reach us anytime on WhatsApp (+880 1822-044467).',
+      'Thank you! Your message has been received by the BazarMart BD support team. For faster replies, reach us anytime on WhatsApp (+880 1766-784315).',
   });
 });
 

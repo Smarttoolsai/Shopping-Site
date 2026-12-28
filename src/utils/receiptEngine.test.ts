@@ -257,7 +257,7 @@ test('receipt includes authentic BazarMart BD business details without fake tax/
   assert.equal(receipt.issuer.brandName, 'BazarMart BD');
   assert.equal(receipt.issuer.website, 'https://bazarmartbd.com');
   assert.equal(receipt.issuer.phoneDisplay, '+880 1766-784315');
-  assert.equal(receipt.issuer.whatsappDisplay, '+880 1822-044467');
+  assert.equal(receipt.issuer.whatsappDisplay, '+880 1766-784315');
   assert.equal(receipt.issuer.address.includes('Tejgaon'), true);
   assert.equal('vatNumber' in receipt.issuer, false);
   assert.equal('tinNumber' in receipt.issuer, false);

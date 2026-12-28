@@ -9,7 +9,7 @@ export interface SocialLinkItem {
 export const DEFAULT_WHATSAPP_MESSAGE =
   'Assalamualaikum, BazarMart BD! আমার একটি বিষয়ে সাহায্য লাগবে। আপনি কি আমাকে হেল্প করতে পারবেন?';
 
-export const WHATSAPP_NUMBER_DIGITS = '8801822044467';
+export const WHATSAPP_NUMBER_DIGITS = '8801766784315';
 export const PHONE_NUMBER_E164 = '+8801766784315';
 
 export function buildWhatsAppUrl(customMessage?: string): string {
@@ -53,8 +53,8 @@ export const SITE_CONFIG = {
     phoneHref: `tel:${PHONE_NUMBER_E164}`,
     phoneText: '+880 1766-784315',
     whatsappNumber: WHATSAPP_NUMBER_DIGITS,
-    whatsappDisplay: '+880 1822-044467',
-    whatsappText: '+880 1822-044467',
+    whatsappDisplay: '+880 1766-784315',
+    whatsappText: '+880 1766-784315',
     emailText: 'bazarmartbds@gmail.com',
     emailHref: 'mailto:bazarmartbds@gmail.com',
     messengerLabel: 'BazarMart BD',

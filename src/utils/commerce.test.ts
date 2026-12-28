@@ -248,9 +248,9 @@ test('evaluateCoupon validates percentage, fixed, min subtotal, and invalid code
   assert.equal(bad.valid, false);
 });
 
-test('WhatsApp URL helpers target +8801822044467 with encoded message', () => {
+test('WhatsApp URL helpers target +8801766784315 with encoded message', () => {
   const general = buildWhatsAppUrl();
-  assert.ok(general.startsWith('https://wa.me/8801822044467?text='));
+  assert.ok(general.startsWith('https://wa.me/8801766784315?text='));
   assert.ok(decodeURIComponent(general).includes('Assalamualaikum'));
 
   const productUrl = buildProductWhatsAppUrl({
@@ -259,7 +259,7 @@ test('WhatsApp URL helpers target +8801822044467 with encoded message', () => {
     sellingPrice: 3850,
     slug: 'meridian-watch',
   });
-  assert.ok(productUrl.startsWith('https://wa.me/8801822044467?text='));
+  assert.ok(productUrl.startsWith('https://wa.me/8801766784315?text='));
   const decoded = decodeURIComponent(productUrl);
   assert.ok(decoded.includes('Meridian Watch'));
   assert.ok(decoded.includes('BM-WATCH-001'));

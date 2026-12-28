@@ -79,7 +79,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   showBlogOnHomepage: true,
   codEnabled: true,
   supportPhoneDisplay: '+880 1766-784315',
-  supportWhatsAppDisplay: '+880 1822-044467',
+  supportWhatsAppDisplay: '+880 1766-784315',
   supportEmailDisplay: 'bazarmartbds@gmail.com',
   isPhoneConfigured: true,
   isWhatsAppConfigured: true,

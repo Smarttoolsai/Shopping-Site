@@ -4,7 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/((?!api/|assets/|google3319a66ccc325155\\.html|robots\\.txt).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
