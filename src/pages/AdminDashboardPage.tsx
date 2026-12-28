@@ -14,6 +14,7 @@ import {
   FolderTree,
   Globe,
   ImagePlus,
+  Layers,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -41,6 +42,7 @@ import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminMigrationTab } from '../components/admin/AdminMigrationTab';
 import { AdminAnalyticsPanel } from '../components/admin/AdminAnalyticsPanel';
 import { AdminAppearanceTab } from '../components/admin/AdminAppearanceTab';
+import { AdminMerchandisingTab } from '../components/admin/AdminMerchandisingTab';
 import { AdminSuppliersTab } from '../components/admin/AdminSuppliersTab';
 import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
@@ -112,6 +114,7 @@ type AdminTab =
   | 'coupons'
   | 'blog'
   | 'appearance'
+  | 'merchandising'
   | 'customers'
   | 'messages'
   | 'inventory'
@@ -1416,6 +1419,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'coupons', label: t.admin.tabCoupons, icon: Tag, badge: stats.activeCoupons },
     { id: 'blog', label: t.admin.tabBlog, icon: Newspaper, badge: stats.totalBlogPosts },
     { id: 'appearance', label: lang === 'bn' ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social', icon: ImagePlus },
+    { id: 'merchandising', label: lang === 'bn' ? 'কালেকশন ও ডিলস' : 'Collections & Deals', icon: Layers },
     { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
     { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
     { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
@@ -1627,6 +1631,16 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'appearance' && <AdminAppearanceTab showToast={showToast} />}
+
+          {tab === 'merchandising' && (
+            <AdminMerchandisingTab
+              products={products}
+              categories={categories}
+              coupons={coupons}
+              showToast={showToast}
+              onPreview={(path) => navigate(path)}
+            />
+          )}
 
           {tab === 'migration' && (
             <AdminMigrationTab onRefresh={syncAll} showToast={showToast} />

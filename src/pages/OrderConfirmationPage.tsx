@@ -131,9 +131,7 @@ export const OrderConfirmationPage: React.FC = () => {
             <div className="flex justify-between text-[#374151]">
               <span>{t.cart.estDelivery}</span>
               <span className="tabular-nums">
-                {lastCreatedOrder.deliveryCharge === 0
-                  ? t.common.free
-                  : formatBDT(lastCreatedOrder.deliveryCharge)}
+                {formatBDT(lastCreatedOrder.deliveryCharge)}
               </span>
             </div>
             <div className="flex justify-between font-extrabold text-base text-[#B12704] pt-2 border-t border-[#E5E7EB]">

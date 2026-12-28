@@ -82,6 +82,8 @@ export const createSitemapHandler = (
       products: snapshot.products,
       categories: snapshot.categories,
       blogPosts: snapshot.blogPosts,
+      collections: snapshot.collections,
+      campaigns: snapshot.campaigns,
     });
     const xml = buildSitemapXml(entries);
     return new Response(req.method === 'HEAD' ? null : xml, {

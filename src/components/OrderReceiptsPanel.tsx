@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Eye,
@@ -9,7 +9,10 @@ import {
 import type { Order, OrderReceipt, ReceiptLanguage } from '../types/commerce';
 import { canIssueReceipt, formatReceiptPaymentStatus } from '../utils/receiptEngine';
 import { fetchOrderReceiptsForOrder } from '../utils/receiptDb';
-import { ReceiptModal } from './ReceiptModal';
+
+const ReceiptModal = lazy(() =>
+  import('./ReceiptModal').then((m) => ({ default: m.ReceiptModal }))
+);
 
 interface OrderReceiptsPanelProps {
   order: Order;
@@ -182,14 +185,16 @@ export const OrderReceiptsPanel: React.FC<OrderReceiptsPanelProps> = ({
       )}
 
       {activeReceipt && (
-        <ReceiptModal
-          receipt={activeReceipt}
-          rulesPending={rulesPending}
-          isPersisted={persistedIds.includes(activeReceipt.id)}
-          isAdmin={isAdmin}
-          onClose={() => setActiveReceipt(null)}
-          onToast={onToast}
-        />
+        <Suspense fallback={null}>
+          <ReceiptModal
+            receipt={activeReceipt}
+            rulesPending={rulesPending}
+            isPersisted={persistedIds.includes(activeReceipt.id)}
+            isAdmin={isAdmin}
+            onClose={() => setActiveReceipt(null)}
+            onToast={onToast}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -150,7 +150,7 @@ export const CartPage: React.FC = () => {
       (p) => !p.isArchived && p.stock > 0 && !inCartIds.has(p.id)
     );
     const gap = Math.max(0, settings.freeDeliveryThreshold - totals.subtotal);
-    if (cart.length > 0 && settings.freeDeliveryEnabled !== false && gap > 0) {
+    if (cart.length > 0 && settings.freeDeliveryEnabled === true && gap > 0) {
       return [...available]
         .sort((a, b) => Math.abs(a.sellingPrice - gap) - Math.abs(b.sellingPrice - gap))
         .slice(0, 4);
@@ -260,7 +260,7 @@ export const CartPage: React.FC = () => {
         <FreeDeliveryBar
           subtotal={totals.subtotal}
           threshold={settings.freeDeliveryThreshold}
-          enabled={settings.freeDeliveryEnabled !== false}
+          enabled={settings.freeDeliveryEnabled === true}
         />
       </div>
 
@@ -538,7 +538,7 @@ export const CartPage: React.FC = () => {
           <div className="flex items-end justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111]">
-                {settings.freeDeliveryEnabled !== false && totals.subtotal < settings.freeDeliveryThreshold
+                {settings.freeDeliveryEnabled === true && settings.freeDeliveryThreshold > 0 && totals.subtotal < settings.freeDeliveryThreshold
                   ? lang === 'bn'
                     ? 'ফ্রি ডেলিভারি পেতে সাথে নিতে পারেন'
                     : 'Add these to unlock free delivery'

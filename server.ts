@@ -183,6 +183,8 @@ app.get('/sitemap.xml', async (req, res) => {
         products: snapshot.products,
         categories: snapshot.categories,
         blogPosts: snapshot.blogPosts,
+        collections: snapshot.collections,
+        campaigns: snapshot.campaigns,
       })
     );
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');

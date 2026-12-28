@@ -23,8 +23,8 @@ export const INITIAL_SETTINGS: StoreSettings = {
   currencySymbol: '৳',
   deliveryChargeInsideDhaka: 70,
   deliveryChargeOutsideDhaka: 130,
-  freeDeliveryThreshold: 5000,
-  freeDeliveryEnabled: true,
+  freeDeliveryThreshold: 0,
+  freeDeliveryEnabled: false,
   deliveryRatesConfirmed: false,
   deliveryRatesNote: 'Placeholder rates pending final confirmation with ShopeMart / courier partners.',
   defaultReturnDays: 7,
@@ -865,7 +865,7 @@ export const INITIAL_BLOG_POSTS: BlogPost[] = [
     category: 'Buying Guide',
     author: 'BazarMart BD Editorial',
     excerpt:
-      'From checking exact dimensions and Cash on Delivery policies to knowing when free shipping unlocks, here is a simple checklist before you place an order.',
+      'From checking exact dimensions and Cash on Delivery policies to reviewing Inside and Outside Dhaka delivery charges at checkout, here is a simple checklist before you place an order.',
     content: [
       'Shopping online across Bangladesh has never been more convenient, whether you live in Dhaka City or outside the capital. A quick two-minute check before confirming your parcel helps make sure every order arrives exactly as expected.',
       'Start by reviewing the product specifications and multiple zoomed images carefully. On BazarMart BD, every product page lets you inspect material details, sizes, and pinch-to-zoom on mobile so you can check textures and dimensions closely.',

@@ -98,10 +98,28 @@ export function loadDb(): DatabaseSchema {
       const mergedSettings: StoreSettings = {
         ...INITIAL_SETTINGS,
         ...(parsed.settings || {}),
+        deliveryChargeInsideDhaka:
+          typeof parsed.settings?.deliveryChargeInsideDhaka === 'number' &&
+          Number.isFinite(parsed.settings.deliveryChargeInsideDhaka) &&
+          parsed.settings.deliveryChargeInsideDhaka >= 0
+            ? Math.round(parsed.settings.deliveryChargeInsideDhaka)
+            : INITIAL_SETTINGS.deliveryChargeInsideDhaka,
+        deliveryChargeOutsideDhaka:
+          typeof parsed.settings?.deliveryChargeOutsideDhaka === 'number' &&
+          Number.isFinite(parsed.settings.deliveryChargeOutsideDhaka) &&
+          parsed.settings.deliveryChargeOutsideDhaka >= 0
+            ? Math.round(parsed.settings.deliveryChargeOutsideDhaka)
+            : INITIAL_SETTINGS.deliveryChargeOutsideDhaka,
+        freeDeliveryThreshold:
+          typeof parsed.settings?.freeDeliveryThreshold === 'number' &&
+          Number.isFinite(parsed.settings.freeDeliveryThreshold) &&
+          parsed.settings.freeDeliveryThreshold >= 0
+            ? Math.round(parsed.settings.freeDeliveryThreshold)
+            : 0,
         freeDeliveryEnabled:
           typeof parsed.settings?.freeDeliveryEnabled === 'boolean'
             ? parsed.settings.freeDeliveryEnabled
-            : true,
+            : false,
         deliveryRatesConfirmed:
           typeof parsed.settings?.deliveryRatesConfirmed === 'boolean'
             ? parsed.settings.deliveryRatesConfirmed

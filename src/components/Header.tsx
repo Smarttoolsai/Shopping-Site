@@ -443,7 +443,7 @@ export const Header: React.FC = () => {
                     </button>
                   ))}
                   <p className="px-2.5 pt-2 pb-1 text-[11px] text-[#565959] border-t border-[#E5E7EB] mt-1.5">
-                    {settings.freeDeliveryEnabled !== false && settings.freeDeliveryThreshold > 0
+                    {settings.freeDeliveryEnabled === true && settings.freeDeliveryThreshold > 0
                       ? lang === 'bn'
                         ? `${formatBDT(settings.freeDeliveryThreshold)}+ অর্ডারে ফ্রি ডেলিভারি`
                         : `Free delivery on orders ${formatBDT(settings.freeDeliveryThreshold)}+`
@@ -1130,7 +1130,8 @@ export const Header: React.FC = () => {
               </button>
 
               {[
-                { label: t.nav.todaysDeals, to: '/search?tag=deal' },
+                { label: lang === 'bn' ? 'অফার ও ডিলস' : 'Deals', to: '/deals' },
+                { label: lang === 'bn' ? 'কালেকশন' : 'Collections', to: '/collections' },
                 { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
                 { label: t.nav.newArrivals, to: '/search?tag=new' },
                 ...(blogPosts.length > 0 && settings.showBlogOnHomepage !== false

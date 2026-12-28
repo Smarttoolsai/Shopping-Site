@@ -24,40 +24,51 @@ export function calculateExpectedProfit(
   return Math.round(sellingPrice - supplierCost - applicableExpenses);
 }
 
+function sanitizeDeliveryRateBdt(value: unknown, fallback: number): number {
+  const num = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.round(num);
+}
+
 export function calculateDeliveryCharge(
   subtotal: number,
   zone: 'inside-dhaka' | 'outside-dhaka',
-  settings: Pick<
-    StoreSettings,
-    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold' | 'freeDeliveryEnabled'
-  >
+  settings: Partial<
+    Pick<
+      StoreSettings,
+      'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold' | 'freeDeliveryEnabled'
+    >
+  > = {}
 ): number {
-  if (subtotal <= 0) return 0;
-  if (
-    settings.freeDeliveryEnabled !== false &&
-    settings.freeDeliveryThreshold > 0 &&
-    subtotal >= settings.freeDeliveryThreshold
-  ) {
+  if (!Number.isFinite(subtotal) || subtotal <= 0) return 0;
+  const threshold = sanitizeDeliveryRateBdt(settings.freeDeliveryThreshold, 0);
+  if (settings.freeDeliveryEnabled === true && threshold > 0 && subtotal >= threshold) {
     return 0;
   }
   return zone === 'inside-dhaka'
-    ? settings.deliveryChargeInsideDhaka
-    : settings.deliveryChargeOutsideDhaka;
+    ? sanitizeDeliveryRateBdt(settings.deliveryChargeInsideDhaka, 70)
+    : sanitizeDeliveryRateBdt(settings.deliveryChargeOutsideDhaka, 130);
 }
 
 export function calculateCartTotals(
   items: CartItem[],
   zone: 'inside-dhaka' | 'outside-dhaka',
-  settings: Pick<
-    StoreSettings,
-    'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold' | 'freeDeliveryEnabled'
-  >
+  settings: Partial<
+    Pick<
+      StoreSettings,
+      'deliveryChargeInsideDhaka' | 'deliveryChargeOutsideDhaka' | 'freeDeliveryThreshold' | 'freeDeliveryEnabled'
+    >
+  > = {}
 ): { subtotal: number; deliveryCharge: number; total: number; itemCount: number } {
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.sellingPrice * item.quantity,
-    0
-  );
-  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = items.reduce((sum, item) => {
+    const price = Number.isFinite(item.sellingPrice) && item.sellingPrice > 0 ? item.sellingPrice : 0;
+    const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? Math.floor(item.quantity) : 0;
+    return sum + price * qty;
+  }, 0);
+  const itemCount = items.reduce((sum, item) => {
+    const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? Math.floor(item.quantity) : 0;
+    return sum + qty;
+  }, 0);
   const deliveryCharge = calculateDeliveryCharge(subtotal, zone, settings);
   return {
     subtotal,

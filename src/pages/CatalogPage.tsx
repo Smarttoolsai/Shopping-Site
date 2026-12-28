@@ -246,6 +246,22 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               ? `আমাদের বাংলাদেশের মার্কেটপ্লেসে মোট ${categories.length}টি ক্যাটাগরি দেখুন।`
               : `Browse all ${categories.length} departments available across our Bangladesh marketplace catalog.`}
           </p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            <button
+              type="button"
+              onClick={() => navigate('/collections')}
+              className="h-9 px-4 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold cursor-pointer"
+            >
+              {lang === 'bn' ? 'সব কালেকশন ব্রাউজ করুন' : 'Browse All Collections'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/deals')}
+              className="h-9 px-4 rounded-lg border border-[#CBD5E1] bg-white hover:border-[#0F172A] text-[#0F172A] text-xs font-bold cursor-pointer"
+            >
+              {lang === 'bn' ? 'সক্রিয় অফার ও ডিলস' : 'View Active Deals'}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

@@ -1,6 +1,13 @@
 import type { BlogPost, Category, PublicProduct } from '../types/commerce';
+import type { DealCampaign, PublicCollection, PublicDealCampaign, StoreCollection } from '../types/merchandising';
 import { SITE_CONFIG } from '../config/siteConfig';
 import { isPubliclyVisibleProduct } from './productValidation';
+import {
+  isCampaignPubliclyActive,
+  isCollectionPubliclyVisible,
+  resolveCampaignProducts,
+  resolveCollectionProducts,
+} from './merchandising';
 
 /**
  * Shared pure SEO helpers for BazarMart BD.
@@ -44,6 +51,10 @@ export const RESERVED_ROUTE_SLUGS: ReadonlySet<string> = new Set([
   'updates',
   'categories',
   'category',
+  'collections',
+  'collection',
+  'deals',
+  'deal',
   'product',
   'ebooks',
   'sitemap',
@@ -449,6 +460,213 @@ export function buildCategorySeo(
   };
 }
 
+export function buildCollectionsIndexSeo(
+  collections: Array<StoreCollection | PublicCollection>,
+  options: { origin?: string } = {}
+): SeoMetadata {
+  const base = resolveSiteOrigin(options.origin);
+  const hasAny = collections.length > 0;
+  return {
+    title: `Collections | ${SITE_CONFIG.brandName}`,
+    description:
+      'Browse curated seasonal, budget, and everyday product collections at BazarMart BD with Cash on Delivery across Bangladesh.',
+    canonicalUrl: buildCanonicalUrl('/collections', base),
+    robots: hasAny ? 'index, follow' : 'noindex, follow',
+    ogType: 'website',
+    ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, base),
+    ogImageAlt: `Collections — ${SITE_CONFIG.brandName}`,
+    ogLocale: 'bn_BD',
+    twitterCard: 'summary_large_image',
+    structuredData: hasAny
+      ? [
+          buildBreadcrumbSchema(
+            [
+              { name: 'Home', path: '/' },
+              { name: 'Collections', path: '/collections' },
+            ],
+            base
+          ),
+        ]
+      : undefined,
+  };
+}
+
+export function buildCollectionSeo(
+  collection: StoreCollection | PublicCollection | null,
+  collectionSlug: string,
+  products: PublicProduct[],
+  options: { origin?: string; hasActiveFilters?: boolean; now?: Date | number } = {}
+): SeoMetadata {
+  const base = resolveSiteOrigin(options.origin);
+  const name =
+    sanitizeMetaText(collection?.name || collectionSlug.replace(/-/g, ' ')) || 'Collection';
+  const titleOverride = sanitizeMetaText(collection?.seoTitle);
+  const title = titleOverride
+    ? titleOverride.includes(SITE_CONFIG.brandName)
+      ? titleOverride
+      : `${titleOverride} | ${SITE_CONFIG.brandName}`
+    : `${name} | ${SITE_CONFIG.brandName}`;
+  const description =
+    sanitizeMetaText(collection?.seoDescription) ||
+    sanitizeMetaText(collection?.shortDescription, 155) ||
+    `Explore ${name} at BazarMart BD with Cash on Delivery across Bangladesh.`;
+  const canonicalUrl =
+    collection?.canonicalUrl && isValidCanonicalOverride(collection.canonicalUrl)
+      ? collection.canonicalUrl.trim()
+      : buildCanonicalUrl(`/collections/${collection?.slug || collectionSlug}`, base);
+  const isVisible = Boolean(
+    collection &&
+      isCollectionPubliclyVisible(
+        {
+          ...collection,
+          manualScheduleOverride:
+            'manualScheduleOverride' in collection ? collection.manualScheduleOverride : undefined,
+        },
+        options.now
+      )
+  );
+  const shouldIndex = Boolean(isVisible && products.length > 0 && !options.hasActiveFilters);
+  const ogImage = toAbsoluteUrl(
+    collection?.ogImageUrl ||
+      collection?.desktopBannerUrl ||
+      collection?.coverImageUrl ||
+      products[0]?.images?.[0]?.url ||
+      DEFAULT_OG_IMAGE_PATH,
+    base
+  );
+
+  return {
+    title,
+    description,
+    canonicalUrl,
+    robots: shouldIndex ? 'index, follow' : 'noindex, follow',
+    ogType: 'website',
+    ogImage,
+    ogImageAlt: sanitizeMetaText(collection?.bannerAlt || `${name} — ${SITE_CONFIG.brandName}`),
+    ogLocale: 'bn_BD',
+    twitterCard: 'summary_large_image',
+    structuredData: shouldIndex
+      ? [
+          buildBreadcrumbSchema(
+            [
+              { name: 'Home', path: '/' },
+              { name: 'Collections', path: '/collections' },
+              { name, path: `/collections/${collection?.slug || collectionSlug}` },
+            ],
+            base
+          ),
+          buildCategoryItemListSchema(name, products, base),
+        ]
+      : undefined,
+  };
+}
+
+export function buildDealsIndexSeo(
+  campaigns: Array<DealCampaign | PublicDealCampaign>,
+  options: { origin?: string } = {}
+): SeoMetadata {
+  const base = resolveSiteOrigin(options.origin);
+  const hasAny = campaigns.length > 0;
+  return {
+    title: `Deals & Offers | ${SITE_CONFIG.brandName}`,
+    description:
+      'Shop active deals and seasonal offers at BazarMart BD with transparent original prices and Cash on Delivery across Bangladesh.',
+    canonicalUrl: buildCanonicalUrl('/deals', base),
+    robots: hasAny ? 'index, follow' : 'noindex, follow',
+    ogType: 'website',
+    ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, base),
+    ogImageAlt: `Deals & Offers — ${SITE_CONFIG.brandName}`,
+    ogLocale: 'bn_BD',
+    twitterCard: 'summary_large_image',
+    structuredData: hasAny
+      ? [
+          buildBreadcrumbSchema(
+            [
+              { name: 'Home', path: '/' },
+              { name: 'Deals', path: '/deals' },
+            ],
+            base
+          ),
+        ]
+      : undefined,
+  };
+}
+
+export function buildDealSeo(
+  campaign: DealCampaign | PublicDealCampaign | null,
+  campaignSlug: string,
+  products: PublicProduct[],
+  options: { origin?: string; hasActiveFilters?: boolean; now?: Date | number } = {}
+): SeoMetadata {
+  const base = resolveSiteOrigin(options.origin);
+  const isTest = Boolean(
+    campaign &&
+      (campaign.type === 'test' ||
+        ('isInternalTest' in campaign && campaign.isInternalTest === true) ||
+        campaign.visibility !== 'public')
+  );
+  const name = isTest
+    ? 'Deal Not Found'
+    : sanitizeMetaText(campaign?.name || campaignSlug.replace(/-/g, ' ')) || 'Deals';
+  const titleOverride = !isTest ? sanitizeMetaText(campaign?.seoTitle) : '';
+  const title = titleOverride
+    ? titleOverride.includes(SITE_CONFIG.brandName)
+      ? titleOverride
+      : `${titleOverride} | ${SITE_CONFIG.brandName}`
+    : `${name} | ${SITE_CONFIG.brandName}`;
+  const description = isTest
+    ? 'The requested offer is not publicly available.'
+    : sanitizeMetaText(campaign?.seoDescription) ||
+      sanitizeMetaText(campaign?.description, 155) ||
+      `Explore ${name} at BazarMart BD with Cash on Delivery across Bangladesh.`;
+  const canonicalUrl = buildCanonicalUrl(`/deals/${campaign?.slug || campaignSlug}`, base);
+  const isActive = Boolean(
+    campaign &&
+      !isTest &&
+      isCampaignPubliclyActive(
+        {
+          ...campaign,
+          isInternalTest: 'isInternalTest' in campaign ? campaign.isInternalTest : false,
+          manualScheduleOverride:
+            'manualScheduleOverride' in campaign ? campaign.manualScheduleOverride : undefined,
+        },
+        options.now
+      )
+  );
+  const shouldIndex = Boolean(isActive && products.length > 0 && !options.hasActiveFilters);
+  const ogImage = toAbsoluteUrl(
+    (!isTest && (campaign?.ogImageUrl || campaign?.desktopBannerUrl)) ||
+      products[0]?.images?.[0]?.url ||
+      DEFAULT_OG_IMAGE_PATH,
+    base
+  );
+
+  return {
+    title,
+    description,
+    canonicalUrl,
+    robots: shouldIndex ? 'index, follow' : isTest ? 'noindex, nofollow' : 'noindex, follow',
+    ogType: 'website',
+    ogImage,
+    ogImageAlt: sanitizeMetaText((!isTest && campaign?.bannerAlt) || `${name} — ${SITE_CONFIG.brandName}`),
+    ogLocale: 'bn_BD',
+    twitterCard: 'summary_large_image',
+    structuredData: shouldIndex
+      ? [
+          buildBreadcrumbSchema(
+            [
+              { name: 'Home', path: '/' },
+              { name: 'Deals', path: '/deals' },
+              { name, path: `/deals/${campaign?.slug || campaignSlug}` },
+            ],
+            base
+          ),
+          buildCategoryItemListSchema(name, products, base),
+        ]
+      : undefined,
+  };
+}
+
 export const STATIC_INDEXABLE_ROUTES: ReadonlyArray<{ path: string; title: string; description: string }> = [
   { path: '/', title: HOMEPAGE_SEO_TITLE, description: HOMEPAGE_SEO_DESCRIPTION },
   {
@@ -528,8 +746,12 @@ export function buildSitemapEntries(params: {
   products?: PublicProduct[];
   categories?: Category[];
   blogPosts?: BlogPost[];
+  collections?: StoreCollection[];
+  campaigns?: DealCampaign[];
+  now?: Date | number;
 }): SitemapEntry[] {
   const base = resolveSiteOrigin(params.origin);
+  const now = params.now ?? Date.now();
   const seen = new Set<string>();
   const entries: SitemapEntry[] = [];
 
@@ -564,6 +786,40 @@ export function buildSitemapEntries(params: {
     .sort((a, b) => a.slug.localeCompare(b.slug));
   for (const cat of eligibleCategories) {
     pushUnique(`/category/${cat.slug}`);
+  }
+
+  // Eligible non-empty public collections only (never draft/inactive/archived/admin-only/test)
+  const eligibleCollections = (params.collections || [])
+    .filter((col) => col && col.slug && isCollectionPubliclyVisible(col, now))
+    .filter(
+      (col) =>
+        resolveCollectionProducts(col, eligibleProducts, { now, excludeSampleData: true }).length >
+        0
+    )
+    .sort((a, b) => a.slug.localeCompare(b.slug));
+  if (eligibleCollections.length > 0) {
+    pushUnique('/collections');
+    for (const col of eligibleCollections) {
+      pushUnique(`/collections/${col.slug}`, col.updatedAt || col.createdAt);
+    }
+  }
+
+  // Eligible active public non-test campaigns with >= 1 eligible product
+  const eligibleCampaigns = (params.campaigns || [])
+    .filter((cmp) => cmp && cmp.slug && isCampaignPubliclyActive(cmp, now))
+    .filter(
+      (cmp) =>
+        resolveCampaignProducts(cmp, params.collections || [], eligibleProducts, {
+          now,
+          excludeSampleData: true,
+        }).length > 0
+    )
+    .sort((a, b) => a.slug.localeCompare(b.slug));
+  if (eligibleCampaigns.length > 0) {
+    pushUnique('/deals');
+    for (const cmp of eligibleCampaigns) {
+      pushUnique(`/deals/${cmp.slug}`, cmp.updatedAt || cmp.createdAt);
+    }
   }
 
   // Published blog posts only

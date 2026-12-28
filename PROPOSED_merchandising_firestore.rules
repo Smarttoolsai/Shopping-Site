@@ -1,0 +1,140 @@
+// PROPOSED / DRAFT ONLY — NOT DEPLOYED. LIVE `firestore.rules` IS UNMODIFIED.
+// Merge these collection match blocks inside `match /databases/{database}/documents { ... }`
+// ONLY after manual owner review, ESLint (`npm run lint:rules`), and Firestore emulator tests.
+//
+// Design guarantees:
+// - Public read access is strictly scoped to active, published, public, non-test documents.
+// - Internal notes (`internalNotes`) must be isolated in admin-only subcollections/fields or
+//   stripped before publishing to public collections.
+// - All writes strictly require enabled admin UID (`/admins/{uid}.enabled == true`).
+// - Internal Test Deals (`type == 'test'` or `isInternalTest == true`) are strictly admin-only.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
+    }
+
+    function isSafeAssetUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        !url.matches('.*\\.\\..*') &&
+        url.matches('^(|https://.*|(/src)?/assets/[a-zA-Z0-9_\\-./]+)$');
+    }
+
+    function isSafeInternalPath(p) {
+      return p is string &&
+        p.size() <= 240 &&
+        !p.matches('.*\\.\\..*') &&
+        p.matches('^/[^/].*$|^/$');
+    }
+
+    // Public-safe Merchandising Collections (/collections/{collectionId})
+    match /collections/{collectionId} {
+      allow get: if isValidId(collectionId) && (
+        isAdmin() ||
+        (resource.data.visibility == 'public' &&
+          resource.data.status == 'published' &&
+          resource.data.isActive == true &&
+          resource.data.type != 'internal_test')
+      );
+      allow list: if isAdmin() || (
+        resource.data.visibility == 'public' &&
+        resource.data.status == 'published' &&
+        resource.data.isActive == true &&
+        resource.data.type != 'internal_test'
+      );
+      allow create, update: if isAdmin() &&
+        isValidId(collectionId) &&
+        request.resource.data.id == collectionId &&
+        !('internalNotes' in request.resource.data) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.slug is string &&
+        request.resource.data.slug.size() >= 2 &&
+        request.resource.data.slug.size() <= 96 &&
+        request.resource.data.status in ['draft', 'published', 'archived'] &&
+        request.resource.data.visibility in ['public', 'admin_only'] &&
+        request.resource.data.isActive is bool &&
+        (request.resource.data.type != 'internal_test' || request.resource.data.visibility == 'admin_only') &&
+        (!('coverImageUrl' in request.resource.data) || isSafeAssetUrl(request.resource.data.coverImageUrl)) &&
+        (!('desktopBannerUrl' in request.resource.data) || isSafeAssetUrl(request.resource.data.desktopBannerUrl)) &&
+        (!('mobileBannerUrl' in request.resource.data) || isSafeAssetUrl(request.resource.data.mobileBannerUrl)) &&
+        (!('productIds' in request.resource.data) || (request.resource.data.productIds is list && request.resource.data.productIds.size() <= 100));
+      allow delete: if isAdmin() && isValidId(collectionId);
+    }
+
+    // Admin-only Private Merchandising Notes (/collectionPrivateNotes/{docId})
+    match /collectionPrivateNotes/{docId} {
+      allow read, write: if isAdmin() && isValidId(docId);
+    }
+
+    // Deals & Campaigns (/campaigns/{campaignId}) — internal test campaigns strictly admin-only
+    match /campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && (
+        isAdmin() ||
+        (resource.data.visibility == 'public' &&
+          resource.data.status == 'published' &&
+          resource.data.isActive == true &&
+          resource.data.type != 'test' &&
+          resource.data.get('isInternalTest', false) == false)
+      );
+      allow list: if isAdmin() || (
+        resource.data.visibility == 'public' &&
+        resource.data.status == 'published' &&
+        resource.data.isActive == true &&
+        resource.data.type != 'test' &&
+        resource.data.get('isInternalTest', false) == false
+      );
+      allow create, update: if isAdmin() &&
+        isValidId(campaignId) &&
+        request.resource.data.id == campaignId &&
+        !('internalNotes' in request.resource.data) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.status in ['draft', 'published', 'archived'] &&
+        request.resource.data.visibility in ['public', 'admin_only'] &&
+        request.resource.data.isActive is bool &&
+        ((request.resource.data.type != 'test' && request.resource.data.get('isInternalTest', false) == false) ||
+          request.resource.data.visibility == 'admin_only') &&
+        (!('internalDestination' in request.resource.data) || isSafeInternalPath(request.resource.data.internalDestination)) &&
+        (!('desktopBannerUrl' in request.resource.data) || isSafeAssetUrl(request.resource.data.desktopBannerUrl)) &&
+        (!('mobileBannerUrl' in request.resource.data) || isSafeAssetUrl(request.resource.data.mobileBannerUrl));
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // Banners (/banners/{bannerId})
+    match /banners/{bannerId} {
+      allow get, list: if isAdmin() || resource.data.status == 'active';
+      allow create, update: if isAdmin() &&
+        isValidId(bannerId) &&
+        request.resource.data.id == bannerId &&
+        request.resource.data.status in ['draft', 'active', 'archived'] &&
+        isSafeAssetUrl(request.resource.data.desktopImageUrl) &&
+        (!('mobileImageUrl' in request.resource.data) || isSafeAssetUrl(request.resource.data.mobileImageUrl)) &&
+        isSafeInternalPath(request.resource.data.internalDestination);
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    // Storefront Merchandising Config (/storefrontConfig/homepage, /seasonal, /budgets)
+    match /storefrontConfig/{docId} {
+      allow get: if isValidId(docId) && (docId in ['homepage', 'seasonal', 'budgets'] || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && docId in ['homepage', 'seasonal', 'budgets'];
+      allow delete: if false;
+    }
+  }
+}

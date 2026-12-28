@@ -9,6 +9,8 @@ import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 
 interface ProductCardProps {
   product: PublicProduct;
+  campaignBadge?: string;
+  showNewBadge?: boolean;
 }
 
 function getDealLabel(
@@ -30,7 +32,11 @@ function getDealLabel(
   return null;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  campaignBadge,
+  showNewBadge = false,
+}) => {
   const { navigate, addToCart, toggleWishlist, isWishlisted, openQuickView, showToast } = useStore();
   const { t, lang } = useLanguage();
   const compareIds = useCompareIds();
@@ -107,20 +113,28 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           )}
         </button>
 
-        {/* Top-left Discount & Deal Badge inspired by high-converting marketplace cards */}
+        {/* Top-left Genuine Discount, Campaign & Tag Badges */}
         <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
           {discount > 0 && (
             <span className="bg-[#CC0C39] text-white text-[11px] font-extrabold px-2 py-0.5 rounded shadow-sm tabular-nums tracking-tight">
               -{discount}% OFF
             </span>
           )}
-          {dealTag && (
+          {campaignBadge ? (
+            <span className="bg-[#232F3E] text-[#FFD814] text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded shadow-sm max-w-[140px] truncate">
+              {campaignBadge}
+            </span>
+          ) : dealTag ? (
             <span
               className={`${dealTag.style} text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded shadow-sm`}
             >
               {dealTag.label}
             </span>
-          )}
+          ) : showNewBadge ? (
+            <span className="bg-[#232F3E] text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded shadow-sm">
+              {t.common.newArrival}
+            </span>
+          ) : null}
         </div>
 
         {/* Quick Icon Actions */}
@@ -273,3 +287,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     </article>
   );
 };
+
+export const ProductCardSkeleton: React.FC = () => (
+  <div
+    aria-hidden="true"
+    className="bg-white rounded-xl border border-[#D5D9D9] flex flex-col h-full overflow-hidden animate-pulse"
+  >
+    <div className="aspect-[4/3] w-full bg-[#E5E7EB]" />
+    <div className="p-2.5 sm:p-4 flex flex-col flex-1 gap-2.5">
+      <div className="h-2.5 w-1/2 rounded bg-[#E5E7EB]" />
+      <div className="space-y-1.5">
+        <div className="h-3.5 w-full rounded bg-[#E5E7EB]" />
+        <div className="h-3.5 w-3/4 rounded bg-[#E5E7EB]" />
+      </div>
+      <div className="mt-auto space-y-2.5 pt-2">
+        <div className="h-5 w-1/3 rounded bg-[#E5E7EB]" />
+        <div className="h-8 sm:h-9 w-full rounded-lg bg-[#E5E7EB]" />
+      </div>
+    </div>
+  </div>
+);

@@ -302,6 +302,49 @@ describe('deliveryPricing (zero advance COD delivery rules)', () => {
     assert.equal(snap.customerDeliveryChargePaisa, 8000);
     assert.equal(snap.supplierDeliveryExpensePaisa, null);
   });
+
+  it('prevents threshold 0, missing config, or invalid NaN/negative rates from granting free delivery', () => {
+    // Requested example: Product 750 BDT + Delivery 130 BDT = 880 BDT payable on delivery
+    const zeroThresholdCfg = deliveryConfigFromStoreSettings({
+      deliveryChargeInsideDhaka: 70,
+      deliveryChargeOutsideDhaka: 130,
+      freeDeliveryEnabled: true,
+      freeDeliveryThreshold: 0,
+    });
+    assert.deepEqual(
+      calculateDeliveryChargePaisa({
+        subtotalPaisa: bdtToPaisa(750),
+        zone: 'outside-dhaka',
+        config: zeroThresholdCfg,
+      }),
+      { customerDeliveryChargePaisa: bdtToPaisa(130), freeDeliveryApplied: false }
+    );
+
+    // Invalid NaN / negative values fail safe to 70 / 130 defaults
+    const invalidCfg = deliveryConfigFromStoreSettings({
+      deliveryChargeInsideDhaka: Number.NaN,
+      deliveryChargeOutsideDhaka: -99,
+      freeDeliveryThreshold: -10,
+      freeDeliveryEnabled: true,
+    });
+    assert.equal(invalidCfg.insideDhakaPaisa, bdtToPaisa(70));
+    assert.equal(invalidCfg.outsideDhakaPaisa, bdtToPaisa(130));
+    assert.equal(invalidCfg.freeDeliveryThresholdPaisa, 0);
+    assert.deepEqual(
+      calculateDeliveryChargePaisa({
+        subtotalPaisa: bdtToPaisa(750),
+        zone: 'outside-dhaka',
+        config: invalidCfg,
+      }),
+      { customerDeliveryChargePaisa: bdtToPaisa(130), freeDeliveryApplied: false }
+    );
+
+    // Missing config defaults freeDeliveryEnabled to false
+    const missingCfg = deliveryConfigFromStoreSettings({});
+    assert.equal(missingCfg.freeDeliveryEnabled, false);
+    assert.equal(missingCfg.insideDhakaPaisa, bdtToPaisa(70));
+    assert.equal(missingCfg.outsideDhakaPaisa, bdtToPaisa(130));
+  });
 });
 
 describe('financialSnapshots & P&L accuracy', () => {

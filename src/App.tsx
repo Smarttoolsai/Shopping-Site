@@ -14,13 +14,26 @@ import { ToastContainer } from './components/ToastContainer';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CartPage } from './pages/CartPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
-import { OrderTrackingPage } from './pages/OrderTrackingPage';
-import { AccountPage } from './pages/AccountPage';
-import { NotFoundPage } from './pages/NotFoundPage';
 import type { InfoPageKind } from './pages/InfoPolicyPage';
+
+const CartPage = lazy(() =>
+  import('./pages/CartPage').then((m) => ({ default: m.CartPage }))
+);
+const CheckoutPage = lazy(() =>
+  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const OrderConfirmationPage = lazy(() =>
+  import('./pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage }))
+);
+const OrderTrackingPage = lazy(() =>
+  import('./pages/OrderTrackingPage').then((m) => ({ default: m.OrderTrackingPage }))
+);
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountPage }))
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
 
 const AdminDashboardPage = lazy(() =>
   import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
@@ -33,6 +46,12 @@ const BlogPage = lazy(() =>
 );
 const InfoPolicyPage = lazy(() =>
   import('./pages/InfoPolicyPage').then((m) => ({ default: m.InfoPolicyPage }))
+);
+const CollectionsPage = lazy(() =>
+  import('./pages/CollectionsPage').then((m) => ({ default: m.CollectionsPage }))
+);
+const DealsPage = lazy(() =>
+  import('./pages/DealsPage').then((m) => ({ default: m.DealsPage }))
 );
 
 const RouteLoadingFallback: React.FC = () => {
@@ -91,6 +110,16 @@ const AppRouter: React.FC = () => {
       ) : (
         <CatalogPage mode="category" categorySlug={slug} />
       );
+  } else if (clean === '/collections') {
+    page = <CollectionsPage mode="index" />;
+  } else if (clean.startsWith('/collections/')) {
+    const slug = safeDecodeSegment(clean.slice('/collections/'.length));
+    page = <CollectionsPage mode="detail" slug={slug} />;
+  } else if (clean === '/deals') {
+    page = <DealsPage mode="index" />;
+  } else if (clean.startsWith('/deals/')) {
+    const slug = safeDecodeSegment(clean.slice('/deals/'.length));
+    page = <DealsPage mode="detail" slug={slug} />;
   } else if (clean === '/search') {
     page = <CatalogPage mode="search" />;
   } else if (clean === '/wishlist') {
@@ -132,7 +161,7 @@ const AppRouter: React.FC = () => {
   if (isAuthScreen) {
     return (
       <div className="h-dvh w-full overflow-hidden bg-[#131921] text-[#0F1111]">
-        {page}
+        <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
         <ToastContainer />
       </div>
     );

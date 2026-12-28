@@ -1,6 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { BlogPost, Category, ProductImage, ProductSpec, ProductVariant, PublicProduct } from '../../src/types/commerce';
+import type {
+  DealCampaign,
+  PublicCollection,
+  PublicDealCampaign,
+  StoreCollection,
+} from '../../src/types/merchandising';
+import {
+  isCampaignPubliclyActive,
+  isCollectionPubliclyVisible,
+  sanitizePublicCollection,
+  sanitizePublicDealCampaign,
+} from '../../src/utils/merchandising';
 import { isPubliclyVisibleProduct } from '../../src/utils/productValidation';
 
 /**
@@ -26,6 +38,8 @@ export interface PublicCatalogSnapshot {
   products: PublicProduct[];
   categories: Category[];
   blogPosts: BlogPost[];
+  collections?: StoreCollection[];
+  campaigns?: DealCampaign[];
   fetchedAt: number;
   source: 'firestore-rest' | 'emulator-rest' | 'custom';
 }
@@ -280,6 +294,30 @@ export function sanitizePublicBlogPost(id: string, raw: Record<string, unknown>)
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
   };
+}
+
+/**
+ * Explicit allowlist sanitizer for public collection SEO/HTML/sitemap rendering.
+ * Never returns draft, inactive, archived, admin-only, expired, or internal notes.
+ */
+export function sanitizePublicCollectionForSeo(
+  collection: StoreCollection | null | undefined,
+  now: Date | number = Date.now()
+): PublicCollection | null {
+  if (!collection || !isCollectionPubliclyVisible(collection, now)) return null;
+  return sanitizePublicCollection(collection);
+}
+
+/**
+ * Explicit allowlist sanitizer for public deal campaign SEO/HTML/sitemap rendering.
+ * Strictly blocks test/internal/draft/inactive/archived/expired campaigns.
+ */
+export function sanitizePublicCampaignForSeo(
+  campaign: DealCampaign | null | undefined,
+  now: Date | number = Date.now()
+): PublicDealCampaign | null {
+  if (!campaign || !isCampaignPubliclyActive(campaign, now)) return null;
+  return sanitizePublicDealCampaign(campaign);
 }
 
 let cachedFileConfig: { projectId?: string; firestoreDatabaseId?: string } | null | undefined;

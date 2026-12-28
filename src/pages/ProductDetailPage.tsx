@@ -1017,7 +1017,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                   {lang === 'bn' ? 'ঢাকার বাইরে:' : 'Outside Dhaka:'}{' '}
                   {formatBDT(settings.deliveryChargeOutsideDhaka)} ({product.deliveryEstimateOutside})
                 </li>
-                {settings.freeDeliveryEnabled !== false && settings.freeDeliveryThreshold > 0 && (
+                {settings.freeDeliveryEnabled === true && settings.freeDeliveryThreshold > 0 && (
                   <li>
                     {lang === 'bn'
                       ? `${formatBDT(settings.freeDeliveryThreshold)} বা তার বেশি অর্ডারে স্বয়ংক্রিয়ভাবে ফ্রি ডেলিভারি প্রযোজ্য।`

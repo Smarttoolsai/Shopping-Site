@@ -66,7 +66,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   currencySymbol: '৳',
   deliveryChargeInsideDhaka: 70,
   deliveryChargeOutsideDhaka: 130,
-  freeDeliveryThreshold: 5000,
+  freeDeliveryThreshold: 0,
   freeDeliveryEnabled: false,
   deliveryRatesConfirmed: false,
   deliveryRatesNote: 'Placeholder rates pending final confirmation with ShopeMart / courier partners.',

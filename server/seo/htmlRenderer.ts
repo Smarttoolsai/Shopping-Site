@@ -1,10 +1,23 @@
 import type { BlogPost, Category, PublicProduct } from '../../src/types/commerce';
+import type { DealCampaign, StoreCollection } from '../../src/types/merchandising';
 import { SITE_CONFIG } from '../../src/config/siteConfig';
 import { isPubliclyVisibleProduct } from '../../src/utils/productValidation';
+import {
+  isCampaignPubliclyActive,
+  isCollectionPubliclyVisible,
+  resolveCampaignProducts,
+  resolveCollectionProducts,
+  sanitizePublicCollection,
+  sanitizePublicDealCampaign,
+} from '../../src/utils/merchandising';
 import {
   buildBreadcrumbSchema,
   buildCanonicalUrl,
   buildCategorySeo,
+  buildCollectionSeo,
+  buildCollectionsIndexSeo,
+  buildDealSeo,
+  buildDealsIndexSeo,
   buildHomepageSeo,
   buildProductSeo,
   DEFAULT_OG_IMAGE_PATH,
@@ -307,6 +320,63 @@ function renderBlogFallback(post: BlogPost): string {
   );
 }
 
+function renderProductListItemsHtml(products: PublicProduct[], origin: string): string {
+  return products
+    .slice(0, 48)
+    .map((p) => {
+      const inStock =
+        p.status !== 'out_of_stock' && p.availability !== 'out_of_stock' && Number(p.stock) > 0;
+      const img = p.images?.[0]?.url
+        ? `<img src="${escapeAttr(toAbsoluteUrl(p.images[0].url, origin))}" alt="${escapeAttr(
+            p.primaryImageAlt || p.images[0].alt || p.name
+          )}" width="240" height="240" />`
+        : '';
+      return `<li><a href="/product/${escapeAttr(p.slug || p.id)}">${img}<h2>${escapeHtml(
+        p.name
+      )}</h2><p>${escapeHtml(formatBdtPrice(p.sellingPrice))} — ${
+        inStock ? 'In Stock' : 'Out of Stock'
+      }</p></a></li>`;
+    })
+    .join('');
+}
+
+function renderCollectionFallback(
+  collection: ReturnType<typeof sanitizePublicCollection>,
+  products: PublicProduct[],
+  origin: string
+): string {
+  const items = renderProductListItemsHtml(products, origin);
+  return renderShellHtml(
+    `<nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/collections">Collections</a></li><li>${escapeHtml(
+      collection.name
+    )}</li></ol></nav>` +
+      `<h1>${escapeHtml(collection.name)}</h1>` +
+      (collection.shortDescription ? `<p>${escapeHtml(collection.shortDescription)}</p>` : '') +
+      (items
+        ? `<ul>${items}</ul>`
+        : `<p>No active products are currently available in this collection.</p>`)
+  );
+}
+
+function renderDealFallback(
+  campaign: ReturnType<typeof sanitizePublicDealCampaign>,
+  products: PublicProduct[],
+  origin: string
+): string {
+  const items = renderProductListItemsHtml(products, origin);
+  return renderShellHtml(
+    `<nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/deals">Deals</a></li><li>${escapeHtml(
+      campaign.name
+    )}</li></ol></nav>` +
+      `<h1>${escapeHtml(campaign.name)}</h1>` +
+      (campaign.description ? `<p>${escapeHtml(campaign.description)}</p>` : '') +
+      `<p>Payment: Cash on Delivery across Bangladesh. Delivery charge is shown separately at checkout.</p>` +
+      (items
+        ? `<ul>${items}</ul>`
+        : `<p>No active offers are currently available in this campaign.</p>`)
+  );
+}
+
 function htmlHeaders(cacheControl: string, extra?: Record<string, string>): Record<string, string> {
   return {
     'Content-Type': 'text/html; charset=utf-8',
@@ -591,6 +661,290 @@ export async function renderSeoPage(params: {
         'X-SEO-Catalog-Source': snapshot.source,
       }),
       body: injectIntoDocument(params.templateHtml, meta, renderCategoryFallback(category, catProducts, origin)),
+    };
+  }
+
+  // Collections index & detail routes (/collections, /collections/:slug)
+  if (cleanPath === '/collections' || cleanPath.startsWith('/collections/')) {
+    const now = Date.now();
+    let snapshot;
+    try {
+      snapshot = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+    } catch {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Temporarily Unavailable | BazarMart BD',
+        'Collections are temporarily unavailable. Please try again shortly.'
+      );
+      return {
+        status: 503,
+        headers: htmlHeaders('no-store', { 'Retry-After': '60', 'X-SEO-Catalog-Status': 'unavailable' }),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Temporarily Unavailable</h1>')),
+      };
+    }
+
+    const eligibleProducts = snapshot.products.filter(
+      (p) => isPubliclyVisibleProduct(p) && !p.isSampleData
+    );
+    const rawCollections: StoreCollection[] = snapshot.collections || [];
+    const activeCollections = rawCollections
+      .filter((col) => isCollectionPubliclyVisible(col, now))
+      .map((col) => ({
+        raw: col,
+        pub: sanitizePublicCollection(col),
+        products: resolveCollectionProducts(col, eligibleProducts, {
+          now,
+          excludeSampleData: true,
+        }),
+      }))
+      .filter((entry) => entry.products.length > 0);
+
+    if (cleanPath === '/collections') {
+      const meta = buildCollectionsIndexSeo(
+        activeCollections.map((entry) => entry.pub),
+        { origin }
+      );
+      const listHtml = activeCollections.length
+        ? `<ul>${activeCollections
+            .map(
+              (entry) =>
+                `<li><a href="/collections/${escapeAttr(entry.pub.slug)}">${escapeHtml(
+                  entry.pub.name
+                )}</a>${
+                  entry.pub.shortDescription
+                    ? ` — ${escapeHtml(entry.pub.shortDescription)}`
+                    : ''
+                }</li>`
+            )
+            .join('')}</ul>`
+        : '<p>No active collections are currently published.</p>';
+      return {
+        status: 200,
+        headers: htmlHeaders(publicCache, {
+          'X-SEO-Renderer': 'initial-html',
+          'X-SEO-Catalog-Source': snapshot.source,
+        }),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml(
+            `<nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li>Collections</li></ol></nav>` +
+              `<h1>Collections</h1>${listHtml}`
+          )
+        ),
+      };
+    }
+
+    const colSlug = safeDecode(cleanPath.slice('/collections/'.length)).trim();
+    if (!colSlug || colSlug.includes('/')) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Collection Not Found | BazarMart BD',
+        'The requested collection could not be found.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>Collection Not Found</h1><p><a href="/collections">Browse collections</a></p>')
+        ),
+      };
+    }
+
+    const match = rawCollections.find(
+      (col) => col.slug === colSlug && isCollectionPubliclyVisible(col, now)
+    );
+    if (!match) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Collection Not Found | BazarMart BD',
+        'The requested collection is draft, archived, private, or unavailable.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>Collection Not Found</h1><p><a href="/collections">Browse collections</a></p>')
+        ),
+      };
+    }
+
+    const safeCollection = sanitizePublicCollection(match);
+    const colProducts = resolveCollectionProducts(match, eligibleProducts, {
+      now,
+      excludeSampleData: true,
+    });
+    const hasActiveFilters = Boolean(
+      searchParams.get('q') ||
+        searchParams.get('min') ||
+        searchParams.get('max') ||
+        searchParams.get('sort') ||
+        searchParams.get('inStock')
+    );
+    const meta = buildCollectionSeo(safeCollection, safeCollection.slug, colProducts, {
+      origin,
+      hasActiveFilters,
+      now,
+    });
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache, {
+        'X-SEO-Renderer': 'initial-html',
+        'X-SEO-Catalog-Source': snapshot.source,
+      }),
+      body: injectIntoDocument(
+        params.templateHtml,
+        meta,
+        renderCollectionFallback(safeCollection, colProducts, origin)
+      ),
+    };
+  }
+
+  // Deals index & campaign detail routes (/deals, /deals/:slug)
+  if (cleanPath === '/deals' || cleanPath.startsWith('/deals/')) {
+    const now = Date.now();
+    let snapshot;
+    try {
+      snapshot = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+    } catch {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Temporarily Unavailable | BazarMart BD',
+        'Deals are temporarily unavailable. Please try again shortly.'
+      );
+      return {
+        status: 503,
+        headers: htmlHeaders('no-store', { 'Retry-After': '60', 'X-SEO-Catalog-Status': 'unavailable' }),
+        body: injectIntoDocument(params.templateHtml, meta, renderShellHtml('<h1>Temporarily Unavailable</h1>')),
+      };
+    }
+
+    const eligibleProducts = snapshot.products.filter(
+      (p) => isPubliclyVisibleProduct(p) && !p.isSampleData
+    );
+    const rawCollections: StoreCollection[] = snapshot.collections || [];
+    const rawCampaigns: DealCampaign[] = snapshot.campaigns || [];
+    const activeCampaigns = rawCampaigns
+      .filter((cmp) => isCampaignPubliclyActive(cmp, now))
+      .map((cmp) => ({
+        raw: cmp,
+        pub: sanitizePublicDealCampaign(cmp),
+        products: resolveCampaignProducts(cmp, rawCollections, eligibleProducts, {
+          now,
+          excludeSampleData: true,
+        }),
+      }))
+      .filter((entry) => entry.products.length > 0);
+
+    if (cleanPath === '/deals') {
+      const meta = buildDealsIndexSeo(
+        activeCampaigns.map((entry) => entry.pub),
+        { origin }
+      );
+      const listHtml = activeCampaigns.length
+        ? `<ul>${activeCampaigns
+            .map(
+              (entry) =>
+                `<li><a href="/deals/${escapeAttr(entry.pub.slug)}">${escapeHtml(
+                  entry.pub.name
+                )}</a>${entry.pub.description ? ` — ${escapeHtml(entry.pub.description)}` : ''}</li>`
+            )
+            .join('')}</ul>`
+        : '<p>No active deal campaigns are currently running.</p>';
+      return {
+        status: 200,
+        headers: htmlHeaders(publicCache, {
+          'X-SEO-Renderer': 'initial-html',
+          'X-SEO-Catalog-Source': snapshot.source,
+        }),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml(
+            `<nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li>Deals</li></ol></nav>` +
+              `<h1>Deals &amp; Offers</h1>${listHtml}`
+          )
+        ),
+      };
+    }
+
+    const dealSlug = safeDecode(cleanPath.slice('/deals/'.length)).trim();
+    if (!dealSlug || dealSlug.includes('/')) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Deal Not Found | BazarMart BD',
+        'The requested offer could not be found.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>Deal Not Found</h1><p><a href="/deals">Browse active deals</a></p>')
+        ),
+      };
+    }
+
+    // Strict privacy check: test, internal, draft, inactive, admin-only, and expired campaigns return 404 + noindex, nofollow.
+    const match = rawCampaigns.find(
+      (cmp) => cmp.slug === dealSlug && isCampaignPubliclyActive(cmp, now)
+    );
+    if (!match) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'Deal Not Found | BazarMart BD',
+        'The requested offer is unavailable, expired, or not publicly accessible.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>Deal Not Found</h1><p><a href="/deals">Browse active deals</a></p>')
+        ),
+      };
+    }
+
+    const safeCampaign = sanitizePublicDealCampaign(match);
+    const dealProducts = resolveCampaignProducts(match, rawCollections, eligibleProducts, {
+      now,
+      excludeSampleData: true,
+    });
+    const hasActiveFilters = Boolean(
+      searchParams.get('q') ||
+        searchParams.get('min') ||
+        searchParams.get('max') ||
+        searchParams.get('sort') ||
+        searchParams.get('inStock')
+    );
+    const meta = buildDealSeo(safeCampaign, safeCampaign.slug, dealProducts, {
+      origin,
+      hasActiveFilters,
+      now,
+    });
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache, {
+        'X-SEO-Renderer': 'initial-html',
+        'X-SEO-Catalog-Source': snapshot.source,
+      }),
+      body: injectIntoDocument(
+        params.templateHtml,
+        meta,
+        renderDealFallback(safeCampaign, dealProducts, origin)
+      ),
     };
   }
 

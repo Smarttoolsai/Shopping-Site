@@ -41,11 +41,12 @@ test('calculateExpectedProfit subtracts supplier cost and expenses', () => {
   assert.equal(calculateExpectedProfit(1000, 900, 0), 100);
 });
 
-test('calculateDeliveryCharge respects zone, free delivery threshold, and freeDeliveryEnabled toggle', () => {
+test('calculateDeliveryCharge defaults freeDeliveryEnabled to false and blocks threshold <= 0', () => {
   assert.equal(calculateDeliveryCharge(0, 'inside-dhaka', defaultSettings), 0);
   assert.equal(calculateDeliveryCharge(1200, 'inside-dhaka', defaultSettings), 70);
   assert.equal(calculateDeliveryCharge(1200, 'outside-dhaka', defaultSettings), 130);
-  assert.equal(calculateDeliveryCharge(5000, 'outside-dhaka', defaultSettings), 0);
+  // Omitted freeDeliveryEnabled MUST stay disabled (fail closed)
+  assert.equal(calculateDeliveryCharge(5000, 'outside-dhaka', defaultSettings), 130);
   assert.equal(
     calculateDeliveryCharge(5000, 'outside-dhaka', {
       ...defaultSettings,
@@ -53,6 +54,91 @@ test('calculateDeliveryCharge respects zone, free delivery threshold, and freeDe
     }),
     130
   );
+  // Explicit threshold 0 NEVER enables free delivery even if freeDeliveryEnabled is true
+  assert.equal(
+    calculateDeliveryCharge(5000, 'outside-dhaka', {
+      deliveryChargeInsideDhaka: 70,
+      deliveryChargeOutsideDhaka: 130,
+      freeDeliveryThreshold: 0,
+      freeDeliveryEnabled: true,
+    }),
+    130
+  );
+  // Explicit opt-in with positive threshold still works for admin override
+  assert.equal(
+    calculateDeliveryCharge(5000, 'outside-dhaka', {
+      ...defaultSettings,
+      freeDeliveryEnabled: true,
+    }),
+    0
+  );
+});
+
+test('Full COD pricing handles exact 750 + 130 = 880 example, multi-item, coupons, missing and invalid delivery config', () => {
+  // Requested exact example: Product 750, Delivery 130 (outside Dhaka), Pay now 0, Pay on delivery 880
+  const item750: CartItem = {
+    productId: 'p-cod-750',
+    quantity: 1,
+    name: 'Test Item',
+    sellingPrice: 750,
+    imageUrl: '/test.jpg',
+    imageAlt: 'Test Item',
+    slug: 'test-item',
+    maxStock: 5,
+  };
+  const codSettings = {
+    deliveryChargeInsideDhaka: 70,
+    deliveryChargeOutsideDhaka: 130,
+    freeDeliveryThreshold: 0,
+    freeDeliveryEnabled: false,
+  };
+  const single = calculateCartTotals([item750], 'outside-dhaka', codSettings);
+  assert.equal(single.subtotal, 750);
+  assert.equal(single.deliveryCharge, 130);
+  assert.equal(single.total, 880);
+
+  // Multiple products with percentage coupon discount
+  const secondItem: CartItem = {
+    ...item750,
+    productId: 'p-cod-500',
+    sellingPrice: 500,
+    quantity: 2,
+  };
+  const multi = calculateCartTotals([item750, secondItem], 'outside-dhaka', codSettings);
+  assert.equal(multi.subtotal, 1750);
+  assert.equal(multi.itemCount, 3);
+  assert.equal(multi.deliveryCharge, 130);
+  assert.equal(multi.total, 1880);
+
+  const pctCoupon = evaluateCoupon('SAVE10', multi.subtotal, [
+    {
+      code: 'SAVE10',
+      description: '10% off',
+      badgeText: '10% OFF',
+      type: 'percent',
+      value: 10,
+      minSubtotal: 500,
+      isActive: true,
+    },
+  ]);
+  assert.equal(pctCoupon.valid, true);
+  assert.equal(pctCoupon.coupon?.discountAmount, 175);
+  const payableAfterPct = Math.max(0, multi.total - (pctCoupon.coupon?.discountAmount || 0));
+  assert.equal(payableAfterPct, 1705);
+
+  // Missing delivery config fails safe to standard rates (70 inside / 130 outside)
+  assert.equal(calculateDeliveryCharge(750, 'inside-dhaka', {}), 70);
+  assert.equal(calculateDeliveryCharge(750, 'outside-dhaka', {}), 130);
+
+  // Invalid (NaN / negative) delivery config fails safe instead of returning NaN or free delivery
+  const invalidCfg = {
+    deliveryChargeInsideDhaka: Number.NaN,
+    deliveryChargeOutsideDhaka: -50,
+    freeDeliveryThreshold: Number.NaN,
+    freeDeliveryEnabled: true,
+  };
+  assert.equal(calculateDeliveryCharge(750, 'inside-dhaka', invalidCfg), 70);
+  assert.equal(calculateDeliveryCharge(750, 'outside-dhaka', invalidCfg), 130);
 });
 
 test('upsertCartItem prevents duplicates and clamps quantity to stock', () => {
@@ -78,8 +164,8 @@ test('upsertCartItem prevents duplicates and clamps quantity to stock', () => {
 
   const totals = calculateCartTotals(merged, 'inside-dhaka', defaultSettings);
   assert.equal(totals.subtotal, 5550);
-  assert.equal(totals.deliveryCharge, 0);
-  assert.equal(totals.total, 5550);
+  assert.equal(totals.deliveryCharge, 70);
+  assert.equal(totals.total, 5620);
   assert.equal(totals.itemCount, 3);
 
   const removed = updateCartItemQty(merged, 'p1', 'v-navy', 0);

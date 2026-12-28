@@ -99,7 +99,7 @@ export const CartDrawer: React.FC = () => {
           <FreeDeliveryBar
             subtotal={totals.subtotal}
             threshold={settings.freeDeliveryThreshold}
-            enabled={settings.freeDeliveryEnabled !== false}
+            enabled={settings.freeDeliveryEnabled === true}
             compact
           />
 

@@ -25,6 +25,12 @@ export const DEFAULT_DELIVERY_CHARGE_CONFIG: DeliveryChargeConfig = {
   ratesConfirmed: false,
 };
 
+function safeBdtRate(raw: unknown, fallback: number): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.round(n);
+}
+
 export function deliveryConfigFromStoreSettings(
   settings: Partial<
     Pick<
@@ -39,12 +45,10 @@ export function deliveryConfigFromStoreSettings(
 ): DeliveryChargeConfig {
   return {
     currency: 'BDT',
-    insideDhakaPaisa: bdtToPaisa(Math.max(0, Number(settings.deliveryChargeInsideDhaka ?? 70))),
-    outsideDhakaPaisa: bdtToPaisa(Math.max(0, Number(settings.deliveryChargeOutsideDhaka ?? 130))),
-    freeDeliveryEnabled: Boolean(settings.freeDeliveryEnabled),
-    freeDeliveryThresholdPaisa: bdtToPaisa(
-      Math.max(0, Number(settings.freeDeliveryThreshold ?? 0))
-    ),
+    insideDhakaPaisa: bdtToPaisa(safeBdtRate(settings.deliveryChargeInsideDhaka, 70)),
+    outsideDhakaPaisa: bdtToPaisa(safeBdtRate(settings.deliveryChargeOutsideDhaka, 130)),
+    freeDeliveryEnabled: settings.freeDeliveryEnabled === true,
+    freeDeliveryThresholdPaisa: bdtToPaisa(safeBdtRate(settings.freeDeliveryThreshold, 0)),
     supplierDeliveryExpenseInsideDhakaPaisa: 0,
     supplierDeliveryExpenseOutsideDhakaPaisa: 0,
     ratesConfirmed: Boolean(settings.deliveryRatesConfirmed),
@@ -64,7 +68,7 @@ export function calculateDeliveryChargePaisa(params: {
     params.config.freeDeliveryThresholdPaisa,
     'freeDeliveryThresholdPaisa'
   );
-  if (params.config.freeDeliveryEnabled && threshold > 0 && subtotal >= threshold) {
+  if (params.config.freeDeliveryEnabled === true && threshold > 0 && subtotal >= threshold) {
     return { customerDeliveryChargePaisa: 0, freeDeliveryApplied: true };
   }
   const rate =
