@@ -479,6 +479,32 @@ export async function renderSeoPage(params: {
         } catch {
           // Static directory still renders cleanly without inventing categories.
         }
+      } else if (cleanPath === '/sitemap') {
+        const pageLinks = STATIC_INDEXABLE_ROUTES.map(
+          (r) => `<li><a href="${escapeAttr(r.path)}">${escapeHtml(r.title.replace(/\s*\|\s*BazarMart BD$/, ''))}</a></li>`
+        ).join('');
+        extraLinks = `<section><h2>Pages</h2><ul>${pageLinks}<li><a href="/sitemap.xml">XML Sitemap</a></li></ul></section>`;
+        try {
+          const snap = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+          if (snap.categories.length > 0) {
+            extraLinks += `<section><h2>Categories</h2><ul>${snap.categories
+              .map((c) => `<li><a href="/category/${escapeAttr(c.slug)}">${escapeHtml(c.name)}</a></li>`)
+              .join('')}</ul></section>`;
+          }
+          if (snap.products.length > 0) {
+            extraLinks += `<section><h2>Products</h2><ul>${snap.products
+              .slice(0, 200)
+              .map((p) => `<li><a href="/product/${escapeAttr(p.slug || p.id)}">${escapeHtml(p.name)}</a></li>`)
+              .join('')}</ul></section>`;
+          }
+          if (snap.blogPosts.length > 0) {
+            extraLinks += `<section><h2>Blog</h2><ul>${snap.blogPosts
+              .map((b) => `<li><a href="/blog/${escapeAttr(b.slug)}">${escapeHtml(b.title)}</a></li>`)
+              .join('')}</ul></section>`;
+          }
+        } catch {
+          // Still emits static page links cleanly.
+        }
       }
       return {
         status: 200,

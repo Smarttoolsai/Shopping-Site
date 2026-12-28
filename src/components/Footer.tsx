@@ -259,6 +259,9 @@ export const Footer: React.FC = () => {
               <a href="/about" onClick={go('/about')} className="hover:text-[#F3A847] transition-colors">
                 {t.footer.aboutUs}
               </a>
+              <a href="/sitemap" onClick={go('/sitemap')} className="hover:text-[#F3A847] transition-colors">
+                {lang === 'bn' ? 'সাইটম্যাপ' : 'Sitemap'}
+              </a>
             </div>
           </div>
           <p className="text-xs leading-relaxed text-[#A3B1C6] max-w-4xl">

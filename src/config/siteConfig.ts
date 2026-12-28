@@ -58,7 +58,7 @@ export const SITE_CONFIG = {
     emailText: 'bazarmartbds@gmail.com',
     emailHref: 'mailto:bazarmartbds@gmail.com',
     messengerLabel: 'BazarMart BD',
-    facebookUrl: 'https://www.facebook.com/share/1AEqJZw8s1/',
+    facebookUrl: 'https://www.facebook.com/share/1DpzsEKLCk/',
     isPhoneConfigured: true,
     isWhatsAppConfigured: true,
     isEmailVerified: true,
@@ -67,7 +67,7 @@ export const SITE_CONFIG = {
     {
       id: 'facebook',
       label: 'Facebook',
-      href: 'https://www.facebook.com/share/1AEqJZw8s1/',
+      href: 'https://www.facebook.com/share/1DpzsEKLCk/',
       external: true,
       isPlaceholder: false,
     },
@@ -81,7 +81,7 @@ export const SITE_CONFIG = {
     {
       id: 'youtube',
       label: 'YouTube',
-      href: 'https://www.youtube.com/@bazarmartbd',
+      href: 'https://youtube.com/@bazarmartbd?si=oTtyL_CkmehJ41tx',
       external: true,
       isPlaceholder: false,
     },

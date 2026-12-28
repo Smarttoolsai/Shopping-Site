@@ -379,9 +379,9 @@ test('isOfficialSocialProfileUrl and getPublicSocialLinks omit generic placehold
   assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/'), false);
   assert.equal(isOfficialSocialProfileUrl('http://instagram.com/bazarmartbd'), false);
   assert.equal(isOfficialSocialProfileUrl('javascript:alert(1)'), false);
-  assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/share/1AEqJZw8s1/'), true);
+  assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/share/1DpzsEKLCk/'), true);
   assert.equal(isOfficialSocialProfileUrl('https://www.instagram.com/bazarmart_bd/'), true);
-  assert.equal(isOfficialSocialProfileUrl('https://www.youtube.com/@bazarmartbd'), true);
+  assert.equal(isOfficialSocialProfileUrl('https://youtube.com/@bazarmartbd?si=oTtyL_CkmehJ41tx'), true);
   assert.equal(isOfficialSocialProfileUrl('https://www.tiktok.com/@bazarmartbd'), true);
 
   const defaultPublic = getPublicSocialLinks();

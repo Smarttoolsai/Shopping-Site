@@ -53,6 +53,9 @@ const CollectionsPage = lazy(() =>
 const DealsPage = lazy(() =>
   import('./pages/DealsPage').then((m) => ({ default: m.DealsPage }))
 );
+const SitemapPage = lazy(() =>
+  import('./pages/SitemapPage').then((m) => ({ default: m.SitemapPage }))
+);
 
 const RouteLoadingFallback: React.FC = () => {
   const { lang } = useLanguage();
@@ -152,6 +155,8 @@ const AppRouter: React.FC = () => {
     page = <CatalogPage mode="categories-dir" />;
   } else if (clean === '/contact') {
     page = <ContactPage />;
+  } else if (clean === '/sitemap') {
+    page = <SitemapPage />;
   } else if (INFO_ROUTES.has(clean.slice(1) as InfoPageKind)) {
     page = <InfoPolicyPage kind={clean.slice(1) as InfoPageKind} />;
   } else {

@@ -714,6 +714,11 @@ export const STATIC_INDEXABLE_ROUTES: ReadonlyArray<{ path: string; title: strin
     title: 'Cookie Policy | BazarMart BD',
     description: 'Learn how BazarMart BD uses essential browser storage for cart, wishlist, and language preferences.',
   },
+  {
+    path: '/sitemap',
+    title: 'HTML Sitemap | BazarMart BD',
+    description: 'Browse the complete BazarMart BD directory — all pages, shopping categories, active products, guides, policies, and XML sitemap.',
+  },
 ];
 
 export interface SitemapEntry {
