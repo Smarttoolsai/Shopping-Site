@@ -80,9 +80,9 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <nav
       aria-label={lang === 'bn' ? 'মোবাইল নেভিগেশন' : 'Mobile navigation'}
-      className="lg:hidden fixed inset-x-2.5 sm:inset-x-4 bottom-[var(--mobile-nav-offset)] z-40 h-[var(--mobile-nav-height)] max-w-lg mx-auto rounded-2xl bg-white/95 backdrop-blur-xl border border-[#CBD5E1]/80 shadow-[0_12px_32px_rgba(7,22,46,0.22),0_2px_8px_rgba(7,22,46,0.08)] overflow-hidden"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 pb-[var(--mobile-nav-offset)] bg-white/95 backdrop-blur-xl border-t border-[#CBD5E1]/90 shadow-[0_-4px_20px_rgba(7,22,46,0.08)]"
     >
-      <div className="grid grid-cols-5 h-full items-stretch">
+      <div className="grid grid-cols-5 h-[var(--mobile-nav-height)] max-w-2xl mx-auto items-stretch">
         {items.map((item) => {
           const Icon = item.icon;
           return (

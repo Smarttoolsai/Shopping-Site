@@ -241,7 +241,7 @@ export const Footer: React.FC = () => {
 
       {/* Bottom Legal Bar */}
       <div className="bg-[#040E1F] text-[#CBD5E1] border-t border-white/10">
-        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-6 pr-16 md:pr-36 space-y-3">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-6 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
             <p className="font-semibold text-white">
               &copy; {year} {SITE_CONFIG.brandName}. {t.footer.rightsReserved}

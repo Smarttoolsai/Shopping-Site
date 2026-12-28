@@ -1079,31 +1079,33 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       )}
 
       {/* Mobile Sticky Bottom Buy Bar */}
-      <div className="fixed inset-x-2.5 sm:inset-x-4 max-w-lg mx-auto bottom-[calc(var(--mobile-nav-top)+0.5rem)] z-30 rounded-2xl bg-white/95 backdrop-blur-md border border-[#D5D9D9] px-3 py-2 flex items-center justify-between gap-2.5 lg:hidden shadow-[0_8px_24px_rgba(19,25,33,0.14)]">
-        <div className="min-w-0">
-          <p className="text-[11px] text-[#565959] truncate">{product.name}</p>
-          <p className="text-base font-extrabold text-[#B12704] tabular-nums">
-            {formatBDT(product.sellingPrice)}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <a
-            href={productWhatsAppHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Ask about this product on WhatsApp"
-            className="w-10 h-10 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-sm btn-press"
-          >
-            <SocialIcon id="whatsapp" className="w-5 h-5" />
-          </a>
-          <button
-            type="button"
-            disabled={!inStock}
-            onClick={() => handleAddToCart(false)}
-            className="h-10 px-5 rounded-full bg-[#FFD814] text-[#0F1111] border border-[#FCD200] text-sm font-bold shrink-0 disabled:bg-[#D5D9D9] btn-press"
-          >
-            {t.product.addToCart}
-          </button>
+      <div className="fixed inset-x-0 bottom-[var(--mobile-nav-top)] z-30 bg-white/95 backdrop-blur-md border-t border-[#CBD5E1] px-3 py-2 lg:hidden shadow-[0_-4px_16px_rgba(7,22,46,0.08)]">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] text-[#526277] truncate">{product.name}</p>
+            <p className="text-base font-extrabold text-[#C81E3A] tabular-nums">
+              {formatBDT(product.sellingPrice)}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={productWhatsAppHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Ask about this product on WhatsApp"
+              className="w-10 h-10 rounded-xl bg-[#25D366] text-white flex items-center justify-center shadow-sm btn-press"
+            >
+              <SocialIcon id="whatsapp" className="w-5 h-5" />
+            </a>
+            <button
+              type="button"
+              disabled={!inStock}
+              onClick={() => handleAddToCart(false)}
+              className="h-10 px-5 rounded-xl btn-bm-gold text-sm font-extrabold shrink-0 disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:shadow-none btn-press cursor-pointer"
+            >
+              {t.product.addToCart}
+            </button>
+          </div>
         </div>
       </div>
 
