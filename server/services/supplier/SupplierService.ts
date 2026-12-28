@@ -39,15 +39,27 @@ export class SupplierService {
     const isManual = adapter.id === 'manual';
     const isShopeMart = adapter.id === 'shopemart';
 
+    const isDropbazar = adapter.id === 'dropbazarbd';
+
     return {
       supplierName: isShopeMart ? SITE_CONFIG.supplierName : adapter.name,
-      website: isShopeMart ? SITE_CONFIG.supplierWebsite : '',
-      docsUrl: isShopeMart ? SITE_CONFIG.supplierDocsUrl : '',
+      website: isShopeMart
+        ? SITE_CONFIG.supplierWebsite
+        : isDropbazar
+        ? 'https://www.dropbazarbd.com'
+        : '',
+      docsUrl: isShopeMart
+        ? SITE_CONFIG.supplierDocsUrl
+        : isDropbazar
+        ? 'https://www.dropbazarbd.com/api/v1'
+        : '',
       configured,
       missingEnvVars,
       mode: isManual || !configured ? 'manual_processing' : 'api_ready',
       message: isManual
         ? 'Manual / In-House fulfillment is active. Orders are processed safely inside BazarMart BD Admin.'
+        : configured && isDropbazar
+        ? 'DropbazarBD Partner API v1 is configured server-side. Review & 1-click order forwarding is active.'
         : configured
         ? `${adapter.name} environment credentials are present, but official endpoint specs must be confirmed before enabling automated calls.`
         : `${adapter.name} API credentials are not configured. Orders remain safely in BazarMart BD for manual supplier processing.`,
@@ -55,17 +67,23 @@ export class SupplierService {
         {
           name: 'SupplierProductService',
           status: isManual || configured ? 'ready' : 'not_configured',
-          capability: 'Product mapping & sync adapter (disabled until official spec is verified)',
+          capability: isDropbazar
+            ? 'Live catalog, post & location browsing with server-side caching'
+            : 'Product mapping & sync adapter (disabled until official spec is verified)',
         },
         {
           name: 'SupplierOrderService',
           status: isManual || configured ? 'ready' : 'not_configured',
-          capability: 'Order forwarding & duplicate-prevention adapter (manual queue active)',
+          capability: isDropbazar
+            ? 'Order preview, idempotent submission & optional auto-forward flag'
+            : 'Order forwarding & duplicate-prevention adapter (manual queue active)',
         },
         {
           name: 'SupplierStatusService',
           status: isManual || configured ? 'ready' : 'not_configured',
-          capability: 'Shipment & delivery status sync adapter (manual admin updates active)',
+          capability: isDropbazar
+            ? 'Live status polling & HMAC-verified webhook synchronization'
+            : 'Shipment & delivery status sync adapter (manual admin updates active)',
         },
       ],
       lastCheckedAt: new Date().toISOString(),

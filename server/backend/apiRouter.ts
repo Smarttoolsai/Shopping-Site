@@ -15,6 +15,7 @@ import { tryCreateFirestoreCommerceRuntime } from './runtimeDeps';
 import { validateCodOrderRequest, validatePricingQuoteRequest } from './validation';
 import { sanitizeCustomerOrderResponse } from '../services/commerce/FirestoreTransactionAdapter';
 import { isSafeDocumentId } from '../../src/utils/validation';
+import { handleDropbazarAdminRequest } from '../services/supplier/dropbazarApiHandlers';
 
 /**
  * SERVER-SIDE ONLY: Trusted v2 API foundation router.
@@ -240,6 +241,27 @@ export function createTrustedV2Router(): Router {
       const safe = toSafeErrorResponse(err, requestId);
       res.status(safe.statusCode).json(safe.body);
     }
+  });
+
+  router.all('/admin/dropbazar', async (req, res) => {
+    const query: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(req.query || {})) {
+      query[k] = typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined;
+    }
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const action = String(query.action || body.action || 'status');
+    const result = await handleDropbazarAdminRequest({
+      method: req.method,
+      action,
+      query,
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(result.statusCode).json(result.body);
   });
 
   return router;

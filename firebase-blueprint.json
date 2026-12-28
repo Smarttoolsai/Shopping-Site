@@ -409,6 +409,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["key", "scope", "createdAt"]
+    },
+    "WebhookEvent": {
+      "title": "WebhookEvent",
+      "description": "Server-only webhook delivery deduplication ledger (all client reads/writes strictly denied).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "deliveryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "event": { "type": "string", "enum": ["order.placed", "order.status_changed", "order.payment_status_changed"] },
+        "externalOrderId": { "type": ["string", "null"], "maxLength": 80 },
+        "dropbazarOrderId": { "type": ["string", "null"], "maxLength": 80 },
+        "rawStatus": { "type": ["string", "null"], "maxLength": 60 },
+        "occurredAt": { "type": "string", "maxLength": 40 },
+        "receivedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "provider", "deliveryId", "event", "receivedAt"]
     }
   },
   "firestore": {
@@ -503,6 +520,10 @@
     "/idempotencyRecords/{idempotencyKey}": {
       "schema": { "$ref": "IdempotencyRecord" },
       "description": "Server-only deduplication records; all direct client reads and writes forbidden."
+    },
+    "/webhookEvents/{eventId}": {
+      "schema": { "$ref": "WebhookEvent" },
+      "description": "Server-only supplier webhook delivery deduplication log; all direct client reads and writes forbidden."
     }
   }
 }

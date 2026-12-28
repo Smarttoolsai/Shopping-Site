@@ -44,6 +44,8 @@ import { AdminAnalyticsPanel } from '../components/admin/AdminAnalyticsPanel';
 import { AdminAppearanceTab } from '../components/admin/AdminAppearanceTab';
 import { AdminMerchandisingTab } from '../components/admin/AdminMerchandisingTab';
 import { AdminSuppliersTab } from '../components/admin/AdminSuppliersTab';
+import { DropbazarOrderModal } from '../components/admin/DropbazarOrderModal';
+import { dropbazarClient } from '../utils/dropbazarClient';
 import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
@@ -267,6 +269,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [orderDrafts, setOrderDrafts] = useState<Record<string, OrderDraft>>({});
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
+  const [dropbazarModalOrder, setDropbazarModalOrder] = useState<Order | null>(null);
   const [receiptsByOrderId, setReceiptsByOrderId] = useState<Record<string, OrderReceipt[]>>({});
   const [persistedReceiptIds, setPersistedReceiptIds] = useState<string[]>([]);
   const [receiptsRulesPending, setReceiptsRulesPending] = useState(false);
@@ -2780,14 +2783,75 @@ export const AdminDashboardPage: React.FC = () => {
                                 </div>
                                 <div className="sm:col-span-2">
                                   <label className="block font-semibold text-[#334155] mb-1">
-                                    {lang === 'bn' ? 'ম্যানুয়াল সাপ্লায়ার রেফ (ShopeMart)' : 'Manual Supplier Order Ref (ShopeMart)'}
+                                    {lang === 'bn' ? 'সাপ্লায়ার অর্ডার রেফ (DropbazarBD / ShopeMart)' : 'Supplier Order Ref (DropbazarBD / ShopeMart)'}
                                   </label>
-                                  <input
-                                    placeholder="Optional external order ID"
-                                    value={draft.supplierOrderRef}
-                                    onChange={(e) => patchDraft(order, { supplierOrderRef: e.target.value })}
-                                    className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
-                                  />
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                      placeholder="Optional external order ID"
+                                      value={draft.supplierOrderRef}
+                                      onChange={(e) => patchDraft(order, { supplierOrderRef: e.target.value })}
+                                      className="flex-1 min-w-[160px] h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setDropbazarModalOrder(order)}
+                                      className="h-9 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold whitespace-nowrap"
+                                    >
+                                      {lang === 'bn' ? 'DropbazarBD-তে পাঠান' : 'Send to DropbazarBD'}
+                                    </button>
+                                    {draft.supplierOrderRef.trim() && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={orderBusyId === order.id}
+                                          onClick={async () => {
+                                            setOrderBusyId(order.id);
+                                            try {
+                                              const res = await dropbazarClient.getOrderStatus(draft.supplierOrderRef.trim());
+                                              showToast(
+                                                `DropbazarBD status: ${res.order.status || 'unknown'}${res.order.tracking_code ? ` · Tracking: ${res.order.tracking_code}` : ''}`,
+                                                'info'
+                                              );
+                                            } catch (err) {
+                                              showToast(
+                                                err instanceof Error ? err.message : 'Status check failed.',
+                                                'error'
+                                              );
+                                            } finally {
+                                              setOrderBusyId(null);
+                                            }
+                                          }}
+                                          className="h-9 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold whitespace-nowrap"
+                                        >
+                                          {lang === 'bn' ? 'স্ট্যাটাস' : 'Check Status'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={orderBusyId === order.id}
+                                          onClick={async () => {
+                                            setOrderBusyId(order.id);
+                                            try {
+                                              await dropbazarClient.cancelOrder(
+                                                draft.supplierOrderRef.trim(),
+                                                'Cancelled from BazarMart BD Admin'
+                                              );
+                                              showToast('Cancelled on DropbazarBD.', 'success');
+                                            } catch (err) {
+                                              showToast(
+                                                err instanceof Error ? err.message : 'Cancel failed.',
+                                                'error'
+                                              );
+                                            } finally {
+                                              setOrderBusyId(null);
+                                            }
+                                          }}
+                                          className="h-9 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold whitespace-nowrap"
+                                        >
+                                          {lang === 'bn' ? 'ক্যানসেল' : 'Cancel API'}
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
                                 <div className="sm:col-span-2 lg:col-span-4 space-y-1">
                                   <label className="block font-semibold text-[#334155]">
@@ -3248,6 +3312,50 @@ export const AdminDashboardPage: React.FC = () => {
           )}
         </section>
       </div>
+      {dropbazarModalOrder && (
+        <DropbazarOrderModal
+          order={dropbazarModalOrder}
+          lang={lang}
+          showToast={showToast}
+          onClose={() => setDropbazarModalOrder(null)}
+          onSubmitted={async ({ supplierOrderRef, message }) => {
+            try {
+              await adminUpdateOrderReview(dropbazarModalOrder, {
+                status: dropbazarModalOrder.status,
+                pricingVerified: Boolean(dropbazarModalOrder.pricingVerified),
+                verifiedSubtotal:
+                  dropbazarModalOrder.verifiedSubtotal ?? dropbazarModalOrder.subtotal,
+                verifiedDeliveryCharge:
+                  dropbazarModalOrder.verifiedDeliveryCharge ?? dropbazarModalOrder.deliveryCharge,
+                verifiedDiscountAmount:
+                  dropbazarModalOrder.verifiedDiscountAmount ??
+                  (dropbazarModalOrder.discountAmount || 0),
+                verifiedTotal: dropbazarModalOrder.verifiedTotal ?? dropbazarModalOrder.total,
+                paymentStatus: dropbazarModalOrder.paymentStatus || 'unpaid_cod_pending',
+                stockDeductedManually: Boolean(dropbazarModalOrder.stockDeductedManually),
+                adminReviewNote: dropbazarModalOrder.adminReviewNote || '',
+                supplierOrderRef,
+              });
+              patchDraft(dropbazarModalOrder, { supplierOrderRef });
+              setOrders((prev) =>
+                prev.map((o) =>
+                  o.id === dropbazarModalOrder.id
+                    ? { ...o, supplierOrderRef, supplierSyncStatus: 'synced' }
+                    : o
+                )
+              );
+              showToast(message, 'success');
+            } catch (err) {
+              showToast(
+                err instanceof Error
+                  ? `${message} (Note: failed to persist ref: ${err.message})`
+                  : message,
+                'info'
+              );
+            }
+          }}
+        />
+      )}
     </main>
   );
 };

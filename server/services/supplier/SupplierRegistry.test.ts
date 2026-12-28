@@ -116,23 +116,24 @@ test('ManualSupplierAdapter stays manual, prevents duplicate ref resubmission, a
   assert.equal(dup.supplierOrderRef, 'MAN-101');
 });
 
-test('DropbazarBdAdapter safely stays unconfigured or pending_spec_verification with zero fabricated success', async () => {
-  const emptyCfg: DropbazarBdConfig = { timeoutMs: 10000, specVerified: false };
-  const filledCfg: DropbazarBdConfig = {
-    baseUrl: 'https://example-dropbazar.invalid',
-    apiKey: 'placeholder-key',
-    apiSecret: 'placeholder-secret',
+test('DropbazarBdAdapter uses single Bearer token and stays safe when unconfigured or without district/thana', async () => {
+  const emptyCfg: DropbazarBdConfig = {
+    baseUrl: 'https://www.dropbazarbd.com/api/v1',
     timeoutMs: 10000,
-    specVerified: false,
+    autoOrderEnabled: false,
+    specVerified: true,
+  };
+  const filledCfg: DropbazarBdConfig = {
+    baseUrl: 'https://www.dropbazarbd.com/api/v1',
+    apiToken: 'placeholder-bearer-token',
+    timeoutMs: 10000,
+    autoOrderEnabled: false,
+    specVerified: true,
   };
 
   const unconf = new DropbazarBdAdapter(() => emptyCfg);
   assert.equal(unconf.isConfigured(), false);
-  assert.deepEqual(unconf.getMissingEnvVars(), [
-    'DROPBAZAR_API_BASE_URL',
-    'DROPBAZAR_API_KEY',
-    'DROPBAZAR_API_SECRET',
-  ]);
+  assert.deepEqual(unconf.getMissingEnvVars(), ['DROPBAZAR_API_TOKEN']);
   const unconfSubmit = await unconf.submitOrder(baseOrder);
   assert.equal(unconfSubmit.submitted, false);
   assert.equal(unconfSubmit.syncStatus, 'not_configured');
@@ -140,7 +141,7 @@ test('DropbazarBdAdapter safely stays unconfigured or pending_spec_verification 
 
   const conf = new DropbazarBdAdapter(() => filledCfg);
   assert.equal(conf.isConfigured(), true);
-  assert.equal((await conf.checkStock(sampleProduct.id, 'DB-SKU-1')).status, 'requires_spec_confirmation');
+  assert.deepEqual(conf.getMissingEnvVars(), []);
   const confSubmit = await conf.submitOrder(baseOrder);
   assert.equal(confSubmit.submitted, false);
   assert.equal(confSubmit.syncStatus, 'manual_required');

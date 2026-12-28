@@ -4,7 +4,7 @@ import { supplierRegistry, type SupplierRegistry } from './SupplierRegistry';
 export interface SupplierStatusSyncResult {
   supplierId: string;
   updated: boolean;
-  status: 'not_configured' | 'requires_spec_confirmation' | 'failed';
+  status: 'ok' | 'not_configured' | 'requires_spec_confirmation' | 'failed';
   message: string;
 }
 

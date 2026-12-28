@@ -15,7 +15,7 @@ export interface SupplierAdapterStatusSummary {
   name: string;
   configured: boolean;
   missingEnvVars: string[];
-  mode: 'manual_processing' | 'pending_spec_verification';
+  mode: 'manual_processing' | 'pending_spec_verification' | 'api_live';
 }
 
 const VALID_SUPPLIER_ID_RE = /^[a-z0-9_-]{1,48}$/;
@@ -68,6 +68,8 @@ export class SupplierRegistry {
         mode:
           adapter.id === 'manual' || !configured
             ? 'manual_processing'
+            : adapter.id === 'dropbazarbd'
+            ? 'api_live'
             : 'pending_spec_verification',
       };
     });

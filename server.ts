@@ -22,6 +22,10 @@ import { supplierProductService } from './server/services/supplier/SupplierProdu
 import { supplierOrderService } from './server/services/supplier/SupplierOrderService';
 import { supplierStatusService } from './server/services/supplier/SupplierStatusService';
 import { createTrustedV2Router } from './server/backend/apiRouter';
+import {
+  handleDropbazarAdminRequest,
+  handleDropbazarWebhookRequest,
+} from './server/services/supplier/dropbazarApiHandlers';
 import { isInsideDhaka } from './src/config/bangladeshLocations';
 import {
   calculateDeliveryCharge,
@@ -66,7 +70,58 @@ const PORT = Number(process.env.PORT || 3000);
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+// Mount DropbazarBD webhook BEFORE express.json() so HMAC-SHA256 runs on exact raw bytes.
+app.post(
+  '/api/webhooks/dropshipping/dropbazar',
+  express.raw({ type: 'application/json', limit: '1mb' }),
+  async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const rawBody = Buffer.isBuffer(req.body)
+      ? req.body
+      : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
+    const sig = req.headers['x-webhook-signature'];
+    const deliveryId = req.headers['x-webhook-id'];
+    const result = await handleDropbazarWebhookRequest({
+      rawBody,
+      signatureHeader: Array.isArray(sig) ? sig[0] : sig,
+      webhookIdHeader: Array.isArray(deliveryId) ? deliveryId[0] : deliveryId,
+    });
+    res.status(result.statusCode).json(result.body);
+  }
+);
+
 app.use(express.json({ limit: '4mb' }));
+
+// DropbazarBD admin proxy (matches Vercel /api/admin/dropbazar serverless endpoint).
+app.all('/api/admin/dropbazar', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const method = (req.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
+    return;
+  }
+  const query: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(req.query || {})) {
+    query[k] = typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined;
+  }
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const action = String(query.action || body.action || 'status');
+  const result = await handleDropbazarAdminRequest({
+    method,
+    action,
+    query,
+    body,
+    authHeader: req.headers.authorization,
+  });
+  res.status(result.statusCode).json(result.body);
+});
 
 // Security headers (iframe-friendly for AI Studio preview: no X-Frame-Options)
 app.use((_req, res, next) => {

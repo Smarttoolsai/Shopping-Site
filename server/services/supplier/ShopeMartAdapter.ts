@@ -33,7 +33,7 @@ export interface ShopeMartStockCheckResult {
   checked: boolean;
   available: boolean | null;
   quantity?: number;
-  status: 'not_configured' | 'requires_spec_confirmation' | 'failed';
+  status: 'ok' | 'not_configured' | 'requires_spec_confirmation' | 'failed';
   message: string;
 }
 
@@ -49,14 +49,14 @@ export interface ShopeMartOrderSubmissionResult {
 
 export interface ShopeMartOrderStatusResult {
   updated: boolean;
-  status: 'not_configured' | 'requires_spec_confirmation' | 'failed';
+  status: 'ok' | 'not_configured' | 'requires_spec_confirmation' | 'failed';
   supplierStatus?: string;
   message: string;
 }
 
 export interface ShopeMartCancelResult {
   cancelled: boolean;
-  status: 'not_configured' | 'requires_spec_confirmation' | 'failed';
+  status: 'ok' | 'not_configured' | 'requires_spec_confirmation' | 'failed';
   message: string;
 }
 

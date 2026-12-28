@@ -27,6 +27,7 @@ import {
 } from '../../utils/firestoreDb';
 import { bdtToPaisa, formatPaisaAsBDT, paisaToBdt } from '../../utils/money';
 import { getDefaultSuppliers, validateSupplierId } from '../../utils/supplierHelpers';
+import { DropbazarIntegrationPanel } from './DropbazarIntegrationPanel';
 
 interface AdminSuppliersTabProps {
   products: AdminProduct[];
@@ -68,7 +69,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
   lang,
   showToast,
 }) => {
-  const [subTab, setSubTab] = useState<'registry' | 'mapping'>('registry');
+  const [subTab, setSubTab] = useState<'registry' | 'mapping' | 'dropbazar'>('dropbazar');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [rulesPending, setRulesPending] = useState(false);
@@ -379,6 +380,18 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
         <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
           <button
             type="button"
+            onClick={() => setSubTab('dropbazar')}
+            className={`h-9 px-4 rounded-lg text-xs font-bold border transition-colors inline-flex items-center gap-1.5 ${
+              subTab === 'dropbazar'
+                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Plug className="w-3.5 h-3.5" />
+            <span>DropbazarBD Live</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('registry')}
             className={`h-9 px-4 rounded-lg text-xs font-bold border transition-colors ${
               subTab === 'registry'
@@ -402,7 +415,15 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
           </button>
         </div>
 
-        {loading ? (
+        {subTab === 'dropbazar' ? (
+          <DropbazarIntegrationPanel
+            products={products}
+            mappings={mappings}
+            lang={lang}
+            showToast={showToast}
+            onDataChanged={() => void loadData()}
+          />
+        ) : loading ? (
           <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#64748B]">
             <Loader2 className="w-4 h-4 animate-spin" />
             <span>Loading supplier registry...</span>

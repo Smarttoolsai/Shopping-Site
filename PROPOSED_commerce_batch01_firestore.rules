@@ -1038,6 +1038,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 21b. WEBHOOK EVENTS (/webhookEvents/{eventId}) — strictly server-only deduplication log
+    match /webhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
     // 22. COUPON USAGE COUNTERS (/couponUsage/{code}) — admin read, strictly server-only write
     match /couponUsage/{code} {
       allow get: if isAdmin() && code.matches('^[A-Z0-9_-]{2,32}$');

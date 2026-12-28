@@ -19,7 +19,7 @@ export interface SupplierStockBatchItemResult {
   checked: boolean;
   available: boolean | null;
   supplierStock: number | null;
-  status: 'not_configured' | 'requires_spec_confirmation' | 'failed';
+  status: 'ok' | 'not_configured' | 'requires_spec_confirmation' | 'failed';
   message: string;
 }
 
