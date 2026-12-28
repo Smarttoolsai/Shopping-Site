@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import { handleDropbazarWebhookRequest } from '../../../server/services/supplier/dropbazarApiHandlers';
+import { handleDropbazarWebhookRequest } from '../services/supplier/dropbazarApiHandlers';
 
 export const config = {
   api: {
@@ -44,9 +44,7 @@ async function readRawBody(req: IncomingMessage, maxBytes = 1_048_576): Promise<
 /**
  * DropbazarBD Real-Time Webhook Endpoint:
  * POST https://www.bazarmartbd.com/api/webhooks/dropshipping/dropbazar
- *
- * Verifies X-Webhook-Signature (HMAC-SHA256 on exact raw body) and deduplicates
- * deliveries via X-Webhook-Id before updating order status.
+ * Bundled to /api/webhooks/dropshipping/dropbazar.js via `scripts/build-vercel-api.mjs` for Node 22 ESM compatibility.
  */
 export default async function handler(req: VercelWebhookReq, res: VercelRes): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');

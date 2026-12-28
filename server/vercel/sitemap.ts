@@ -1,9 +1,9 @@
-import { createFirestorePublicCatalogLoader } from '../server/seo/publicCatalogClient';
+import { createFirestorePublicCatalogLoader } from '../seo/publicCatalogClient';
 import {
   buildSitemapEntries,
   buildSitemapXml,
   resolveSiteOrigin,
-} from '../src/utils/seo';
+} from '../../src/utils/seo';
 
 interface MinimalReq {
   method?: string;
@@ -24,6 +24,7 @@ const catalogLoader = createFirestorePublicCatalogLoader({
 
 /**
  * Dynamic XML sitemap endpoint for Vercel deployments (/sitemap.xml -> /api/sitemap).
+ * Bundled to /api/sitemap.js via `scripts/build-vercel-api.mjs` for Node 22 ESM compatibility.
  */
 export default async function handler(req: MinimalReq, res: MinimalRes): Promise<void> {
   if (req.method !== 'GET' && req.method !== 'HEAD') {

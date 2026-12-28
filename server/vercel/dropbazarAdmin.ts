@@ -1,4 +1,4 @@
-import { handleDropbazarAdminRequest } from '../../server/services/supplier/dropbazarApiHandlers';
+import { handleDropbazarAdminRequest } from '../services/supplier/dropbazarApiHandlers';
 
 interface VercelReq {
   method?: string;
@@ -60,8 +60,7 @@ function normalizeBody(raw: unknown): Record<string, unknown> {
 
 /**
  * Consolidated Vercel Serverless proxy for DropbazarBD Partner API v1.
- * All actions require a verified enabled-admin Firebase ID token.
- * No DropbazarBD secrets ever leave the server.
+ * Bundled to /api/admin/dropbazar.js via `scripts/build-vercel-api.mjs` for Node 22 ESM compatibility.
  */
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
