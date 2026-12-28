@@ -265,7 +265,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.history.pushState({}, '', `${nextPath}${nextSearch}`);
     }
     setLocationState({ pathname: nextPath, search: nextSearch });
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
   const refreshCatalog = useCallback(async () => {

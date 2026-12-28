@@ -261,21 +261,21 @@ export const Footer: React.FC = () => {
             </div>
           </div>
           <p className="text-xs leading-relaxed text-[#A3B1C6] max-w-4xl">
-            BazarMart{' '}
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={() => navigate('/admin')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  navigate('/admin');
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                navigate('/admin');
+                if (typeof window !== 'undefined') {
+                  window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
                 }
               }}
-              className="cursor-default select-text"
+              aria-label="BazarMart BD"
+              className="inline p-0 m-0 border-0 bg-transparent [font:inherit] text-inherit tracking-[inherit] leading-[inherit] text-left appearance-none cursor-default focus:outline-none touch-manipulation select-none"
             >
-              BD
-            </span>
+              BazarMart BD
+            </button>
             {SITE_CONFIG.trademarkNotice.replace(/^BazarMart BD/, '')}
           </p>
         </div>

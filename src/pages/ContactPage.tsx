@@ -7,6 +7,7 @@ import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, getPublicSocialLinks, SITE_CONFIG } from '../config/siteConfig';
 import { useAppearanceOverrides } from '../utils/appearance';
 import { submitContactMessage } from '../utils/firestoreDb';
+import { sendContactEmailViaFormSubmit } from '../utils/contactEmail';
 import { toCustomerSafeError } from '../utils/authErrors';
 
 export const ContactPage: React.FC = () => {
@@ -56,18 +57,27 @@ export const ContactPage: React.FC = () => {
     }
     setBusy(true);
     try {
-      await submitContactMessage(form);
-      setResultMsg(t.contact.successMsg);
-      setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
-      setCooldownUntil(Date.now() + 30_000);
-    } catch (err) {
-      const msg = toCustomerSafeError(
-        err,
-        lang,
-        'এই মুহূর্তে আপনার বার্তা পাঠানো যাচ্ছে না। অনুগ্রহ করে আবার চেষ্টা করুন অথবা WhatsApp-এ যোগাযোগ করুন।',
-        'We could not send your message right now. Please try again or reach us on WhatsApp.'
-      );
-      setError(msg);
+      const [dbResult, emailResult] = await Promise.allSettled([
+        submitContactMessage(form),
+        sendContactEmailViaFormSubmit(form),
+      ]);
+      const dbOk = dbResult.status === 'fulfilled';
+      const emailOk = emailResult.status === 'fulfilled' && emailResult.value.status === 'sent';
+
+      if (dbOk || emailOk) {
+        setResultMsg(t.contact.successMsg);
+        setForm({ name: '', email: '', mobile: '', subject: '', message: '' });
+        setCooldownUntil(Date.now() + 30_000);
+      } else {
+        const dbErr = dbResult.status === 'rejected' ? dbResult.reason : new Error('Delivery failed');
+        const msg = toCustomerSafeError(
+          dbErr,
+          lang,
+          'এই মুহূর্তে আপনার বার্তা পাঠানো যাচ্ছে না। অনুগ্রহ করে আবার চেষ্টা করুন অথবা WhatsApp-এ যোগাযোগ করুন।',
+          'We could not send your message right now. Please try again or reach us on WhatsApp.'
+        );
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
