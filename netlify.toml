@@ -77,6 +77,11 @@
   to = "/robots.txt"
   status = 200
 
+[[redirects]]
+  from = "/google3319a66ccc325155.html"
+  to = "/google3319a66ccc325155.html"
+  status = 200
+
 # Initial-HTML SEO rendering for homepage and all dynamic/unknown routes (accurate 200/301/404/503).
 [[redirects]]
   from = "/"

@@ -10,5 +10,6 @@
 /assets/* /assets/:splat 200
 /src/assets/* /src/assets/:splat 200
 /robots.txt /robots.txt 200
+/google3319a66ccc325155.html /google3319a66ccc325155.html 200
 / /.netlify/functions/seo-page 200!
 /* /.netlify/functions/seo-page 200
