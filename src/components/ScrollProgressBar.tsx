@@ -36,7 +36,7 @@ export const ScrollProgressBar: React.FC = () => {
       className="fixed top-0 inset-x-0 h-[2.5px] z-50 pointer-events-none bg-transparent"
     >
       <div
-        className="h-full w-full bg-gradient-to-r from-[#FF9900] via-[#FFD814] to-[#FA8900] origin-left transition-transform duration-75 ease-out"
+        className="h-full w-full bg-gradient-to-r from-[#2563EB] via-[#FFC83D] to-[#FF8A00] origin-left transition-transform duration-75 ease-out"
         style={{ transform: `scaleX(${progress})` }}
       />
     </div>

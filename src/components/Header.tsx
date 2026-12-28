@@ -308,7 +308,7 @@ export const Header: React.FC = () => {
     <>
       {/* Slim Dismissible Top Announcement Bar */}
       {!bannerDismissed && settings.showAnnouncementBar !== false && (
-        <div className="bg-[#0F141B] text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-white/10">
+        <div className="bg-[#040E1F] text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-white/10">
           <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
             <div className="announcement-marquee-wrap announcement-marquee-mask flex-1 min-w-0 overflow-hidden">
               <div className="animate-marquee text-[#E2E8F0] font-medium">
@@ -321,7 +321,7 @@ export const Header: React.FC = () => {
                     <span>
                       {lang === 'bn' ? t.home.announcementDefault : settings.announcementText}
                     </span>
-                    <span aria-hidden="true" className="ml-10 text-[#F3A847]">
+                    <span aria-hidden="true" className="ml-10 text-[#FFD24C]">
                       ✦
                     </span>
                   </span>
@@ -331,7 +331,7 @@ export const Header: React.FC = () => {
             <div className="flex items-center gap-4 shrink-0">
               <a
                 href={SITE_CONFIG.contact.phoneHref}
-                className="hidden md:inline-flex items-center gap-1 text-[#F3A847] hover:text-white transition-colors whitespace-nowrap"
+                className="hidden md:inline-flex items-center gap-1 text-[#FFD24C] hover:text-white transition-colors whitespace-nowrap"
               >
                 <Phone className="w-3 h-3" />
                 <span>{SITE_CONFIG.contact.phoneDisplay}</span>
@@ -358,8 +358,8 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* Amazon-Inspired Sticky Dark Navy Header */}
-      <header className="sticky top-0 z-40 bg-[#131921] text-white shadow-[0_2px_10px_rgba(0,0,0,0.22)]">
+      {/* Sticky Midnight Sapphire Header */}
+      <header className="sticky top-0 z-40 bg-bm-sapphire text-white shadow-[0_6px_24px_rgba(4,14,31,0.32)]">
         {/* Primary Row */}
         <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-[72px] flex items-center justify-between gap-2.5 sm:gap-4 lg:gap-6">
           {/* Left: Clean Hamburger Button + Unobstructed BrandLogo + Deliver to */}
@@ -392,9 +392,9 @@ export const Header: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setLocationMenuOpen((v) => !v)}
-                className="flex items-center gap-1.5 text-left px-2.5 py-1.5 rounded-md hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                className="flex items-center gap-1.5 text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
               >
-                <MapPin className="w-4 h-4 text-[#FF9900] shrink-0 mt-1" />
+                <MapPin className="w-4 h-4 text-[#FFD24C] shrink-0 mt-1" />
                 <span className="leading-tight">
                   <span className="block text-[11px] text-[#CBD5E1]">{t.nav.deliverTo}</span>
                   <span className="block text-xs font-bold text-white">
@@ -409,8 +409,8 @@ export const Header: React.FC = () => {
                 </span>
               </button>
               {locationMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-64 bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-2.5 z-50 animate-menu-in">
-                  <p className="px-2.5 py-1.5 text-xs font-bold text-[#131921]">
+                <div className="absolute left-0 top-full mt-1.5 w-64 bg-white text-[#0B192C] border border-[#E2E8F0] rounded-2xl shadow-2xl p-2.5 z-50 animate-menu-in">
+                  <p className="px-2.5 py-1.5 text-xs font-bold text-[#07162E]">
                     {lang === 'bn' ? 'আপনার ডেলিভারি জোন নির্বাচন করুন' : 'Choose your delivery zone'}
                   </p>
                   {[
@@ -468,7 +468,7 @@ export const Header: React.FC = () => {
                 e.preventDefault();
                 executeSearch();
               }}
-              className="flex items-stretch h-10 rounded-lg bg-white ring-2 ring-transparent focus-within:ring-[#FF9900] overflow-hidden transition-shadow shadow-sm"
+              className="flex items-stretch h-10 rounded-xl bg-white ring-2 ring-transparent focus-within:ring-[#FFC83D] overflow-hidden transition-shadow shadow-md"
               role="search"
               aria-label="Site product search"
             >
@@ -479,7 +479,7 @@ export const Header: React.FC = () => {
                 id="desktop-search-cat"
                 value={searchCategory}
                 onChange={(e) => setSearchCategory(e.target.value)}
-                className="bg-[#E6E6E6] hover:bg-[#D5D9D9] text-xs font-medium text-[#131921] pl-3 pr-2 border-r border-[#CDCDCD] max-w-[138px] shrink-0 focus:outline-none cursor-pointer transition-colors"
+                className="bg-[#EEF2F7] hover:bg-[#E2E8F0] text-xs font-medium text-[#0B192C] pl-3 pr-2 border-r border-[#CBD5E1] max-w-[138px] shrink-0 focus:outline-none cursor-pointer transition-colors"
               >
                 <option value="all">{t.nav.all}</option>
                 {categories.map((cat) => (
@@ -498,7 +498,7 @@ export const Header: React.FC = () => {
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 px-3.5 flex items-center gap-2 overflow-hidden z-0"
                   >
-                    <Flame className="w-3.5 h-3.5 text-[#FA8900] shrink-0" />
+                    <Flame className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
                     <span className="text-[11px] font-bold text-[#B45309] shrink-0 whitespace-nowrap">
                       {lang === 'bn' ? 'ট্রেন্ডিং:' : 'Trending:'}
                     </span>
@@ -506,10 +506,10 @@ export const Header: React.FC = () => {
                       key={activeTrendingProduct.id}
                       className="min-w-0 flex items-center gap-2 animate-ticker"
                     >
-                      <span className="text-sm text-[#374151] font-medium truncate">
+                      <span className="text-sm text-[#334155] font-medium truncate">
                         {activeTrendingProduct.name}
                       </span>
-                      <span className="hidden xl:inline text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                      <span className="hidden xl:inline text-xs font-bold text-[#C81E3A] tabular-nums shrink-0">
                         {formatBDT(activeTrendingProduct.sellingPrice)}
                       </span>
                     </div>
@@ -580,7 +580,7 @@ export const Header: React.FC = () => {
               <button
                 type="submit"
                 aria-label="Submit search"
-                className="bg-[#FEBD69] hover:bg-[#F3A847] text-[#131921] px-4 flex items-center justify-center transition-colors shrink-0 btn-press"
+                className="btn-bm-gold border-0 rounded-none px-4 flex items-center justify-center transition-all shrink-0 btn-press cursor-pointer"
               >
                 <Search className="w-5 h-5 stroke-[2.2]" />
               </button>
@@ -674,7 +674,7 @@ export const Header: React.FC = () => {
                                 setSearchFocused(false);
                                 navigate(`/category/${category.slug}`);
                               }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:border-[#FF9900] hover:bg-[#FFFBEB] text-xs font-semibold text-[#131921] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:border-[#60A5FA] hover:bg-[#EFF6FF] text-xs font-semibold text-[#07162E] transition-colors cursor-pointer"
                             >
                               <span>{category.name}</span>
                               <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
@@ -732,22 +732,22 @@ export const Header: React.FC = () => {
                                     </span>
                                   )}
                                   {p.stock <= 0 && (
-                                    <span className="text-[#CC0C39] font-semibold shrink-0">
+                                    <span className="text-[#E11D48] font-semibold shrink-0">
                                       {t.product.outOfStock}
                                     </span>
                                   )}
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <span className="block text-xs font-extrabold text-[#B12704] tabular-nums">
+                                <span className="block text-xs font-extrabold text-[#C81E3A] tabular-nums">
                                   {formatBDT(p.sellingPrice)}
                                 </span>
                                 {discount > 0 && p.originalPrice && (
                                   <span className="flex items-center justify-end gap-1 text-[10px] tabular-nums">
-                                    <span className="text-[#6B7280] line-through">
+                                    <span className="text-[#526277] line-through">
                                       {formatBDT(p.originalPrice)}
                                     </span>
-                                    <span className="font-bold text-[#007600]">-{discount}%</span>
+                                    <span className="font-bold text-[#047857]">-{discount}%</span>
                                   </span>
                                 )}
                               </div>
@@ -757,7 +757,7 @@ export const Header: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => executeSearch()}
-                          className="w-full px-3.5 py-2.5 text-xs font-bold text-[#007185] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-left flex items-center justify-between transition-colors cursor-pointer"
+                          className="w-full px-3.5 py-2.5 text-xs font-bold text-[#0B5FD7] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-left flex items-center justify-between transition-colors cursor-pointer"
                         >
                           <span>
                             {lang === 'bn'
@@ -781,7 +781,7 @@ export const Header: React.FC = () => {
                               setSearchCategory('all');
                               executeSearch(searchQuery, 'all');
                             }}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#007185] hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B5FD7] hover:underline cursor-pointer"
                           >
                             <span>
                               {lang === 'bn'
@@ -799,13 +799,13 @@ export const Header: React.FC = () => {
                     {recentSearches.length > 0 && (
                       <div className="pb-2">
                         <div className="flex items-center justify-between px-3.5 py-1">
-                          <p className="text-[11px] font-bold text-[#565959] uppercase tracking-wider">
+                          <p className="text-[11px] font-bold text-[#526277] uppercase tracking-wider">
                             {lang === 'bn' ? 'সাম্প্রতিক সার্চ' : 'Recent searches'}
                           </p>
                           <button
                             type="button"
                             onClick={clearRecentSearches}
-                            className="text-[11px] font-semibold text-[#007185] hover:underline"
+                            className="text-[11px] font-semibold text-[#0B5FD7] hover:underline"
                           >
                             {lang === 'bn' ? 'মুছুন' : 'Clear'}
                           </button>
@@ -828,7 +828,7 @@ export const Header: React.FC = () => {
                     )}
 
                     <div className="pt-2">
-                      <p className="px-3.5 py-1 text-[11px] font-bold text-[#CC0C39] uppercase tracking-wider flex items-center gap-1.5">
+                      <p className="px-3.5 py-1 text-[11px] font-bold text-[#E11D48] uppercase tracking-wider flex items-center gap-1.5">
                         <Flame className="w-3.5 h-3.5" />
                         <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
                       </p>
@@ -846,24 +846,24 @@ export const Header: React.FC = () => {
                                 navigate(`/product/${p.slug}`);
                               }}
                               className={`w-full px-3.5 py-2 text-left flex items-center justify-between gap-3 transition-colors duration-300 ${
-                                isSpotlit ? 'bg-[#FFF7ED]' : 'hover:bg-[#FFF7ED]'
+                                isSpotlit ? 'bg-[#EFF6FF]' : 'hover:bg-[#EFF6FF]'
                               }`}
                             >
                               <span className="flex items-center gap-2 min-w-0">
                                 <TrendingUp
                                   className={`w-3.5 h-3.5 shrink-0 transition-transform duration-300 ${
-                                    isSpotlit ? 'text-[#CC0C39] scale-110' : 'text-[#FA8900]'
+                                    isSpotlit ? 'text-[#E11D48] scale-110' : 'text-[#0B5FD7]'
                                   }`}
                                 />
                                 <span
                                   className={`text-sm truncate ${
-                                    isSpotlit ? 'font-bold text-[#0F1111]' : 'font-medium text-[#0F1111]'
+                                    isSpotlit ? 'font-bold text-[#0B192C]' : 'font-medium text-[#0B192C]'
                                   }`}
                                 >
                                   {p.name}
                                 </span>
                               </span>
-                              <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                              <span className="text-xs font-bold text-[#C81E3A] tabular-nums shrink-0">
                                 {formatBDT(p.sellingPrice)}
                               </span>
                             </button>
@@ -886,7 +886,7 @@ export const Header: React.FC = () => {
               aria-label={`Switch language to ${lang === 'en' ? 'Bangla' : 'English'}`}
               className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] sm:text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 btn-press cursor-pointer"
             >
-              <Globe className="w-3.5 h-3.5 text-[#FFD814] shrink-0" />
+              <Globe className="w-3.5 h-3.5 text-[#FFD24C] shrink-0" />
               <span>{t.langToggleLabel}</span>
             </button>
 
@@ -903,9 +903,9 @@ export const Header: React.FC = () => {
                   }
                 }}
                 aria-label={customerProfile ? t.nav.myAccount : t.nav.helloSignIn}
-                className="flex items-center gap-2 px-2 sm:px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                className="flex items-center gap-2 px-2 sm:px-3 py-2 rounded-lg hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
               >
-                <User className="w-5 h-5 sm:w-[18px] sm:h-[18px] text-[#F3A847] shrink-0" />
+                <User className="w-5 h-5 sm:w-[18px] sm:h-[18px] text-[#FFD24C] shrink-0" />
                 <span className="hidden sm:block text-left leading-tight">
                   <span className="block text-[11px] text-[#CBD5E1]">
                     {customerProfile ? (lang === 'bn' ? 'স্বাগতম,' : 'Hello,') : t.nav.helloSignIn}
@@ -935,7 +935,7 @@ export const Header: React.FC = () => {
                         type="button"
                         role="menuitem"
                         onClick={() => handleLink('/login')}
-                        className="w-full h-9 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold transition-colors btn-press"
+                        className="w-full h-9 rounded-lg btn-bm-gold text-xs font-extrabold transition-all btn-press cursor-pointer"
                       >
                         {t.auth.signInTab} / {t.auth.createAccountTab}
                       </button>
@@ -965,12 +965,12 @@ export const Header: React.FC = () => {
               type="button"
               onClick={() => handleLink('/wishlist')}
               aria-label={`${t.nav.wishlist} (${wishlistIds.length})`}
-              className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 text-xs font-bold transition-all whitespace-nowrap shrink-0 btn-press"
+              className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-bold transition-all whitespace-nowrap shrink-0 btn-press"
             >
               <Heart className="w-[18px] h-[18px] shrink-0" />
               <span>{t.nav.wishlist}</span>
               {wishlistIds.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#FF9900] text-[#131921] text-[10px] font-bold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-br from-[#FFD24C] to-[#FFA200] text-[#07162E] text-[10px] font-extrabold tabular-nums shadow-sm">
                   {wishlistIds.length}
                 </span>
               )}
@@ -980,13 +980,13 @@ export const Header: React.FC = () => {
               type="button"
               onClick={() => openCartDrawer()}
               aria-label={`${t.nav.cart} (${cartCount})`}
-              className="flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press cursor-pointer"
+              className="flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press cursor-pointer"
             >
               <span className="relative flex items-center">
                 <ShoppingCart className="w-6 h-6 text-white shrink-0" />
                 <span
                   data-testid="header-cart-count"
-                  className={`absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9900] text-[#131921] text-[11px] font-extrabold flex items-center justify-center tabular-nums leading-none ${
+                  className={`absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-br from-[#FFD24C] to-[#FFA200] text-[#07162E] text-[11px] font-extrabold flex items-center justify-center tabular-nums leading-none shadow-sm ${
                     cartPop ? 'animate-badge-pop' : ''
                   }`}
                 >
@@ -1006,13 +1006,13 @@ export const Header: React.FC = () => {
               executeSearch();
             }}
             onClick={() => setMobileSearchOpen(true)}
-            className="flex items-stretch h-10 rounded-lg bg-white overflow-hidden shadow-sm"
+            className="flex items-stretch h-10 rounded-xl bg-white overflow-hidden shadow-md"
             role="search"
           >
             <div className="flex-1 px-3 flex items-center gap-2 min-w-0 overflow-hidden">
               {activeTrendingProduct ? (
                 <>
-                  <Flame className="w-4 h-4 text-[#FA8900] shrink-0" />
+                  <Flame className="w-4 h-4 text-[#E11D48] shrink-0" />
                   <div
                     key={activeTrendingProduct.id}
                     className="flex items-center gap-1.5 min-w-0 flex-1 animate-ticker"
@@ -1020,37 +1020,37 @@ export const Header: React.FC = () => {
                     <span className="text-[11px] font-bold text-[#B45309] shrink-0 whitespace-nowrap">
                       {lang === 'bn' ? 'ট্রেন্ডিং:' : 'Trending:'}
                     </span>
-                    <span className="text-[13px] text-[#374151] font-medium truncate">
+                    <span className="text-[13px] text-[#334155] font-medium truncate">
                       {activeTrendingProduct.name}
                     </span>
                   </div>
                 </>
               ) : (
                 <>
-                  <Search className="w-4 h-4 text-[#565959] shrink-0" />
-                  <span className="text-sm text-[#6B7280] truncate">
+                  <Search className="w-4 h-4 text-[#526277] shrink-0" />
+                  <span className="text-sm text-[#526277] truncate">
                     {t.nav.searchPlaceholder}
                   </span>
                 </>
               )}
             </div>
-            <span className="bg-[#FEBD69] text-[#131921] px-3.5 flex items-center justify-center">
+            <span className="bg-gradient-to-r from-[#FFD24C] to-[#FFA200] text-[#07162E] px-3.5 flex items-center justify-center">
               <Search className="w-4 h-4 stroke-[2.2]" />
             </span>
           </form>
         </div>
 
-        {/* Secondary Category Navigation Bar (#232F3E Amazon slate-navy) */}
+        {/* Secondary Category Navigation Bar (Sapphire Navy) */}
         <nav
           aria-label="Main navigation"
-          className="bg-[#232F3E] text-white border-t border-white/5"
+          className="bg-bm-sapphire-nav text-white border-t border-white/10"
         >
           <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-10 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
             <div className="flex items-center gap-1 sm:gap-2 text-[13px] font-medium shrink-0">
               <button
                 type="button"
                 onClick={() => handleLink('/')}
-                className="px-2.5 h-8 rounded text-[#F1F5F9] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                className="px-2.5 h-8 rounded-lg text-[#F1F5F9] hover:text-white hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
               >
                 {t.nav.home}
               </button>
@@ -1067,7 +1067,7 @@ export const Header: React.FC = () => {
                   aria-expanded={megaOpen}
                   aria-controls="catalog-mega-menu"
                   onClick={() => setMegaOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded font-bold text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                  className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg font-bold text-white hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
                 >
                   <Menu className="w-4 h-4" />
                   <span>{t.nav.allCategories}</span>
@@ -1081,10 +1081,10 @@ export const Header: React.FC = () => {
                     id="catalog-mega-menu"
                     className="absolute left-0 top-full pt-1 z-50"
                   >
-                    <div className="w-[780px] bg-white text-[#0F1111] border border-[#D5D9D9] rounded-xl shadow-2xl p-6 grid grid-cols-4 gap-6 animate-menu-in">
+                    <div className="w-[780px] bg-white text-[#0B192C] border border-[#E2E8F0] rounded-2xl shadow-2xl p-6 grid grid-cols-4 gap-6 animate-menu-in">
                       {MEGA_MENU_GROUPS.map((group) => (
                         <div key={group.key}>
-                          <h3 className="text-xs font-bold text-[#131921] uppercase tracking-wide mb-2.5 pb-1.5 border-b border-[#E5E7EB]">
+                          <h3 className="text-xs font-bold text-[#07162E] uppercase tracking-wide mb-2.5 pb-1.5 border-b border-[#E2E8F0]">
                             {lang === 'bn' ? group.titleBn : group.title}
                           </h3>
                           <ul className="space-y-2">
@@ -1093,7 +1093,7 @@ export const Header: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleLink(link.to)}
-                                  className="text-[13px] text-[#374151] hover:text-[#B45309] hover:translate-x-0.5 transition-all text-left"
+                                  className="text-[13px] text-[#334155] hover:text-[#0B5FD7] hover:translate-x-0.5 transition-all text-left"
                                 >
                                   {lang === 'bn' ? link.labelBn : link.label}
                                 </button>
@@ -1102,8 +1102,8 @@ export const Header: React.FC = () => {
                           </ul>
                         </div>
                       ))}
-                      <div className="col-span-4 pt-4 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
-                        <span className="text-[#565959]">
+                      <div className="col-span-4 pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs">
+                        <span className="text-[#526277]">
                           {lang === 'bn'
                             ? `সারা দেশে ক্যাশ অন ডেলিভারিসহ ${categories.length}টি বিভাগ দেখুন।`
                             : `Browse all ${categories.length} departments with Cash on Delivery nationwide.`}
@@ -1111,7 +1111,7 @@ export const Header: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleLink('/categories')}
-                          className="font-bold text-[#007185] hover:underline"
+                          className="font-bold text-[#0B5FD7] hover:underline"
                         >
                           {t.home.seeAllDepts}
                         </button>
@@ -1124,7 +1124,7 @@ export const Header: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleLink('/categories')}
-                className="lg:hidden px-2.5 h-8 rounded text-[#F1F5F9] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                className="lg:hidden px-2.5 h-8 rounded-lg text-[#F1F5F9] hover:text-white hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
               >
                 {t.nav.allCategories}
               </button>
@@ -1143,7 +1143,7 @@ export const Header: React.FC = () => {
                   key={item.to}
                   type="button"
                   onClick={() => handleLink(item.to)}
-                  className="px-2.5 h-8 rounded text-[#F1F5F9] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                  className="px-2.5 h-8 rounded-lg text-[#F1F5F9] hover:text-white hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
                 >
                   {item.label}
                 </button>
@@ -1154,7 +1154,7 @@ export const Header: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleLink('/contact')}
-                className="px-2.5 h-8 rounded text-[#CBD5E1] hover:text-white hover:ring-1 hover:ring-white/60 transition-all whitespace-nowrap shrink-0 btn-press"
+                className="px-2.5 h-8 rounded-lg text-[#DCE6F2] hover:text-white hover:bg-white/10 transition-all whitespace-nowrap shrink-0 btn-press"
               >
                 {t.nav.customerSupport}
               </button>
@@ -1171,7 +1171,7 @@ export const Header: React.FC = () => {
           aria-modal="true"
           aria-label="Search products"
         >
-          <div className="p-3.5 bg-[#131921] flex items-center gap-2">
+          <div className="p-3.5 bg-bm-sapphire flex items-center gap-2">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1222,7 +1222,7 @@ export const Header: React.FC = () => {
               <button
                 type="submit"
                 aria-label="Search"
-                className="h-full px-3.5 bg-[#FEBD69] text-[#131921] btn-press"
+                className="h-full px-3.5 btn-bm-gold border-0 rounded-none btn-press cursor-pointer"
               >
                 <Search className="w-4 h-4 stroke-[2.2]" />
               </button>
@@ -1305,7 +1305,7 @@ export const Header: React.FC = () => {
                             setMobileSearchOpen(false);
                             navigate(`/category/${category.slug}`);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D5D9D9] bg-white text-xs font-semibold text-[#131921]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#07162E]"
                         >
                           <span>{category.name}</span>
                           <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
@@ -1357,11 +1357,11 @@ export const Header: React.FC = () => {
                               </div>
                             </div>
                             <div className="text-right shrink-0">
-                              <span className="block text-xs font-extrabold text-[#B12704] tabular-nums">
+                              <span className="block text-xs font-extrabold text-[#C81E3A] tabular-nums">
                                 {formatBDT(p.sellingPrice)}
                               </span>
                               {discount > 0 && (
-                                <span className="text-[10px] font-bold text-[#007600] tabular-nums">
+                                <span className="text-[10px] font-bold text-[#047857] tabular-nums">
                                   -{discount}%
                                 </span>
                               )}
@@ -1373,7 +1373,7 @@ export const Header: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => executeSearch()}
-                      className="mt-2 w-full h-10 rounded-xl bg-[#F0F9FF] text-[#007185] text-xs font-bold flex items-center justify-center gap-1"
+                      className="mt-2 w-full h-10 rounded-xl bg-[#EFF6FF] text-[#0B5FD7] text-xs font-bold flex items-center justify-center gap-1"
                     >
                       <span>
                         {lang === 'bn'
@@ -1393,7 +1393,7 @@ export const Header: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => executeSearch()}
-                      className="h-9 px-4 rounded-lg bg-[#FFD814] text-[#0F1111] text-xs font-bold"
+                      className="h-9 px-4 rounded-lg btn-bm-gold text-xs font-extrabold cursor-pointer"
                     >
                       {lang === 'bn' ? 'সব পণ্যে খুঁজুন' : 'Search full catalog'}
                     </button>
@@ -1405,13 +1405,13 @@ export const Header: React.FC = () => {
             {!searchQuery.trim() && recentSearches.length > 0 && (
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-bold text-[#565959] uppercase tracking-wider">
+                  <p className="text-xs font-bold text-[#526277] uppercase tracking-wider">
                     {lang === 'bn' ? 'সাম্প্রতিক সার্চ' : 'Recent searches'}
                   </p>
                   <button
                     type="button"
                     onClick={clearRecentSearches}
-                    className="text-xs font-semibold text-[#007185]"
+                    className="text-xs font-semibold text-[#0B5FD7]"
                   >
                     {lang === 'bn' ? 'মুছুন' : 'Clear'}
                   </button>
@@ -1437,7 +1437,7 @@ export const Header: React.FC = () => {
 
             {!searchQuery.trim() && (
               <div>
-                <p className="text-xs font-bold text-[#CC0C39] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                <p className="text-xs font-bold text-[#E11D48] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
                   <Flame className="w-3.5 h-3.5" />
                   <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
                 </p>
@@ -1454,24 +1454,24 @@ export const Header: React.FC = () => {
                           navigate(`/product/${p.slug}`);
                         }}
                         className={`w-full px-2 py-3 rounded-lg flex items-center justify-between gap-3 text-left transition-colors duration-300 ${
-                          isSpotlit ? 'bg-[#FFF7ED]' : ''
+                          isSpotlit ? 'bg-[#EFF6FF]' : ''
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <TrendingUp
                             className={`w-4 h-4 shrink-0 transition-transform duration-300 ${
-                              isSpotlit ? 'text-[#CC0C39] scale-110' : 'text-[#FA8900]'
+                              isSpotlit ? 'text-[#E11D48] scale-110' : 'text-[#0B5FD7]'
                             }`}
                           />
                           <span
                             className={`text-sm truncate ${
-                              isSpotlit ? 'font-bold text-[#0F1111]' : 'font-medium text-[#0F1111]'
+                              isSpotlit ? 'font-bold text-[#0B192C]' : 'font-medium text-[#0B192C]'
                             }`}
                           >
                             {p.name}
                           </span>
                         </span>
-                        <span className="text-xs font-bold text-[#B12704] tabular-nums shrink-0">
+                        <span className="text-xs font-bold text-[#C81E3A] tabular-nums shrink-0">
                           {formatBDT(p.sellingPrice)}
                         </span>
                       </button>
@@ -1493,41 +1493,41 @@ export const Header: React.FC = () => {
           aria-label="Navigation menu"
         >
           <div
-            className="fixed inset-0 bg-[#0F141B]/60 backdrop-blur-[1px] animate-backdrop-in"
+            className="fixed inset-0 bg-[#040E1F]/65 backdrop-blur-[2px] animate-backdrop-in"
             onClick={() => setMobileDrawerOpen(false)}
           />
           <div className="relative w-[84%] max-w-[340px] bg-white h-full shadow-2xl flex flex-col animate-drawer-in">
-            {/* Dark Navy Drawer Header inspired by Amazon mobile drawer */}
-            <div className="px-5 pt-4 pb-5 bg-[#232F3E] text-white">
+            {/* Midnight Sapphire Drawer Header */}
+            <div className="px-5 pt-4 pb-5 bg-bm-sapphire text-white">
               <div className="flex items-center justify-between mb-4">
                 <button
                   type="button"
                   onClick={() => handleLink(accountRoute)}
-                  className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#F3A847] btn-press"
+                  className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#FFD24C] btn-press"
                 >
                   <span>{customerProfile ? customerProfile.fullName.split(' ')[0] : t.nav.signIn}</span>
                   <User className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-xs text-[#CBD5E1] font-medium">{t.nav.browseTitle}</p>
+              <p className="text-xs text-[#DCE6F2] font-medium">{t.nav.browseTitle}</p>
               <p className="font-display text-2xl font-bold tracking-tight leading-tight">
                 {SITE_CONFIG.brandName}
               </p>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y-[6px] divide-[#EAEDED]">
+            <div className="flex-1 overflow-y-auto divide-y-[6px] divide-[#EEF2F7]">
               {/* Language Switcher Row */}
               <div className="py-3 px-5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#374151] inline-flex items-center gap-1.5">
-                  <Globe className="w-4 h-4 text-[#146EB4]" />
+                <span className="text-xs font-bold text-[#334155] inline-flex items-center gap-1.5">
+                  <Globe className="w-4 h-4 text-[#0B5FD7]" />
                   <span>{t.nav.language}</span>
                 </span>
-                <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[#F0F2F2] border border-[#D5D9D9]">
+                <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0]">
                   <button
                     type="button"
                     onClick={() => setLang('en')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all ${
-                      lang === 'en' ? 'bg-[#131921] text-white shadow-sm' : 'text-[#374151]'
+                      lang === 'en' ? 'bg-[#0A2247] text-white shadow-sm' : 'text-[#334155]'
                     }`}
                   >
                     English
@@ -1536,7 +1536,7 @@ export const Header: React.FC = () => {
                     type="button"
                     onClick={() => setLang('bn')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all ${
-                      lang === 'bn' ? 'bg-[#131921] text-white shadow-sm' : 'text-[#374151]'
+                      lang === 'bn' ? 'bg-[#0A2247] text-white shadow-sm' : 'text-[#334155]'
                     }`}
                   >
                     বাংলা
@@ -1562,17 +1562,17 @@ export const Header: React.FC = () => {
                     key={item.to}
                     type="button"
                     onClick={() => handleLink(item.to)}
-                    className="w-full py-2.5 text-left text-sm font-medium text-[#0F1111] hover:text-[#007185] flex items-center justify-between btn-press"
+                    className="w-full py-2.5 text-left text-sm font-medium text-[#0B192C] hover:text-[#0B5FD7] flex items-center justify-between btn-press"
                   >
                     <span>{item.label}</span>
-                    <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+                    <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
                   </button>
                 ))}
               </div>
 
               {/* Top Departments */}
               <div className="py-3 px-5">
-                <p className="font-display text-sm font-bold text-[#0F1111] mb-2">
+                <p className="font-display text-sm font-bold text-[#0B192C] mb-2">
                   {t.nav.topDepartments}
                 </p>
                 {MEGA_MENU_GROUPS.map((group) => {
@@ -1583,11 +1583,11 @@ export const Header: React.FC = () => {
                         type="button"
                         aria-expanded={isOpen}
                         onClick={() => setExpandedMobileGroup(isOpen ? null : group.title)}
-                        className="w-full py-3 flex items-center justify-between text-sm font-medium text-[#0F1111]"
+                        className="w-full py-3 flex items-center justify-between text-sm font-medium text-[#0B192C]"
                       >
                         <span>{lang === 'bn' ? group.titleBn : group.title}</span>
                         <ChevronDown
-                          className={`w-4 h-4 text-[#565959] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                          className={`w-4 h-4 text-[#526277] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
                         />
                       </button>
                       {isOpen && (
@@ -1597,7 +1597,7 @@ export const Header: React.FC = () => {
                               key={link.to}
                               type="button"
                               onClick={() => handleLink(link.to)}
-                              className="block w-full text-left py-1 text-sm text-[#374151] hover:text-[#007185]"
+                              className="block w-full text-left py-1 text-sm text-[#334155] hover:text-[#0B5FD7]"
                             >
                               {lang === 'bn' ? link.labelBn : link.label}
                             </button>
@@ -1611,34 +1611,34 @@ export const Header: React.FC = () => {
 
               {/* Account & Direct Support */}
               <div className="py-3 px-5 space-y-1">
-                <p className="font-display text-sm font-bold text-[#0F1111] mb-2">
+                <p className="font-display text-sm font-bold text-[#0B192C] mb-2">
                   {t.nav.helpSettings}
                 </p>
                 <button
                   type="button"
                   onClick={() => handleLink(accountRoute)}
-                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
                 >
                   {customerProfile ? t.nav.myAccount : `${t.auth.signInTab} / ${t.auth.createAccountTab}`}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLink('/track-order')}
-                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
                 >
                   {t.nav.trackOrder}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLink('/wishlist')}
-                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
                 >
                   {t.nav.myWishlist} ({wishlistIds.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLink('/contact')}
-                  className="w-full py-2 text-left text-sm text-[#0F1111] hover:text-[#007185]"
+                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
                 >
                   {t.nav.customerSupport}
                 </button>
@@ -1646,14 +1646,14 @@ export const Header: React.FC = () => {
                   href={buildWhatsAppUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2 text-left text-sm font-semibold text-[#15803D] flex items-center gap-2"
+                  className="w-full py-2 text-left text-sm font-semibold text-[#047857] flex items-center gap-2"
                 >
                   <SocialIcon id="whatsapp" className="w-4 h-4" />
                   <span>WhatsApp ({SITE_CONFIG.contact.whatsappDisplay})</span>
                 </a>
                 <a
                   href={SITE_CONFIG.contact.phoneHref}
-                  className="w-full py-2 text-left text-sm font-semibold text-[#007185] flex items-center gap-2"
+                  className="w-full py-2 text-left text-sm font-semibold text-[#0B5FD7] flex items-center gap-2"
                 >
                   <Phone className="w-4 h-4" />
                   <span>

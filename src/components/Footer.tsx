@@ -61,17 +61,17 @@ export const Footer: React.FC = () => {
 
   return (
     <footer className="mt-14">
-      {/* Amazon-style "Back to top" Bar */}
+      {/* Refined "Back to top" Bar */}
       <button
         type="button"
         onClick={scrollToTop}
-        className="w-full py-3.5 bg-[#37475A] hover:bg-[#485769] text-white text-xs sm:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer"
+        className="w-full py-3.5 bg-bm-sapphire-nav hover:brightness-110 text-[#F1F5F9] text-xs sm:text-[13px] font-semibold tracking-wide transition-all cursor-pointer border-t border-white/10"
       >
         {t.footer.backToTop}
       </button>
 
-      {/* Main Dark Navy Footer */}
-      <div className="bg-[#232F3E] text-white">
+      {/* Main Midnight Sapphire Gradient Footer */}
+      <div className="bg-bm-footer text-white">
         <div className="max-w-[1440px] mx-auto px-4 lg:px-6 pt-12 pb-10">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
             {/* COLUMN 1: BRAND & OFFICE */}
@@ -177,7 +177,7 @@ export const Footer: React.FC = () => {
                           ? 'bg-[#FF0000] hover:bg-[#CC0000]'
                           : item.id === 'tiktok'
                           ? 'bg-[#0F141B] hover:bg-black ring-1 ring-white/20'
-                          : 'bg-white/15 hover:bg-[#FF9900] hover:text-[#131921]'
+                          : 'bg-white/15 hover:bg-gradient-to-br hover:from-[#FFD24C] hover:to-[#FFA200] hover:text-[#07162E]'
                       }`}
                     >
                       <SocialIcon id={item.id} className="w-[18px] h-[18px]" />
@@ -189,9 +189,9 @@ export const Footer: React.FC = () => {
               <div className="pt-3 border-t border-white/15 space-y-2.5 text-xs text-[#E2E8F0]">
                 <a
                   href={phoneHref}
-                  className="flex items-start gap-2.5 hover:text-[#F3A847] transition-colors"
+                  className="flex items-start gap-2.5 hover:text-[#FFD24C] transition-colors"
                 >
-                  <PhoneCall className="w-4 h-4 text-[#FF9900] shrink-0 mt-0.5" />
+                  <PhoneCall className="w-4 h-4 text-[#FFD24C] shrink-0 mt-0.5" />
                   <span>
                     <span className="text-[#CBD5E1] block">{t.footer.directCall}</span>
                     <span className="font-bold text-white">{phoneDisplay}</span>
@@ -238,8 +238,8 @@ export const Footer: React.FC = () => {
         </div>
       </div>
 
-      {/* Bottom Legal Bar (#131921) */}
-      <div className="bg-[#131921] text-[#CBD5E1] border-t border-white/10">
+      {/* Bottom Legal Bar */}
+      <div className="bg-[#040E1F] text-[#CBD5E1] border-t border-white/10">
         <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-6 pr-16 md:pr-36 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
             <p className="font-semibold text-white">

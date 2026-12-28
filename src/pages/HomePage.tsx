@@ -355,8 +355,8 @@ export const HomePage: React.FC = () => {
     switch (section.type) {
       case 'seasonal_hero':
         return (
-          <section key={section.id} className="bg-[#131921]">
-            <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-5">
+          <section key={section.id} className="bg-bm-hero-stage border-b border-white/10">
+            <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-6">
               <div
                 onTouchStart={handleHeroTouchStart}
                 onTouchEnd={handleHeroTouchEnd}
@@ -371,7 +371,7 @@ export const HomePage: React.FC = () => {
                 tabIndex={0}
                 aria-roledescription="carousel"
                 aria-label={lang === 'bn' ? 'প্রধান প্রোমোশনাল ব্যানার' : 'Featured storefront banner'}
-                className="relative rounded-2xl overflow-hidden bg-[#232F3E] min-h-[340px] sm:min-h-[390px] lg:min-h-[440px] flex items-center shadow-xl touch-pan-y focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
+                className="relative rounded-3xl overflow-hidden bg-[#0A2247] min-h-[340px] sm:min-h-[390px] lg:min-h-[440px] flex items-center shadow-[0_24px_60px_rgba(4,14,31,0.45)] ring-1 ring-white/10 touch-pan-y focus:outline-none focus:ring-2 focus:ring-[#FFC83D]"
               >
                 {heroSlides.map((slide, idx) => {
                   const isActive = idx === heroIdx;
@@ -393,7 +393,7 @@ export const HomePage: React.FC = () => {
                   );
                 })}
                 <div
-                  className="absolute inset-0 bg-gradient-to-r from-[#131921]/95 via-[#131921]/82 to-[#131921]/45 lg:from-[#131921]/92 lg:via-[#131921]/70 lg:to-[#131921]/18"
+                  className="absolute inset-0 bg-gradient-to-r from-[#051126]/95 via-[#092042]/78 to-[#0B2A55]/28 lg:from-[#051126]/92 lg:via-[#092042]/68 lg:to-[#0C2C59]/14"
                   aria-hidden="true"
                 />
 
@@ -401,11 +401,11 @@ export const HomePage: React.FC = () => {
                   key={`copy-${activeSlide.id}`}
                   className="relative z-10 max-w-xl px-6 sm:px-10 lg:px-14 py-9 sm:py-12 text-white animate-fade-up"
                 >
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#FF9900] text-[#131921] text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap mb-3.5 shadow-sm max-w-full">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-gradient-to-r from-[#FFD24C] to-[#FFA200] text-[#07162E] text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap mb-3.5 shadow-md max-w-full">
                     <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     <span className="truncate">{activeSlide.eyebrow}</span>
                   </span>
-                  <h1 className="font-display text-[1.85rem] sm:text-[2.5rem] lg:text-[3.1rem] font-extrabold leading-[1.1] tracking-tight text-balance mb-3.5">
+                  <h1 className="font-display text-[1.85rem] sm:text-[2.5rem] lg:text-[3.1rem] font-extrabold leading-[1.1] tracking-tight text-balance mb-3.5 drop-shadow-[0_2px_12px_rgba(4,14,31,0.35)]">
                     {activeSlide.headline}
                   </h1>
                   <p className="text-sm sm:text-base text-[#E2E8F0] leading-relaxed max-w-md mb-6">
@@ -415,7 +415,7 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(activeSlide.ctaTo)}
-                      className="h-11 px-6 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-sm font-extrabold inline-flex items-center gap-2 shadow-md transition-all whitespace-nowrap btn-press cursor-pointer"
+                      className="h-11 px-6 rounded-xl btn-bm-gold text-sm font-extrabold inline-flex items-center gap-2 transition-all whitespace-nowrap btn-press cursor-pointer"
                     >
                       <span>{activeSlide.ctaLabel}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -423,7 +423,7 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(activeSlide.secondaryTo)}
-                      className="h-11 px-5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/30 text-sm font-semibold transition-all whitespace-nowrap btn-press cursor-pointer"
+                      className="h-11 px-5 rounded-xl bg-white/12 hover:bg-white/22 backdrop-blur-md text-white border border-white/30 text-sm font-semibold transition-all whitespace-nowrap btn-press cursor-pointer"
                     >
                       {activeSlide.secondaryLabel}
                     </button>
@@ -436,7 +436,7 @@ export const HomePage: React.FC = () => {
                       type="button"
                       aria-label={lang === 'bn' ? 'আগের স্লাইড' : 'Previous slide'}
                       onClick={() => setHeroIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)}
-                      className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press cursor-pointer"
+                      className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#051126]/55 hover:bg-[#051126]/80 backdrop-blur-sm text-white border border-white/15 items-center justify-center z-10 transition-colors btn-press cursor-pointer"
                     >
                       <ChevronLeft className="w-5 h-5" />
                     </button>
@@ -444,7 +444,7 @@ export const HomePage: React.FC = () => {
                       type="button"
                       aria-label={lang === 'bn' ? 'পরের স্লাইড' : 'Next slide'}
                       onClick={() => setHeroIdx((i) => (i + 1) % heroSlides.length)}
-                      className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center z-10 transition-colors btn-press cursor-pointer"
+                      className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#051126]/55 hover:bg-[#051126]/80 backdrop-blur-sm text-white border border-white/15 items-center justify-center z-10 transition-colors btn-press cursor-pointer"
                     >
                       <ChevronRight className="w-5 h-5" />
                     </button>
@@ -457,7 +457,7 @@ export const HomePage: React.FC = () => {
                           aria-current={idx === heroIdx ? 'true' : undefined}
                           onClick={() => setHeroIdx(idx)}
                           className={`h-2 rounded-full transition-all cursor-pointer ${
-                            idx === heroIdx ? 'w-7 bg-[#FF9900]' : 'w-2 bg-white/50 hover:bg-white/80'
+                            idx === heroIdx ? 'w-7 bg-gradient-to-r from-[#FFD24C] to-[#FFA200] shadow-sm' : 'w-2 bg-white/50 hover:bg-white/80'
                           }`}
                         />
                       ))}
@@ -500,14 +500,14 @@ export const HomePage: React.FC = () => {
                 ].map(({ icon: Icon, title, desc }) => (
                   <div
                     key={title}
-                    className="bg-[#232F3E] border border-white/10 rounded-xl p-3.5 flex items-start gap-3"
+                    className="bg-white/[0.07] hover:bg-white/[0.11] backdrop-blur-sm border border-white/15 hover:border-[#FFD24C]/45 rounded-2xl p-3.5 flex items-start gap-3 transition-all"
                   >
-                    <div className="w-9 h-9 rounded-lg bg-[#FF9900]/15 text-[#FF9900] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FFD24C]/25 to-[#FFA200]/15 text-[#FFD24C] border border-[#FFD24C]/25 flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <h2 className="text-xs sm:text-sm font-bold text-white leading-tight">{title}</h2>
-                      <p className="text-[11px] text-[#CBD5E1] mt-0.5 leading-snug">{desc}</p>
+                      <p className="text-[11px] text-[#DCE6F2] mt-0.5 leading-snug">{desc}</p>
                     </div>
                   </div>
                 ))}
@@ -524,16 +524,16 @@ export const HomePage: React.FC = () => {
             className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-6"
             data-testid="homepage-coupons-section"
           >
-            <div className="bg-white rounded-2xl border border-[#D5D9D9] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-sm">
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-[0_4px_18px_rgba(7,22,46,0.05)]">
               <div className="flex items-center gap-3 shrink-0">
-                <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] text-[#CC0C39] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FFF1F2] text-[#E11D48] flex items-center justify-center shrink-0">
                   <Tag className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="font-display text-base font-extrabold text-[#0F1111]">
+                  <h2 className="font-display text-base font-extrabold text-[#0B192C]">
                     {t.home.couponsHeading}
                   </h2>
-                  <p className="text-xs text-[#565959]">{t.home.couponsSubtitle}</p>
+                  <p className="text-xs text-[#526277]">{t.home.couponsSubtitle}</p>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1 lg:max-w-2xl">
@@ -542,10 +542,10 @@ export const HomePage: React.FC = () => {
                     key={coupon.code}
                     type="button"
                     onClick={() => handleCopyCoupon(coupon.code)}
-                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#FA8900] bg-[#FFFBEB] hover:bg-[#FEF3C7] text-left transition-colors btn-press cursor-pointer"
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#F59E0B] bg-[#FFFBEB] hover:bg-[#FEF3C7] text-left transition-colors btn-press cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#B12704] font-mono tracking-wide">
+                      <p className="text-xs font-extrabold text-[#C81E3A] font-mono tracking-wide">
                         {coupon.code}
                       </p>
                       <p className="text-[11px] text-[#78350F] truncate">{coupon.badgeText}</p>
@@ -566,14 +566,14 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#CC0C39] text-white shrink-0">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-[#E11D48] to-[#BE123C] text-white shadow-sm shrink-0">
                     <Flame className="w-4 h-4" />
                   </span>
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                       {heading}
                     </h2>
-                    <p className="text-xs text-[#565959]">
+                    <p className="text-xs text-[#526277]">
                       {hasDemoItems ? t.common.manualStockNotice : subtitle}
                     </p>
                   </div>
@@ -581,7 +581,7 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate(ctaTo || '/deals')}
-                  className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {ctaLabel || (lang === 'bn' ? 'সব অফার দেখুন' : 'See all deals')} →
                 </button>
@@ -613,17 +613,17 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {lang === 'bn' && cmp.nameBn ? cmp.nameBn : cmp.name}
                   </h2>
-                  <p className="text-xs text-[#565959]">
+                  <p className="text-xs text-[#526277]">
                     {lang === 'bn' && cmp.descriptionBn ? cmp.descriptionBn : cmp.description}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate(`/deals/${cmp.slug}`)}
-                  className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {ctaLabel || (lang === 'bn' ? 'সব দেখুন' : 'View campaign')} →
                 </button>
@@ -642,26 +642,26 @@ export const HomePage: React.FC = () => {
         return (
           <RevealSection key={section.id}>
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
-              <div className="bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-6 shadow-sm">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-[0_4px_18px_rgba(7,22,46,0.05)]">
                 <div className="flex items-end justify-between gap-4 mb-5">
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                       {t.home.deptHeading}
                     </h2>
-                    <p className="text-xs sm:text-sm text-[#565959] mt-0.5">{t.home.deptSubtitle}</p>
+                    <p className="text-xs sm:text-sm text-[#526277] mt-0.5">{t.home.deptSubtitle}</p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <button
                       type="button"
                       onClick={() => navigate('/collections')}
-                      className="hidden sm:inline text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap cursor-pointer"
+                      className="hidden sm:inline text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap cursor-pointer"
                     >
                       {lang === 'bn' ? 'কালেকশন' : 'Collections'}
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('/categories')}
-                      className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap cursor-pointer"
+                      className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap cursor-pointer"
                     >
                       {t.home.seeAllDepts}
                     </button>
@@ -674,9 +674,9 @@ export const HomePage: React.FC = () => {
                       key={cat.slug}
                       type="button"
                       onClick={() => navigate(`/category/${cat.slug}`)}
-                      className="group bg-[#F9FAFB] hover:bg-white rounded-xl border border-[#E5E7EB] hover:border-[#F3A847] overflow-hidden text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md btn-press cursor-pointer"
+                      className="group bg-[#F8FAFC] hover:bg-white rounded-xl border border-[#E2E8F0] hover:border-[#60A5FA]/80 overflow-hidden text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(7,22,46,0.09)] btn-press cursor-pointer"
                     >
-                      <div className="aspect-[4/3] bg-[#EEF2F6] overflow-hidden">
+                      <div className="aspect-[4/3] bg-[#EEF2F7] overflow-hidden">
                         <img
                           src={cat.image}
                           alt={cat.title}
@@ -690,10 +690,10 @@ export const HomePage: React.FC = () => {
                         />
                       </div>
                       <div className="p-3">
-                        <h3 className="text-sm font-bold text-[#0F1111] group-hover:text-[#007185] transition-colors">
+                        <h3 className="text-sm font-bold text-[#0B192C] group-hover:text-[#0B5FD7] transition-colors">
                           {cat.title}
                         </h3>
-                        <p className="text-[11px] text-[#565959] mt-0.5 truncate">{cat.subtitle}</p>
+                        <p className="text-[11px] text-[#526277] mt-0.5 truncate">{cat.subtitle}</p>
                       </div>
                     </button>
                   ))}
@@ -711,20 +711,20 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#232F3E] text-[#FFD814] shrink-0">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-[#0A2247] to-[#1D4ED8] text-[#FFD24C] shadow-sm shrink-0">
                     <Layers className="w-4 h-4" />
                   </span>
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                       {heading}
                     </h2>
-                    {subtitle && <p className="text-xs text-[#565959]">{subtitle}</p>}
+                    {subtitle && <p className="text-xs text-[#526277]">{subtitle}</p>}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('/collections')}
-                  className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {ctaLabel || (lang === 'bn' ? 'সব কালেকশন' : 'Browse all')} →
                 </button>
@@ -740,9 +740,9 @@ export const HomePage: React.FC = () => {
                         e.preventDefault();
                         navigate(`/collections/${collection.slug}`);
                       }}
-                      className="group bg-white rounded-xl border border-[#D5D9D9] hover:border-[#F3A847] overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col"
+                      className="group bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#60A5FA]/80 overflow-hidden shadow-[0_4px_16px_rgba(7,22,46,0.05)] hover:shadow-[0_14px_32px_rgba(7,22,46,0.1)] transition-all flex flex-col"
                     >
-                      <div className="aspect-[16/9] bg-[#EEF2F6] overflow-hidden relative">
+                      <div className="aspect-[16/9] bg-[#EEF2F7] overflow-hidden relative">
                         <img
                           src={collection.coverImageUrl || '/src/assets/images/hero_marketplace_banner_1797880336526.jpg'}
                           alt={collection.bannerAlt || title}
@@ -751,15 +751,15 @@ export const HomePage: React.FC = () => {
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
-                        <span className="absolute bottom-2 right-2 bg-[#131921]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded tabular-nums">
+                        <span className="absolute bottom-2 right-2 bg-[#07162E]/88 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-0.5 rounded-md tabular-nums">
                           {items.length} {lang === 'bn' ? 'টি পণ্য' : 'items'}
                         </span>
                       </div>
                       <div className="p-3 sm:p-4">
-                        <h3 className="font-display text-sm sm:text-base font-extrabold text-[#0F1111] group-hover:text-[#007185] transition-colors truncate">
+                        <h3 className="font-display text-sm sm:text-base font-extrabold text-[#0B192C] group-hover:text-[#0B5FD7] transition-colors truncate">
                           {title}
                         </h3>
-                        <p className="text-[11px] text-[#565959] line-clamp-1 mt-0.5">
+                        <p className="text-[11px] text-[#526277] line-clamp-1 mt-0.5">
                           {lang === 'bn' && collection.shortDescriptionBn
                             ? collection.shortDescriptionBn
                             : collection.shortDescription}
@@ -779,12 +779,12 @@ export const HomePage: React.FC = () => {
         return (
           <RevealSection key={section.id} delayMs={25}>
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-6">
-              <div className="bg-white rounded-2xl border border-[#D5D9D9] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-sm">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-[0_4px_18px_rgba(7,22,46,0.05)]">
                 <div className="shrink-0">
-                  <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0F1111]">
+                  <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0B192C]">
                     {heading}
                   </h2>
-                  <p className="text-xs text-[#565959]">
+                  <p className="text-xs text-[#526277]">
                     {subtitle ||
                       (lang === 'bn'
                         ? 'আসল বিক্রয় মূল্য অনুযায়ী ফিল্টার করা। ডেলিভারি চার্জ আলাদা।'
@@ -797,12 +797,12 @@ export const HomePage: React.FC = () => {
                       key={tier.id}
                       type="button"
                       onClick={() => navigate(`/search?max=${tier.maxPrice}`)}
-                      className="px-3 py-2.5 rounded-xl bg-[#F9FAFB] hover:bg-[#FFFBEB] border border-[#E5E7EB] hover:border-[#F3A847] text-left transition-all btn-press cursor-pointer"
+                      className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#E2E8F0] hover:border-[#60A5FA] text-left transition-all btn-press cursor-pointer"
                     >
-                      <span className="block text-xs sm:text-[13px] font-extrabold text-[#0F1111] tabular-nums whitespace-nowrap">
+                      <span className="block text-xs sm:text-[13px] font-extrabold text-[#0B192C] tabular-nums whitespace-nowrap">
                         {lang === 'bn' ? tier.labelBn : tier.label}
                       </span>
-                      <span className="block text-[10.5px] text-[#565959] truncate mt-0.5 tabular-nums">
+                      <span className="block text-[10.5px] text-[#526277] truncate mt-0.5 tabular-nums">
                         {lang === 'bn' ? `${count}টি পণ্য` : `${count} ${count === 1 ? 'item' : 'items'}`}
                       </span>
                     </button>
@@ -819,15 +819,15 @@ export const HomePage: React.FC = () => {
           <section key={section.id} className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
             <div className="flex items-end justify-between gap-4 mb-4">
               <div>
-                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                   {t.home.featuredHeading}
                 </h2>
-                <p className="text-xs text-[#565959] mt-0.5">{t.home.featuredSubtitle}</p>
+                <p className="text-xs text-[#526277] mt-0.5">{t.home.featuredSubtitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => navigate(ctaTo || '/search?tag=featured')}
-                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t.home.viewAll}
               </button>
@@ -844,13 +844,13 @@ export const HomePage: React.FC = () => {
                 ))}
               </div>
             ) : featuredProducts.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 text-center space-y-3 shadow-sm">
-                <h3 className="font-display text-lg font-extrabold text-[#0F1111]">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 sm:p-8 text-center space-y-3 shadow-sm">
+                <h3 className="font-display text-lg font-extrabold text-[#0B192C]">
                   {lang === 'bn'
                     ? 'পণ্য তালিকা এই মুহূর্তে লোড হচ্ছে না'
                     : 'Products are temporarily unavailable'}
                 </h3>
-                <p className="text-xs sm:text-sm text-[#565959] max-w-xl mx-auto leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#526277] max-w-xl mx-auto leading-relaxed">
                   {lang === 'bn'
                     ? 'অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা অর্ডার ও সহায়তার জন্য সরাসরি WhatsApp-এ যোগাযোগ করুন।'
                     : 'Please try again in a moment, or reach out on WhatsApp for product info and quick orders.'}
@@ -859,7 +859,7 @@ export const HomePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void refreshCatalog()}
-                    className="h-9 px-4 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold btn-press cursor-pointer"
+                    className="h-9 px-4 rounded-lg btn-bm-gold text-xs font-extrabold btn-press cursor-pointer"
                   >
                     {lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}
                   </button>
@@ -892,15 +892,15 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {heading}
                   </h2>
-                  {subtitle && <p className="text-xs text-[#565959] mt-0.5">{subtitle}</p>}
+                  {subtitle && <p className="text-xs text-[#526277] mt-0.5">{subtitle}</p>}
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('/search?tag=new')}
-                  className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {ctaLabel || t.nav.newArrivals} →
                 </button>
@@ -940,16 +940,16 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {heading}
                   </h2>
-                  {subtitle && <p className="text-xs text-[#565959] mt-0.5">{subtitle}</p>}
+                  {subtitle && <p className="text-xs text-[#526277] mt-0.5">{subtitle}</p>}
                 </div>
                 {ctaTo && (
                   <button
                     type="button"
                     onClick={() => navigate(ctaTo)}
-                    className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                    className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {ctaLabel || (lang === 'bn' ? 'সব দেখুন' : 'View all')} →
                   </button>
@@ -976,10 +976,10 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {heading}
                   </h2>
-                  {subtitle && <p className="text-xs text-[#565959] mt-0.5">{subtitle}</p>}
+                  {subtitle && <p className="text-xs text-[#526277] mt-0.5">{subtitle}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -998,20 +998,20 @@ export const HomePage: React.FC = () => {
           <section key={section.id} className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
             <div className="flex items-end justify-between gap-4 mb-4">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#146EB4] text-white shrink-0">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-[#0A2247] to-[#0B5FD7] text-white shadow-sm shrink-0">
                   <Newspaper className="w-4 h-4" />
                 </span>
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {t.home.blogHeading}
                   </h2>
-                  <p className="text-xs text-[#565959]">{t.home.blogSubtitle}</p>
+                  <p className="text-xs text-[#526277]">{t.home.blogSubtitle}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => navigate('/blog')}
-                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t.home.viewAllArticles}
               </button>
@@ -1031,10 +1031,10 @@ export const HomePage: React.FC = () => {
                   key={post.id}
                   type="button"
                   onClick={() => navigate(`/blog/${post.slug}`)}
-                  className="group bg-white rounded-2xl border border-[#D5D9D9] hover:border-[#F3A847] overflow-hidden shadow-sm hover:shadow-md transition-all text-left flex flex-col cursor-pointer"
+                  className="group bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#60A5FA]/80 overflow-hidden shadow-[0_4px_16px_rgba(7,22,46,0.05)] hover:shadow-[0_14px_32px_rgba(7,22,46,0.1)] transition-all text-left flex flex-col cursor-pointer"
                 >
                   {post.coverImageUrl && (
-                    <div className="aspect-[16/9] bg-[#EEF2F6] overflow-hidden">
+                    <div className="aspect-[16/9] bg-[#EEF2F7] overflow-hidden">
                       <img
                         src={post.coverImageUrl}
                         alt={post.title}
@@ -1047,13 +1047,13 @@ export const HomePage: React.FC = () => {
                     </div>
                   )}
                   <div className="p-4 sm:p-5 flex-1 flex flex-col gap-1.5">
-                    <span className="text-[11px] font-bold text-[#007185] uppercase tracking-wide">
+                    <span className="text-[11px] font-bold text-[#0B5FD7] uppercase tracking-wide">
                       {post.category}
                     </span>
-                    <h3 className="font-display text-base font-extrabold text-[#0F1111] group-hover:text-[#007185] line-clamp-2 transition-colors">
+                    <h3 className="font-display text-base font-extrabold text-[#0B192C] group-hover:text-[#0B5FD7] line-clamp-2 transition-colors">
                       {post.title}
                     </h3>
-                    <p className="text-xs text-[#565959] line-clamp-2 flex-1">{post.excerpt}</p>
+                    <p className="text-xs text-[#526277] line-clamp-2 flex-1">{post.excerpt}</p>
                   </div>
                 </button>
               ))}
@@ -1070,10 +1070,10 @@ export const HomePage: React.FC = () => {
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
               <div className="flex items-end justify-between gap-4 mb-4">
                 <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {t.pdp.recentlyViewed}
                   </h2>
-                  <p className="text-xs text-[#565959] mt-0.5">
+                  <p className="text-xs text-[#526277] mt-0.5">
                     {lang === 'bn'
                       ? 'আপনি সম্প্রতি যে পণ্যগুলো দেখেছেন সেখানে দ্রুত ফিরে যান।'
                       : 'Quickly pick up right where you left off.'}
@@ -1082,7 +1082,7 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/search')}
-                  className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#B12704] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm font-bold text-[#0B5FD7] hover:text-[#C81E3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {t.home.viewAll}
                 </button>
@@ -1099,13 +1099,13 @@ export const HomePage: React.FC = () => {
       case 'seo_overview':
         return (
           <section key={section.id} className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
-            <div className="bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-7 space-y-3">
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0F1111] tracking-tight">
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-7 space-y-3 shadow-[0_4px_18px_rgba(7,22,46,0.04)]">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0B192C] tracking-tight">
                 {lang === 'bn'
                   ? 'বাংলাদেশে নির্ভরযোগ্য অনলাইন শপিং — বাজারমার্ট বিডি'
                   : 'Online Shopping in Bangladesh with Cash on Delivery'}
               </h2>
-              <p className="text-sm text-[#374151] leading-relaxed max-w-4xl">
+              <p className="text-sm text-[#334155] leading-relaxed max-w-4xl">
                 {lang === 'bn'
                   ? 'BazarMart BD-তে দৈনন্দিন প্রয়োজনীয় পণ্য, ইলেকট্রনিক্স, ফ্যাশন, ঘড়ি, বিউটি ও হোম লিভিং পণ্য ক্যাশ অন ডেলিভারিতে অর্ডার করুন। ঢাকা ও সারা বাংলাদেশে ডেলিভারি সুবিধা এবং সরাসরি কাস্টমার সাপোর্ট।'
                   : 'BazarMart BD connects shoppers across Bangladesh with electronics, fashion, watches, beauty, and everyday lifestyle essentials. Browse available products with transparent pricing and convenient Cash on Delivery.'}
@@ -1128,7 +1128,7 @@ export const HomePage: React.FC = () => {
                       e.preventDefault();
                       navigate(link.to);
                     }}
-                    className="text-[#007185] hover:text-[#B12704] hover:underline"
+                    className="text-[#0B5FD7] hover:text-[#C81E3A] hover:underline"
                   >
                     {link.label}
                   </a>
@@ -1142,16 +1142,16 @@ export const HomePage: React.FC = () => {
         return (
           <RevealSection key={section.id}>
             <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-10">
-              <div className="bg-white rounded-2xl border border-[#D5D9D9] p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-[0_6px_22px_rgba(7,22,46,0.06)]">
                 <div className="lg:col-span-7 space-y-2.5">
-                  <div className="inline-flex items-center gap-2 text-xs font-bold text-[#007185] uppercase tracking-wide">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0B5FD7] uppercase tracking-wide">
                     <Headphones className="w-4 h-4" />
                     <span>{t.home.supportBadge}</span>
                   </div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] tracking-tight">
                     {t.home.supportHeading}
                   </h2>
-                  <p className="text-sm text-[#374151] leading-relaxed max-w-2xl">
+                  <p className="text-sm text-[#334155] leading-relaxed max-w-2xl">
                     {t.home.supportDesc}
                   </p>
                 </div>
@@ -1160,14 +1160,14 @@ export const HomePage: React.FC = () => {
                     href={buildWhatsAppUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-11 px-5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
+                    className="h-11 px-5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
                   >
                     <SocialIcon id="whatsapp" className="w-4 h-4" />
                     <span>{t.home.whatsappSupportBtn}</span>
                   </a>
                   <a
                     href={SITE_CONFIG.contact.phoneHref}
-                    className="h-11 px-5 rounded-lg bg-[#232F3E] hover:bg-[#131921] text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all whitespace-nowrap btn-press"
+                    className="h-11 px-5 rounded-xl btn-bm-cobalt text-sm font-bold inline-flex items-center gap-2 transition-all whitespace-nowrap btn-press"
                   >
                     <Phone className="w-4 h-4" />
                     <span>{t.home.callNowBtn}</span>
@@ -1175,7 +1175,7 @@ export const HomePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => navigate('/track-order')}
-                    className="h-11 px-5 rounded-lg border border-[#D5D9D9] hover:border-[#131921] text-[#0F1111] text-sm font-bold transition-all whitespace-nowrap btn-press cursor-pointer"
+                    className="h-11 px-5 rounded-xl border border-[#CBD5E1] hover:border-[#0B5FD7] hover:bg-[#EFF6FF] text-[#07162E] text-sm font-bold transition-all whitespace-nowrap btn-press cursor-pointer"
                   >
                     {t.nav.trackOrder}
                   </button>
@@ -1199,7 +1199,7 @@ export const HomePage: React.FC = () => {
             <button
               type="button"
               onClick={() => void refreshCatalog()}
-              className="px-4 py-2 rounded-lg bg-[#FFD814] text-[#0F1111] text-xs font-bold btn-press cursor-pointer"
+              className="px-4 py-2 rounded-lg btn-bm-gold text-xs font-extrabold btn-press cursor-pointer"
             >
               {t.common.retry}
             </button>
@@ -1214,7 +1214,7 @@ export const HomePage: React.FC = () => {
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-white border border-[#D5D9D9] hover:border-[#131921] text-xs font-bold text-[#131921] shadow-sm transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-white border border-[#CBD5E1] hover:border-[#0B5FD7] hover:bg-[#EFF6FF] text-xs font-bold text-[#07162E] shadow-sm transition-colors cursor-pointer"
           >
             <ArrowUp className="w-3.5 h-3.5" />
             <span>{lang === 'bn' ? 'উপরে যান' : 'Back to top'}</span>
