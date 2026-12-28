@@ -2,7 +2,12 @@ import React from 'react';
 import { Clock, Headphones, Mail, MapPin, MessageCircle, PhoneCall } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { SocialIcon } from './SocialIcons';
-import { buildWhatsAppUrl, SITE_CONFIG, getDisplayCopyrightYear } from '../config/siteConfig';
+import {
+  buildWhatsAppUrl,
+  getPublicSocialLinks,
+  SITE_CONFIG,
+  getDisplayCopyrightYear,
+} from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAppearanceOverrides } from '../utils/appearance';
@@ -43,19 +48,7 @@ export const Footer: React.FC = () => {
       ? `mailto:${settings.supportEmailDisplay.trim()}`
       : SITE_CONFIG.contact.emailHref;
 
-  const resolvedSocialLinks = SITE_CONFIG.socialLinks.map((item) => {
-    const customHref =
-      item.id === 'facebook' ||
-      item.id === 'instagram' ||
-      item.id === 'youtube' ||
-      item.id === 'tiktok'
-        ? appearance.socialLinks?.[item.id]?.trim()
-        : undefined;
-    if (customHref && (customHref.startsWith('https://') || customHref.startsWith('http://'))) {
-      return { ...item, href: customHref, external: true };
-    }
-    return item;
-  });
+  const resolvedSocialLinks = getPublicSocialLinks(appearance.socialLinks);
 
   const go = (to: string) => (e: React.MouseEvent) => {
     e.preventDefault();

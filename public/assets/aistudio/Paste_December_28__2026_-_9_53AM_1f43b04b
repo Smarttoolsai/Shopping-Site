@@ -1,0 +1,1542 @@
+# BazarMart BD — Master Production Storefront Improvement
+
+Act as a senior full-stack engineer, e-commerce architect, UI/UX designer, Bengali localization specialist, technical SEO engineer, QA lead and production-readiness reviewer.
+
+Your task is to inspect, improve, fix and test the existing BazarMart BD project in one comprehensive implementation batch.
+
+Website:
+https://bazarmartbd.com
+
+BazarMart BD is a Bangladesh-focused, Bengali-first e-commerce platform.
+
+Do not rebuild the website from scratch. Improve the existing implementation, preserve working functionality and complete as much of this master task as possible without repeatedly stopping for minor approvals.
+
+---
+
+# A. Mandatory Business Decisions
+
+These are owner-confirmed decisions. They override conflicting old code, seed data, UI text, policy pages and previous documentation.
+
+## Current payment policy
+
+- Cash on Delivery only.
+- Full product price and delivery charge are paid when the customer receives the order.
+- No mandatory advance payment.
+- No advance delivery charge.
+- No online payment currently.
+- bKash, Nagad and card payment must not be advertised as currently available.
+- Future online payment architecture may remain disabled.
+
+Example:
+
+Product price: ৳750
+Delivery charge: ৳130
+Total: ৳880
+Pay now: ৳0
+Pay on delivery: ৳880
+
+## Free delivery policy
+
+- Free delivery is currently disabled.
+- Remove the ৳5,000 free-delivery promise wherever it is still visible.
+- Remove misleading free-delivery banners, progress bars, badges and policy text.
+- Keep the configuration architecture if needed for future use, but the current default must be disabled.
+- Never accidentally interpret a zero threshold as free delivery.
+
+## Delivery configuration
+
+Use the existing verified business configuration if available.
+
+Current working reference:
+
+- Inside Dhaka: ৳70
+- Outside Dhaka: ৳130
+
+Do not invent courier charges or delivery promises. Keep admin configuration editable and use one authoritative source of truth.
+
+## Products
+
+- Real products only for public launch.
+- No fake discounts.
+- No fake stock.
+- No misleading placeholder images.
+- No fabricated reviews or ratings.
+- No duplicate products merely to fill homepage sections.
+- Existing demo products must be clearly classified as demo/draft if not verified.
+
+## Protected decisions
+
+- Existing Google and manual admin authentication must remain functional.
+- Existing Firebase named database configuration must remain intact.
+- Existing security architecture must not be weakened.
+- Existing disabled secure checkout feature flags must not be silently activated.
+- External supplier integration remains disabled until separately approved.
+- No real production order or live database mutation during development.
+
+---
+
+# B. Source Audit — Inspect Before Changing
+
+Use the current repository as the authoritative implementation source.
+
+The following external research is a user-provided Gemini audit. Treat its findings as hypotheses, not automatically verified facts.
+
+Independently reproduce each relevant issue before changing it.
+
+Inspect:
+
+- package.json and lockfiles
+- React application entry points
+- routing
+- layouts and headers
+- mobile navigation
+- cart and cart drawer
+- checkout
+- delivery zone selection
+- account and authentication
+- wishlist
+- product cards and product details
+- search and filters
+- coupon input
+- localization/i18n
+- global typography and CSS
+- footer and social links
+- contact page
+- order tracking
+- policy pages
+- FAQ
+- blog
+- SEO implementation
+- SSR/prerender/initial HTML
+- sitemap and robots
+- merchandising and homepage collections
+- admin product management
+- admin settings
+- delivery configuration
+- Firebase services
+- Netlify functions and redirects
+- existing tests and feature flags
+
+Inspect both current source and live behavior where accessible.
+
+Record:
+
+- confirmed issue
+- not reproducible
+- already fixed
+- partially fixed
+- source-only issue
+- live-only issue
+
+Do not reopen or modify the previously resolved Powered by Netlify badge issue.
+
+Do not waste time recreating already-fixed defects.
+
+---
+
+# C. Fix Delivery Zone Reset Between Cart and Checkout
+
+High priority.
+
+Reported issue:
+
+1. Customer selects outside Dhaka in cart.
+2. Cart shows ৳130.
+3. Customer proceeds to checkout.
+4. Checkout initializes default Dhaka location.
+5. Delivery charge becomes ৳70.
+
+Reproduce the complete flow.
+
+## Required behavior
+
+- Selected delivery zone persists between cart and checkout.
+- Refreshing cart must not unexpectedly change the zone.
+- Navigating back and forward must preserve a valid selection.
+- Header, cart, cart drawer and checkout must agree.
+- Checkout district selection must not silently overwrite a deliberate zone selection.
+- If district determines zone automatically, show the customer the reason for the change.
+- If address changes, recalculate transparently.
+- Never display one total while submitting another.
+- Server-authoritative pricing must determine final order amount whenever secure checkout is enabled.
+
+## Source of truth
+
+Implement one shared delivery resolver.
+
+Suggested conceptual interface:
+
+resolveDeliveryZone({
+  selectedZone,
+  district,
+  deliveryConfig
+})
+
+resolveDeliveryCharge({
+  zone,
+  subtotal,
+  freeDeliveryEnabled,
+  deliveryConfig
+})
+
+Do not maintain unrelated hardcoded ৳70 and ৳130 values across multiple components.
+
+Preserve existing delivery configuration compatibility.
+
+## Acceptance tests
+
+- Dhaka → cart → checkout.
+- Outside Dhaka → cart → checkout.
+- Cart drawer → checkout.
+- Refresh checkout.
+- Change district.
+- Navigate back.
+- Change language.
+- Remove or add items.
+- Apply coupon.
+- Invalid or missing delivery configuration.
+- Free delivery remains disabled.
+- Displayed amount matches submitted amount.
+
+---
+
+# D. Unified COD and Money Calculation
+
+Audit every monetary display and calculation.
+
+Pages/components:
+
+- Header cart summary
+- Product detail
+- Cart drawer
+- Cart
+- Checkout
+- Checkout confirmation
+- Order success
+- Order history
+- Order details
+- Admin order details
+- Financial summaries
+- Shipping policy
+- FAQ
+- Contact/order support
+
+Use integer paisa internally wherever the existing commerce architecture supports it.
+
+Formula:
+
+subtotal = sum(quantity × authoritative selling price)
+
+discount = validated discount
+
+delivery = configured zone charge
+
+total = subtotal - discount + delivery
+
+amountDueNow = 0
+
+amountDueOnDelivery = total
+
+Never use supplier cost in customer-visible calculations.
+
+## Required customer display
+
+In Bengali mode:
+
+পণ্যের মোট মূল্য
+ডিসকাউন্ট
+ডেলিভারি চার্জ
+সর্বমোট
+এখন পরিশোধ করতে হবে
+পণ্য হাতে পেয়ে পরিশোধ করবেন
+
+Example:
+
+পণ্যের মোট মূল্য: ৳৭৫০
+ডেলিভারি চার্জ: ৳১৩০
+সর্বমোট: ৳৮৮০
+এখন পরিশোধ: ৳০
+পণ্য হাতে পেয়ে পরিশোধ: ৳৮৮০
+
+In English mode, show equivalent English text.
+
+Avoid ambiguous wording such as “Pay delivery charge now”.
+
+No hidden fees or unsupported payment promises.
+
+Test zero subtotal, multiple products, quantity changes, coupon, invalid price, unavailable stock and large values.
+
+---
+
+# E. Fix Bengali Font and Coupon Input
+
+Reported issue:
+
+Coupon placeholder renders as missing-glyph boxes on cart and checkout.
+
+Investigate the actual cause:
+
+- Missing Bengali font glyphs
+- Incorrect font-family inheritance
+- Invalid CSS
+- Unicode encoding
+- Placeholder styling
+- Browser fallback
+- Font loading order
+- Input font overrides
+- Build asset path
+
+Do not simply replace Bengali text with English to hide the problem.
+
+## Required
+
+- Correct Bengali rendering in input, placeholder, buttons and labels.
+- Correct rendering in cart and checkout.
+- Support Bengali and Latin characters.
+- Coupon codes remain technically compatible with existing validation.
+- Do not automatically transform codes in a way that breaks backend matching.
+- Use appropriate input font inheritance.
+- Add accessible label, not placeholder alone.
+- Preserve focus visibility and keyboard usability.
+- Avoid layout shifts.
+- No missing-glyph boxes.
+
+Example Bengali placeholder:
+
+কুপন কোড লিখুন
+
+Test:
+
+- Android Chrome
+- Chromium desktop
+- Bengali mode
+- English mode
+- Light/dark themes if supported
+- Font disabled fallback
+- Invalid coupon
+- Valid coupon
+- Long input
+- Zoomed text
+
+---
+
+# F. Bengali-First Localization Audit
+
+BazarMart BD should feel genuinely Bengali-first, not a partially translated English template.
+
+Audit all visible customer-facing text.
+
+## Pages
+
+- Home
+- Search
+- Product listing
+- Product detail
+- Categories
+- Collections
+- Deals
+- Cart
+- Checkout
+- Account
+- Wishlist
+- Orders
+- Tracking
+- Contact
+- About
+- Shipping policy
+- Return policy
+- Privacy policy
+- Terms
+- Cookie policy
+- FAQ
+- Blog
+- Error pages
+- Empty states
+- Toasts
+- Loading states
+- Validation messages
+- SEO titles and descriptions where appropriate
+
+## Rules
+
+- Bengali mode must consistently use natural Bengali.
+- English mode must remain complete and functional.
+- Avoid awkward machine-translated Bengali.
+- Keep technical brand names where appropriate.
+- Do not translate product model numbers.
+- Do not fabricate Bengali product names if official branding requires English.
+- Use locale-aware formatting.
+- Avoid mixing Bengali and English numbers randomly.
+- Keep URLs stable and SEO-friendly.
+- Do not duplicate translation dictionaries unnecessarily.
+
+Create a shared formatting utility:
+
+formatCurrency(amount, locale)
+formatNumber(value, locale)
+formatDate(value, locale)
+formatPercentage(value, locale)
+
+Use Intl APIs where appropriate.
+
+Ensure consistent BDT display.
+
+Examples:
+
+Bengali:
+৳১,০০০
+১২টি পণ্য
+১৬% ছাড়
+
+English:
+৳1,000
+12 products
+16% OFF
+
+Verify screen readers and accessibility.
+
+---
+
+# G. Policy Pages and FAQ Consistency
+
+Reported mismatch:
+
+Shipping policy omits actual delivery charges and delivery times, while FAQ contains additional information.
+
+Audit all public policies against actual owner-approved configuration.
+
+## Shipping policy
+
+Include only verified information.
+
+Required sections:
+
+- Delivery coverage
+- Dhaka delivery charge
+- Outside Dhaka delivery charge
+- Delivery process
+- Cash on Delivery
+- Estimated delivery time only if verified
+- Order confirmation
+- Possible delivery delays
+- Address accuracy
+- Contact and support
+- No current free delivery
+- No current advance payment requirement
+
+If actual delivery timing is not verified, do not publish invented guarantees. Use configurable placeholders or neutral wording pending owner confirmation.
+
+## Return policy
+
+Audit existing seven-day return claims.
+
+Do not advertise seven-day returns unless the business actually supports them.
+
+Clearly distinguish:
+
+- damaged product
+- incorrect product
+- defective product
+- change-of-mind eligibility if applicable
+- reporting timeframe
+- return conditions
+- refund process
+- support contact
+
+Do not invent courier return costs or refund timelines.
+
+## FAQ
+
+Ensure answers match:
+
+- COD
+- delivery fees
+- no advance
+- no free delivery
+- order tracking
+- login requirement
+- return policy
+- contact
+- delivery times only if verified
+
+## Privacy, Terms and Cookies
+
+Preserve legally relevant existing content.
+
+Improve Bengali readability without removing necessary meaning.
+
+Do not claim legal compliance or certification without verification.
+
+Provide English versions where the site supports English.
+
+## Acceptance
+
+Search the entire repository for:
+
+- free delivery
+- ৳5,000
+- 5000
+- advance payment
+- prepaid
+- bKash
+- Nagad
+- online payment
+- old delivery charges
+- conflicting return promises
+- conflicting delivery timelines
+
+Classify each occurrence as active, historical, disabled, test or misleading.
+
+Fix customer-visible contradictions.
+
+---
+
+# H. Social Links and Contact Accuracy
+
+Reported issue:
+
+Instagram, YouTube and TikTok icons point to generic platform homepages.
+
+## Required
+
+Create centralized social configuration.
+
+Suggested:
+
+facebookUrl
+instagramUrl
+youtubeUrl
+tiktokUrl
+whatsappNumber
+supportPhone
+supportEmail
+officeAddress
+
+If an official account URL is not available:
+
+- Hide that social icon from public UI.
+- Do not point it to a generic platform homepage.
+- Do not invent account handles.
+- Allow admin/owner configuration where appropriate.
+
+Facebook sharing links must be distinguished from official Facebook page links.
+
+Use correct semantics:
+
+- Official Facebook page
+- Share this product
+- Instagram profile
+- YouTube channel
+- TikTok profile
+
+Validate URL protocols and prevent unsafe links.
+
+## Contact numbers
+
+The report identifies different numbers for phone and WhatsApp.
+
+Do not automatically merge them.
+
+Instead:
+
+- Verify existing configuration.
+- Label each clearly.
+- Call number must use tel:.
+- WhatsApp must use correctly formatted international number.
+- Do not expose placeholder numbers.
+- Ensure the same official values appear across header, footer, contact, order support and tracking.
+
+If business contact details cannot be verified from source, report them for owner confirmation rather than inventing replacements.
+
+---
+
+# I. Product Catalog Cleanup and Real Product Readiness
+
+Current research reports a small catalog with repeated products and placeholder images.
+
+Audit the actual product source.
+
+## Product quality checks
+
+For each product inspect:
+
+- Product ID
+- SKU
+- Name
+- Bengali name if supported
+- Category
+- Price
+- Compare-at price
+- Discount
+- Status
+- Stock
+- Variants
+- Images
+- Image alt text
+- Description
+- Features
+- SEO metadata
+- Supplier mapping
+- Internal cost
+- Public visibility
+- Duplicate content
+- Duplicate images
+
+## Public product requirements
+
+Only show products that are eligible for public display under existing security and product visibility rules.
+
+Do not weaken Firestore visibility rules.
+
+Draft, inactive, archived and test products must remain hidden.
+
+Do not show unavailable products as purchasable.
+
+Out-of-stock products may remain visible only if the current approved visibility model supports that behavior.
+
+## Images
+
+- Replace misleading generic vector placeholders with actual product imagery when available.
+- Do not fabricate product photographs.
+- Do not reuse unrelated product photos.
+- Preserve original product appearance.
+- Optimize image size.
+- Support responsive image rendering.
+- Use meaningful alt text.
+- Prevent broken image icons.
+- Use a neutral clearly labeled fallback only when necessary.
+- Do not publish unverified supplier images as actual stock.
+
+## Product duplication
+
+- Identify duplicate IDs, SKUs and near-identical entries.
+- Do not automatically delete products.
+- Avoid repeating the same item in several homepage sections unless intentional and justified.
+- Prefer diverse categories and products.
+- Never duplicate products just to make the storefront look full.
+
+## Empty catalog behavior
+
+If a section lacks real eligible products:
+
+- Hide the section, or
+- Show an appropriate honest empty state.
+
+Do not fill it with fake content.
+
+## Admin improvements
+
+Improve product readiness indicators if needed:
+
+- Missing SKU
+- Missing image
+- Missing price
+- Missing stock
+- Missing category
+- Missing description
+- Missing SEO
+- Not ready to publish
+- Ready for owner review
+
+Do not automatically activate draft products.
+
+---
+
+# J. Homepage and Frontend Premium Polish
+
+Preserve the existing brand identity and successful layout.
+
+Improve, do not redesign blindly.
+
+Audit:
+
+- Announcement bar
+- Header
+- Search
+- Location selector
+- Category navigation
+- Hero banner
+- Exclusive deals
+- Festival deals
+- Seasonal collections
+- Test campaigns
+- Product sections
+- Trust badges
+- Blog section
+- Newsletter
+- Footer
+- Floating WhatsApp
+- Cart toast
+- Mobile navigation
+
+## Empty spaces
+
+The report mentions empty blog/sidebar space caused by only two posts.
+
+Fix layout responsively:
+
+- Collapse empty columns.
+- Use appropriate full-width layout when content is limited.
+- Hide empty sidebars.
+- Do not invent articles.
+- Do not add fake testimonials.
+- Maintain visual balance.
+
+## Homepage merchandising
+
+Keep existing collection architecture.
+
+Preserve:
+
+- Exclusive deals
+- Festival deals
+- Seasonal collections
+- Test deals as admin-only/noindex
+- Existing dynamic merchandising behavior
+
+Do not expose test campaigns publicly.
+
+Do not show expired or inactive campaigns.
+
+Avoid duplicated products across sections where feasible.
+
+## Mobile experience
+
+Test at minimum:
+
+320px
+360px
+375px
+390px
+412px
+768px
+1024px
+1280px
+1440px
+
+Verify:
+
+- No horizontal overflow.
+- No hidden checkout button.
+- No clipped price.
+- No overlapping WhatsApp button.
+- No inaccessible cart action.
+- No hidden modal controls.
+- Safe-area support.
+- Touch target accessibility.
+- Sticky elements do not cover content.
+- Keyboard opening does not break checkout.
+- Header remains usable.
+- Footer links remain reachable.
+
+Use actual browser screenshots.
+
+---
+
+# K. Font Loading and CLS
+
+Reported issue:
+
+Bengali text may briefly disappear before font loading.
+
+Investigate actual font strategy.
+
+Improve:
+
+- font-display
+- preload only genuinely critical fonts
+- fallback font metrics
+- CSS font declarations
+- local font availability
+- WOFF2 optimization
+- render-blocking resources
+- layout shift
+- hydration flash
+- initial text visibility
+
+Do not blindly preload every font.
+
+Use a Bengali-capable fallback stack.
+
+Prevent FOIT where practical.
+
+Measure before and after if tooling is available.
+
+Check:
+
+- Bengali
+- English
+- currency symbol
+- numerals
+- input placeholders
+- bold and regular weights
+- browser title
+- mobile rendering
+
+Do not remove Bengali typography quality to improve performance.
+
+---
+
+# L. Search, Filters and Product Discovery
+
+Audit search page and catalog filters.
+
+Improve:
+
+- Bengali and English search
+- Case-insensitive search
+- Product name matching
+- Category matching
+- SKU matching where appropriate
+- Search empty state
+- Loading state
+- Error state
+- Filter consistency
+- Sorting
+- Product count formatting
+- URL state
+- Back navigation
+- Mobile filter drawer
+- Accessibility
+
+Do not expose private supplier data through search.
+
+Do not include draft or archived products.
+
+Ensure public product queries match Firestore rules and required indexes.
+
+Do not revert the previously corrected product visibility model.
+
+---
+
+# M. Customer Authentication and Guest Checkout Decision
+
+Current research reports verified login is required to order.
+
+Do not silently remove authentication or weaken account verification.
+
+First inspect:
+
+- Existing customer registration
+- Email/password login
+- Google login
+- Email verification
+- Password reset
+- Session persistence
+- Account recovery
+- Existing checkout guard
+- Secure checkout feature flags
+- Firebase rules
+- Order ownership
+- Cancellation and tracking authorization
+
+## Improve current login friction
+
+- Clear explanation of why login is needed.
+- Preserve cart after login.
+- Preserve delivery zone after login.
+- Return customer to checkout.
+- Clear verification instructions.
+- Resend verification if already supported.
+- No misleading success message.
+- Mobile-friendly authentication.
+- Proper loading and errors.
+- Accessible form labels.
+
+## Guest checkout feasibility
+
+Do not activate guest checkout in this batch unless the existing architecture already safely supports it and owner policy explicitly permits it.
+
+Instead, perform a concrete implementation assessment covering:
+
+- Guest identity
+- Phone validation
+- OTP requirements if applicable
+- Order lookup privacy
+- Abuse prevention
+- Duplicate orders
+- Cancellation
+- Returns
+- Firestore rules
+- Server-side authorization
+- COD abuse
+- Rate limits
+- Migration
+- Feature flags
+
+Provide a separate recommendation with security implications.
+
+Do not make public order lookup expose private customer information.
+
+---
+
+# N. Contact and Order Tracking
+
+Preserve the existing privacy-safe tracking approach.
+
+## Contact
+
+Audit:
+
+- Call
+- WhatsApp
+- Email
+- Address
+- Contact form
+- Form validation
+- Spam prevention
+- Success and failure states
+- Mobile layout
+- Bengali translation
+- Correct link protocols
+
+Do not weaken contact form security.
+
+## Order tracking
+
+- Preserve authenticated order access.
+- Preserve privacy.
+- Preserve WhatsApp support if configured.
+- Do not enable public lookup merely for convenience.
+- Do not expose customer phone, address, order details or internal notes.
+- Improve empty, loading and error states.
+- Ensure status labels are understandable in Bengali.
+- Preserve current order lifecycle.
+
+---
+
+# O. Blog and Content Experience
+
+Improve existing blog layout without fabricating content.
+
+- Responsive card layout.
+- Balanced grid when only two articles exist.
+- Hide unused sidebar if empty.
+- Improve Bengali/English title handling.
+- Correct metadata.
+- Canonical URLs.
+- Article schema only where valid.
+- No fake publication dates.
+- No copied content.
+- No invented author credentials.
+- No empty decorative placeholders.
+
+If blog content is limited, the design should still look intentional.
+
+---
+
+# P. SEO and Google Readiness
+
+Preserve and improve existing SEO implementation.
+
+Do not claim Google indexing without external evidence.
+
+## Technical SEO
+
+Audit:
+
+- Initial HTML
+- Server rendering/prerender
+- React hydration
+- Page title
+- Meta description
+- Canonical
+- Open Graph
+- Twitter metadata
+- robots
+- sitemap
+- status codes
+- redirects
+- hreflang if appropriate
+- structured data
+- internal links
+- image alt
+- heading hierarchy
+- pagination
+- noindex
+- test campaigns
+- archived products
+- category and collection routes
+
+## Important
+
+SPA metadata alone is insufficient for crawlers that do not execute JavaScript.
+
+Preserve existing initial HTML SEO architecture.
+
+Ensure product pages, category pages, collections and policies return correct initial metadata where supported.
+
+Do not expose draft products through sitemap.
+
+Do not include test deals.
+
+Do not index private account, cart, checkout, admin, tracking or internal search pages unless intentionally configured.
+
+## Structured data
+
+Validate only truthful schema:
+
+- Organization
+- WebSite
+- BreadcrumbList
+- Product
+- Offer
+- FAQPage where eligible and appropriate
+- Article where valid
+
+Do not fabricate:
+
+- reviews
+- aggregate ratings
+- prices
+- availability
+- shipping claims
+- return policies
+- business verification
+
+Product structured data must match actual visible product data.
+
+## Search Console preparation
+
+Prepare exact owner checklist:
+
+- Domain verification
+- Sitemap submission
+- URL inspection
+- Live URL testing
+- Indexing status
+- Coverage errors
+- Manual actions
+- Product snippets
+- Core Web Vitals
+
+Do not access or modify owner Search Console without authorization.
+
+Do not state that submitting a sitemap guarantees indexing.
+
+## External verification
+
+If permitted, test live pages with read-only requests and crawler-like user agents.
+
+If deployment is not performed, clearly distinguish local SEO verification from live SEO verification.
+
+---
+
+# Q. Admin Settings and Single Source of Truth
+
+Avoid duplicated business configuration.
+
+Audit and consolidate where safe:
+
+- delivery charge
+- free delivery enabled
+- free delivery threshold
+- COD enabled
+- online payment enabled
+- advance payment enabled
+- contact details
+- social links
+- site language
+- support information
+- return policy configuration
+- merchandising flags
+- product visibility
+- SEO settings
+
+Do not overwrite existing live settings.
+
+Create or improve typed configuration with safe defaults.
+
+Current safe defaults:
+
+freeDeliveryEnabled = false
+
+onlinePaymentEnabled = false
+
+advancePaymentEnabled = false
+
+cashOnDeliveryEnabled = true
+
+Delivery values must be configured explicitly and validated.
+
+Avoid accidental truthy/falsy bugs.
+
+Preserve existing Firestore compatibility.
+
+---
+
+# R. Accessibility and Usability
+
+Audit:
+
+- Semantic headings
+- Labels
+- ARIA where necessary
+- Keyboard navigation
+- Focus order
+- Focus visibility
+- Modal focus trapping
+- Drawer close behavior
+- Escape key
+- Button accessible names
+- Color contrast
+- Error announcements
+- Form validation
+- Touch targets
+- Screen reader text
+- Reduced motion
+- Image alt text
+- Skip-to-content link
+
+Do not add ARIA that contradicts native semantics.
+
+Use existing design tokens where possible.
+
+---
+
+# S. Performance Optimization
+
+Preserve existing lazy loading and bundle improvements.
+
+Audit:
+
+- Main JS bundle
+- Route splitting
+- Product image size
+- Font assets
+- CSS duplication
+- Firebase imports
+- Admin-only dependencies
+- Unnecessary icon imports
+- Merchandising adapter lazy loading
+- SEO payload
+- Hydration
+- network waterfalls
+
+Measure before and after.
+
+Report:
+
+- Raw JS
+- Gzip
+- Brotli
+- CSS
+- Number of chunks
+- Largest chunks
+- Build time
+- Lighthouse if available
+- LCP
+- CLS
+- INP/TBT where measurable
+
+Do not sacrifice correctness or SEO to reduce bundle size.
+
+Do not expose secrets through client bundles.
+
+Public Firebase Web configuration is not equivalent to an Admin SDK secret.
+
+Never expose:
+
+- Firebase Admin credentials
+- service account keys
+- supplier API secrets
+- private product costs
+- private financial records
+- internal admin notes
+
+---
+
+# T. Security and Existing Architecture Protection
+
+This is a customer-facing polish and bug-fix batch, not permission to weaken security.
+
+Preserve:
+
+- Named Firestore database
+- UID-based enabled admin authorization
+- Existing manual and Google admin compatibility
+- Proposed product visibility protections
+- Server-authoritative pricing architecture
+- Existing transaction logic
+- Existing inventory protections
+- Existing idempotency
+- Existing cancellation and return controls
+- Existing audit logs
+- Feature flags
+- Disabled external supplier integrations
+- Disabled online payment
+- Disabled advance payment
+
+Do not:
+
+- Publish Firestore rules automatically.
+- Change live Firebase data.
+- Deploy to Netlify automatically.
+- Submit real orders.
+- Call real supplier APIs.
+- Enable secure checkout flags silently.
+- Enable online payment.
+- Enable free delivery.
+- Delete production products.
+- Modify production authentication providers.
+- Remove existing security tests.
+
+If a fix requires a rules or index change:
+
+- Update proposed draft files only.
+- Add corresponding tests.
+- Clearly report the required owner action.
+
+---
+
+# U. Independent Regression Audit
+
+After implementation, perform a fresh independent review of the final code.
+
+Do not only trust the implementation summary.
+
+Search for:
+
+- hardcoded delivery charges
+- free delivery references
+- old threshold values
+- misleading payment labels
+- inconsistent COD calculations
+- generic social homepage URLs
+- missing Bengali translations
+- broken Unicode
+- missing glyphs
+- duplicate products
+- duplicate homepage sections
+- fake ratings
+- placeholder product images
+- unsafe URLs
+- client-side price authority
+- private supplier fields in public data
+- stale SEO metadata
+- test deals in public routes
+- broken initial HTML
+- invalid structured data
+- inaccessible controls
+- mobile overflow
+- disabled flags accidentally enabled
+- dead links
+- console errors
+- hydration errors
+- regressions in existing tests
+
+Classify every finding:
+
+P0 — launch blocking
+P1 — major
+P2 — moderate
+P3 — minor
+
+Fix P0 and P1 issues within this same batch where safe.
+
+Do not repeatedly stop and ask for approval for ordinary implementation decisions.
+
+If blocked, continue all unrelated work and document the blocker.
+
+---
+
+# V. Required Test Matrix
+
+## Static and code checks
+
+- TypeScript
+- ESLint
+- Production build
+- Unit tests
+- Integration tests
+- Existing security tests
+- Rules tests if Java/emulator available
+- Dependency audit
+- Client bundle secret scan
+- Duplicate route scan
+- Broken internal link scan
+
+## Browser testing
+
+Use real browser automation if available.
+
+Test both Bengali and English.
+
+Test desktop and mobile.
+
+Required routes:
+
+/
+ /search
+ /cart
+ /checkout
+ /contact
+ /track-order
+ /about
+ /shipping-policy
+ /return-policy
+ /faq
+ /privacy-policy
+ /terms
+ /cookie-policy
+ /account
+ /wishlist
+ /orders
+ /collections
+ /deals
+
+Also test existing real product and category routes where available.
+
+## Commerce scenarios
+
+1. Empty cart.
+2. Single product.
+3. Multiple products.
+4. Quantity change.
+5. Dhaka delivery.
+6. Outside Dhaka delivery.
+7. Cart to checkout.
+8. Checkout refresh.
+9. Login redirect.
+10. Coupon input Bengali rendering.
+11. Invalid coupon.
+12. Valid coupon using test fixtures.
+13. COD breakdown.
+14. No advance payment.
+15. No free delivery.
+16. Stock unavailable.
+17. Price mismatch.
+18. Cancellation.
+19. Return request.
+20. Order tracking privacy.
+21. Product draft hidden.
+22. Test deal hidden.
+
+Use test fixtures and isolated environment only.
+
+Do not submit real production orders.
+
+## Screenshot evidence
+
+Capture representative screenshots:
+
+- Homepage desktop
+- Homepage mobile
+- Search
+- Product detail
+- Cart
+- Checkout
+- Bengali coupon input
+- Contact
+- Shipping policy
+- FAQ
+- Footer
+- Empty blog layout
+- Admin product readiness
+
+If screenshots cannot be captured, explicitly state the blocker.
+
+---
+
+# W. Completion Criteria
+
+The batch is successful only if:
+
+1. Existing working features remain intact.
+2. Delivery zone does not silently reset.
+3. Cart and checkout totals agree.
+4. Full COD calculation is consistent.
+5. Pay now remains zero.
+6. Product plus delivery is payable on delivery.
+7. Free delivery remains disabled.
+8. Advance payment remains disabled.
+9. Coupon Bengali font renders correctly.
+10. Bengali and English modes are coherent.
+11. Policies match actual business settings.
+12. Generic social links are removed or replaced with verified official URLs.
+13. Contact links are correct.
+14. Public products are truthful and eligible.
+15. Duplicate homepage content is reduced.
+16. Empty layouts look intentional.
+17. Mobile UI is usable.
+18. No major horizontal overflow.
+19. Font loading is improved.
+20. SEO initial HTML remains functional.
+21. Sitemap contains only eligible public pages.
+22. Test deals remain private.
+23. Existing authentication remains secure.
+24. No real production changes are made.
+25. Existing tests remain passing.
+26. New tests cover corrected defects.
+27. Final independent regression audit is completed.
+28. All unresolved blockers are clearly documented.
+
+---
+
+# X. Final Report Format
+
+Do not return a vague “completed successfully” report.
+
+Provide actual evidence.
+
+## 1. Executive summary
+
+- Completed
+- Partially completed
+- Already fixed
+- Not reproducible
+- Blocked
+
+## 2. Original research finding versus actual result
+
+Table:
+
+| Reported issue | Reproduced? | Root cause | Fix | Evidence |
+
+## 3. Files changed
+
+List exact files and purpose.
+
+## 4. Before/after behavior
+
+Include concrete examples.
+
+## 5. COD verification
+
+Include at least:
+
+- ৳750 product
+- ৳70 delivery
+- ৳820 total
+- ৳0 now
+- ৳820 on delivery
+
+And:
+
+- ৳750 product
+- ৳130 delivery
+- ৳880 total
+- ৳0 now
+- ৳880 on delivery
+
+Use configured values if they differ.
+
+## 6. Delivery persistence evidence
+
+Cart → checkout → refresh → address change.
+
+## 7. Bengali font evidence
+
+Screenshots or browser test results.
+
+## 8. Localization audit
+
+Pages fixed and remaining untranslated strings.
+
+## 9. Policy consistency
+
+Before and after.
+
+## 10. Social and contact links
+
+Verified, hidden or owner confirmation required.
+
+## 11. Product catalog
+
+- Public products
+- Draft products
+- Demo products
+- Duplicate products
+- Placeholder images
+- Missing data
+- Ready for owner review
+
+## 12. SEO verification
+
+- Initial HTML
+- Canonical
+- Metadata
+- Sitemap
+- robots
+- Schema
+- Indexability
+- Live verification status
+
+## 13. Performance
+
+Before/after actual measurements.
+
+## 14. Test evidence
+
+Exact commands, pass/fail counts, browser version, viewport and emulator status.
+
+Do not count static inspection as browser testing.
+
+Do not count skipped tests as passing.
+
+Do not report an emulator as passing if it did not run.
+
+## 15. Security and deployment status
+
+Explicitly state:
+
+- Production database changed or not
+- Firestore rules published or not
+- Netlify deployed or not
+- External supplier called or not
+- Real order submitted or not
+- Feature flags changed or not
+
+## 16. Remaining launch blockers
+
+Only genuine blockers, not a new endless list of optional phases.
+
+## 17. Owner actions
+
+List only actions that actually require owner access or real business information.
+
+## 18. Final verdict
+
+Choose exactly one:
+
+- READY FOR OWNER REVIEW
+- READY FOR CONTROLLED STAGING REVIEW
+- READY FOR CONTROLLED PRODUCTION REVIEW
+- BLOCKED
+
+Do not declare production-ready merely because local tests passed.
+
+---
+
+# Y. Execution Instructions
+
+Start by inspecting the repository.
+
+Then implement the corrections directly.
+
+Work through the entire scope in one batch.
+
+Do not stop after the first few sections.
+
+Do not ask for repeated approval for ordinary frontend fixes.
+
+Do not produce another giant implementation prompt instead of changing the code.
+
+Do not deploy or mutate live systems without explicit owner authorization.
+
+If some information is unavailable, use safe existing configuration, leave the affected feature hidden or unchanged, continue the remaining work, and report the exact missing information.
+
+Prioritize:
+
+1. Correct commerce totals.
+2. Delivery persistence.
+3. COD transparency.
+4. Bengali rendering.
+5. Customer trust.
+6. Product truthfulness.
+7. Policy consistency.
+8. Mobile usability.
+9. SEO correctness.
+10. Visual polish.
+
+The goal is a trustworthy, Bengali-first, mobile-friendly Bangladesh e-commerce storefront that is genuinely ready for owner review and real product onboarding, not merely a visually attractive demo.

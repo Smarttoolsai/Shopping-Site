@@ -14,7 +14,19 @@ import {
   validateCheckoutForm,
 } from './commerce';
 import { evaluateCoupon } from './coupons';
-import { buildProductWhatsAppUrl, buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import {
+  deliveryZoneToLabel,
+  resolveDeliveryCharge,
+  resolveDeliveryZone,
+} from './deliveryPricing';
+import { formatCurrency, formatDate, formatNumber, formatPercentage } from './format';
+import {
+  buildProductWhatsAppUrl,
+  buildWhatsAppUrl,
+  getPublicSocialLinks,
+  isOfficialSocialProfileUrl,
+  SITE_CONFIG,
+} from '../config/siteConfig';
 import type { CartItem, PublicProduct } from '../types/commerce';
 
 const defaultSettings = {
@@ -291,3 +303,110 @@ test('filterAndSortProducts supports bestseller sorting and SITE_CONFIG exposes 
   const ids = SITE_CONFIG.socialLinks.map((s) => s.id);
   assert.deepEqual(ids, ['facebook', 'instagram', 'youtube', 'tiktok', 'whatsapp']);
 });
+
+test('resolveDeliveryZone preserves selected Outside Dhaka zone when address fields are blank and updates on explicit selection', () => {
+  // Cart/Header Outside Dhaka selection must NOT reset to Inside Dhaka when checkout starts blank
+  assert.equal(
+    resolveDeliveryZone({ selectedZone: 'Outside Dhaka', division: '', district: '' }),
+    'outside-dhaka'
+  );
+  assert.equal(
+    resolveDeliveryZone({ selectedZone: 'outside-dhaka', division: '', district: '' }),
+    'outside-dhaka'
+  );
+  assert.equal(
+    resolveDeliveryZone({ selectedZone: 'Dhaka City', division: '', district: '' }),
+    'inside-dhaka'
+  );
+  // Explicit division + district overrides prior selection accurately
+  assert.equal(
+    resolveDeliveryZone({ selectedZone: 'Outside Dhaka', division: 'Dhaka', district: 'Dhaka' }),
+    'inside-dhaka'
+  );
+  assert.equal(
+    resolveDeliveryZone({ selectedZone: 'Dhaka City', division: 'Dhaka', district: 'Gazipur' }),
+    'outside-dhaka'
+  );
+  assert.equal(
+    resolveDeliveryZone({ selectedZone: 'Dhaka City', division: 'Chattogram', district: 'Chattogram' }),
+    'outside-dhaka'
+  );
+  assert.equal(deliveryZoneToLabel('inside-dhaka'), 'Dhaka City');
+  assert.equal(deliveryZoneToLabel('outside-dhaka'), 'Outside Dhaka');
+});
+
+test('resolveDeliveryCharge verifies both exact Full COD scenarios (750+70=820 and 750+130=880)', () => {
+  const cfg = {
+    deliveryChargeInsideDhaka: 70,
+    deliveryChargeOutsideDhaka: 130,
+    freeDeliveryEnabled: false,
+    freeDeliveryThreshold: 0,
+  };
+  const insideFee = resolveDeliveryCharge({
+    zone: 'inside-dhaka',
+    subtotal: 750,
+    freeDeliveryEnabled: false,
+    deliveryConfig: cfg,
+  });
+  assert.equal(insideFee, 70);
+  assert.equal(750 + insideFee, 820); // Pay now: 0, Pay on delivery: 820
+
+  const outsideFee = resolveDeliveryCharge({
+    zone: 'outside-dhaka',
+    subtotal: 750,
+    freeDeliveryEnabled: false,
+    deliveryConfig: cfg,
+  });
+  assert.equal(outsideFee, 130);
+  assert.equal(750 + outsideFee, 880); // Pay now: 0, Pay on delivery: 880
+
+  // Threshold 0 never grants free delivery even if flag is true
+  assert.equal(
+    resolveDeliveryCharge({
+      zone: 'outside-dhaka',
+      subtotal: 750,
+      freeDeliveryEnabled: true,
+      deliveryConfig: { ...cfg, freeDeliveryThreshold: 0 },
+    }),
+    130
+  );
+});
+
+test('isOfficialSocialProfileUrl and getPublicSocialLinks omit generic placeholder root URLs', () => {
+  assert.equal(isOfficialSocialProfileUrl('https://instagram.com/'), false);
+  assert.equal(isOfficialSocialProfileUrl('https://youtube.com/'), false);
+  assert.equal(isOfficialSocialProfileUrl('https://tiktok.com/'), false);
+  assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/'), false);
+  assert.equal(isOfficialSocialProfileUrl('http://instagram.com/bazarmartbd'), false);
+  assert.equal(isOfficialSocialProfileUrl('javascript:alert(1)'), false);
+  assert.equal(isOfficialSocialProfileUrl('https://www.facebook.com/share/1fDpattj92/'), true);
+  assert.equal(isOfficialSocialProfileUrl('https://instagram.com/bazarmartbd'), true);
+
+  const defaultPublic = getPublicSocialLinks();
+  assert.deepEqual(
+    defaultPublic.map((s) => s.id),
+    ['facebook', 'whatsapp']
+  );
+
+  const withOverride = getPublicSocialLinks({
+    instagram: 'https://instagram.com/bazarmartbd',
+    youtube: 'https://youtube.com/', // generic root still rejected
+  });
+  assert.deepEqual(
+    withOverride.map((s) => s.id),
+    ['facebook', 'instagram', 'whatsapp']
+  );
+});
+
+test('format utilities localize numbers, currency, percentage, and dates for bn and en', () => {
+  assert.equal(formatNumber(1234, 'en'), '1,234');
+  assert.ok(formatNumber(1234, 'bn').length > 0);
+  assert.equal(formatCurrency(880, 'en'), '৳880');
+  assert.ok(formatCurrency(880, 'bn').startsWith('৳'));
+  assert.equal(formatPercentage(15, 'en'), '15% OFF');
+  assert.ok(formatPercentage(15, 'bn').includes('ছাড়'));
+  assert.ok(formatDate('2026-12-27T00:00:00Z', 'en').includes('2026'));
+  assert.ok(formatDate('2026-12-27T00:00:00Z', 'bn').length > 0);
+  assert.equal(formatDate('invalid-date', 'bn'), '');
+});
+

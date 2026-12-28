@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from './ProductVisual';
 import { FreeDeliveryBar } from './FreeDeliveryBar';
 import { calculateCartTotals, formatBDT } from '../utils/commerce';
+import { resolveDeliveryZone } from '../utils/deliveryPricing';
 
 export const CART_DRAWER_EVENT = 'bazarmart:open-cart-drawer';
 
@@ -43,7 +44,7 @@ export const CartDrawer: React.FC = () => {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const zone = deliveryLabel === 'Dhaka City' ? 'inside-dhaka' : 'outside-dhaka';
+  const zone = resolveDeliveryZone({ selectedZone: deliveryLabel });
   const totals = calculateCartTotals(cart, zone, settings);
 
   const recommended = useMemo(() => {
@@ -257,11 +258,35 @@ export const CartDrawer: React.FC = () => {
         {/* Sticky Footer Actions */}
         {cart.length > 0 && (
           <div className="p-4 border-t border-[#D5D9D9] bg-[#F9FAFB] space-y-2.5 shrink-0">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-semibold text-[#374151]">{t.cart.subtotal}</span>
-              <span className="text-base font-extrabold text-[#B12704] tabular-nums">
-                {formatBDT(totals.subtotal)}
-              </span>
+            <div className="space-y-1 text-xs">
+              <div className="flex items-center justify-between text-[#374151]">
+                <span>{lang === 'bn' ? 'পণ্যের মোট মূল্য' : t.cart.subtotal}</span>
+                <span className="font-bold text-[#0F1111] tabular-nums">
+                  {formatBDT(totals.subtotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[#374151]">
+                <span>
+                  {lang === 'bn' ? 'ডেলিভারি চার্জ' : t.cart.estDelivery} (
+                  {zone === 'inside-dhaka' ? t.tracking.insideDhaka : t.tracking.outsideDhaka})
+                </span>
+                <span className="font-bold text-[#0F1111] tabular-nums">
+                  {formatBDT(totals.deliveryCharge)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-1 border-t border-[#E5E7EB] text-sm">
+                <span className="font-bold text-[#0F1111]">
+                  {lang === 'bn' ? 'সর্বমোট' : t.cart.estTotal}
+                </span>
+                <span className="text-base font-extrabold text-[#B12704] tabular-nums">
+                  {formatBDT(totals.total)}
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-[#166534]">
+                {lang === 'bn'
+                  ? `এখন পরিশোধ: ${formatBDT(0)} · পণ্য হাতে পেয়ে পরিশোধ: ${formatBDT(totals.total)}`
+                  : `Pay now: ${formatBDT(0)} · Pay on delivery: ${formatBDT(totals.total)}`}
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button

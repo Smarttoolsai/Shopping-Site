@@ -408,7 +408,15 @@ export const BlogPage: React.FC<{ slug?: string }> = ({ slug }) => {
         </div>
       ) : (
         gridPosts.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div
+            className={
+              gridPosts.length === 1
+                ? 'grid grid-cols-1 max-w-2xl'
+                : gridPosts.length === 2
+                  ? 'grid grid-cols-1 sm:grid-cols-2 gap-5'
+                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
+            }
+          >
             {gridPosts.map((post) => (
               <button
                 key={post.id}

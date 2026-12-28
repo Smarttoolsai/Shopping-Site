@@ -18,6 +18,7 @@ import { ProductVisual } from '../components/ProductVisual';
 import { FreeDeliveryBar } from '../components/FreeDeliveryBar';
 import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateCartTotals, formatBDT } from '../utils/commerce';
+import { resolveDeliveryZone } from '../utils/deliveryPricing';
 import { evaluateCoupon } from '../utils/coupons';
 import type { CouponItem } from '../types/commerce';
 
@@ -71,7 +72,7 @@ export const CartPage: React.FC = () => {
     });
   }, [cart, products]);
 
-  const zone = deliveryLabel === 'Dhaka City' ? 'inside-dhaka' : 'outside-dhaka';
+  const zone = resolveDeliveryZone({ selectedZone: deliveryLabel });
   const totals = calculateCartTotals(liveCart, zone, settings);
 
   // Fetch coupon definition once per applied code; re-evaluate locally whenever subtotal or language changes.
@@ -388,10 +389,10 @@ export const CartPage: React.FC = () => {
           {/* Coupon Input */}
           <div className="rounded-xl border border-dashed border-[#FA8900] bg-[#FFFBEB] p-3 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-[#92400E]">
-              <span className="flex items-center gap-1.5">
+              <label htmlFor="cart-coupon" className="flex items-center gap-1.5 cursor-pointer">
                 <Tag className="w-3.5 h-3.5 text-[#FA8900]" />
                 {t.cart.haveCoupon}
-              </span>
+              </label>
               {activeCoupon && (
                 <button
                   type="button"
@@ -409,6 +410,7 @@ export const CartPage: React.FC = () => {
             </div>
             <div className="flex items-stretch gap-2">
               <input
+                id="cart-coupon"
                 type="text"
                 value={couponInput}
                 onChange={(e) => {
@@ -416,7 +418,7 @@ export const CartPage: React.FC = () => {
                   setCouponError('');
                 }}
                 placeholder={t.cart.couponPlaceholder}
-                className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold text-[#0F1111] focus:outline-none"
+                className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold placeholder:font-sans placeholder:font-normal text-[#0F1111] focus:outline-none"
               />
               <button
                 type="button"
@@ -466,7 +468,7 @@ export const CartPage: React.FC = () => {
                 )}
               </div>
               <span className="tabular-nums font-semibold text-[#0F1111]">
-                {totals.deliveryCharge === 0 ? t.common.free : formatBDT(totals.deliveryCharge)}
+                {formatBDT(totals.deliveryCharge)}
               </span>
             </div>
             {/* Quick Delivery Zone Switcher */}
@@ -498,11 +500,32 @@ export const CartPage: React.FC = () => {
               </div>
             </div>
           </div>
-          <div className="flex justify-between items-baseline">
-            <span className="font-bold text-[#0F1111]">{t.cart.estTotal}</span>
-            <span className="font-display text-2xl font-extrabold text-[#B12704] tabular-nums">
-              {formatBDT(grandTotal)}
-            </span>
+          <div className="space-y-2">
+            <div className="flex justify-between items-baseline">
+              <span className="font-bold text-[#0F1111]">
+                {lang === 'bn' ? 'সর্বমোট' : t.cart.estTotal}
+              </span>
+              <span className="font-display text-2xl font-extrabold text-[#B12704] tabular-nums">
+                {formatBDT(grandTotal)}
+              </span>
+            </div>
+            <div
+              data-testid="cart-cod-breakdown"
+              className="rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] px-3.5 py-2.5 space-y-1 text-xs"
+            >
+              <div className="flex justify-between items-center text-[#166534]">
+                <span className="font-semibold">
+                  {lang === 'bn' ? 'এখন পরিশোধ করতে হবে' : 'Pay now'}
+                </span>
+                <span className="font-extrabold tabular-nums">{formatBDT(0)}</span>
+              </div>
+              <div className="flex justify-between items-center text-[#0F172A]">
+                <span className="font-semibold">
+                  {lang === 'bn' ? 'পণ্য হাতে পেয়ে পরিশোধ করবেন' : 'Pay on delivery (COD)'}
+                </span>
+                <span className="font-extrabold tabular-nums">{formatBDT(grandTotal)}</span>
+              </div>
+            </div>
           </div>
           <div className="space-y-2.5">
             <button

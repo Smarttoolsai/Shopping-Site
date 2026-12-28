@@ -117,3 +117,68 @@ export function buildDeliveryChargeSnapshot(params: {
     version: 1,
   };
 }
+
+export type DeliveryZone = 'inside-dhaka' | 'outside-dhaka';
+
+/**
+ * Shared delivery zone resolver used across Header, Cart, CartDrawer, and Checkout.
+ * - If a valid division AND district are explicitly provided, they determine the zone.
+ * - Otherwise preserves the customer's previously selected zone (`inside-dhaka` / `outside-dhaka`).
+ */
+export function resolveDeliveryZone(params: {
+  selectedZone?: DeliveryZone | string | null;
+  division?: string | null;
+  district?: string | null;
+}): DeliveryZone {
+  const div = (params.division || '').trim().toLowerCase();
+  const dist = (params.district || '').trim().toLowerCase();
+  if (div && dist) {
+    return div === 'dhaka' && dist === 'dhaka' ? 'inside-dhaka' : 'outside-dhaka';
+  }
+  if (params.selectedZone === 'outside-dhaka' || params.selectedZone === 'Outside Dhaka') {
+    return 'outside-dhaka';
+  }
+  if (params.selectedZone === 'inside-dhaka' || params.selectedZone === 'Dhaka City') {
+    return 'inside-dhaka';
+  }
+  return 'inside-dhaka';
+}
+
+export function deliveryZoneToLabel(zone: DeliveryZone): 'Dhaka City' | 'Outside Dhaka' {
+  return zone === 'inside-dhaka' ? 'Dhaka City' : 'Outside Dhaka';
+}
+
+/**
+ * Convenience BDT wrapper over calculateDeliveryChargePaisa ensuring strict Full COD defaults.
+ */
+export function resolveDeliveryCharge(params: {
+  zone: DeliveryZone;
+  subtotal: number;
+  freeDeliveryEnabled?: boolean;
+  deliveryConfig?: Partial<
+    Pick<
+      StoreSettings,
+      | 'deliveryChargeInsideDhaka'
+      | 'deliveryChargeOutsideDhaka'
+      | 'freeDeliveryEnabled'
+      | 'freeDeliveryThreshold'
+      | 'deliveryRatesConfirmed'
+    >
+  >;
+}): number {
+  const safeSubtotal = Number.isFinite(params.subtotal) && params.subtotal > 0 ? params.subtotal : 0;
+  const cfg = deliveryConfigFromStoreSettings({
+    ...(params.deliveryConfig || {}),
+    freeDeliveryEnabled:
+      params.freeDeliveryEnabled !== undefined
+        ? params.freeDeliveryEnabled === true
+        : params.deliveryConfig?.freeDeliveryEnabled === true,
+  });
+  const res = calculateDeliveryChargePaisa({
+    subtotalPaisa: bdtToPaisa(safeSubtotal),
+    zone: params.zone,
+    config: cfg,
+  });
+  return Math.round(res.customerDeliveryChargePaisa / 100);
+}
+

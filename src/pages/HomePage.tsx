@@ -1016,8 +1016,17 @@ export const HomePage: React.FC = () => {
                 {t.home.viewAllArticles}
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {blogPosts.slice(0, section.displayLimit).map((post) => (
+            {(() => {
+              const visiblePosts = blogPosts.slice(0, section.displayLimit);
+              const gridCls =
+                visiblePosts.length === 1
+                  ? 'grid grid-cols-1 max-w-2xl gap-4'
+                  : visiblePosts.length === 2
+                    ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
+                    : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+              return (
+                <div className={gridCls}>
+                  {visiblePosts.map((post) => (
                 <button
                   key={post.id}
                   type="button"
@@ -1048,7 +1057,9 @@ export const HomePage: React.FC = () => {
                   </div>
                 </button>
               ))}
-            </div>
+                </div>
+              );
+            })()}
           </section>
         );
 

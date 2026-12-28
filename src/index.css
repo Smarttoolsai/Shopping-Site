@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Plus Jakarta Sans", "Hind Siliguri", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "Hind Siliguri", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Hind Siliguri", "Noto Sans Bengali", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Amazon-inspired deep slate-navy + amber/orange commerce tokens harmonized with BazarMart BD blue logo */
   --color-amazon-dark: #131921;
@@ -58,6 +58,11 @@
 
   button, a, select, input, textarea {
     outline-color: #FF9900;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    font-family: var(--font-sans);
   }
 
   :focus-visible {

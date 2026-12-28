@@ -12,13 +12,14 @@ import {
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
-import { BANGLADESH_DIVISIONS, isInsideDhaka } from '../config/bangladeshLocations';
+import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import {
   calculateCartTotals,
   formatBDT,
   validateCheckoutForm,
   type CheckoutFormInput,
 } from '../utils/commerce';
+import { deliveryZoneToLabel, resolveDeliveryZone } from '../utils/deliveryPricing';
 import { evaluateCoupon } from '../utils/coupons';
 import type { CouponItem } from '../types/commerce';
 import { lookupCouponByCode, submitCustomerOrderRequest } from '../utils/firestoreDb';
@@ -44,6 +45,8 @@ export const CheckoutPage: React.FC = () => {
     cart,
     products,
     settings,
+    deliveryLabel,
+    setDeliveryLabel,
     customerProfile,
     firebaseUser,
     appliedCouponCode,
@@ -93,20 +96,24 @@ export const CheckoutPage: React.FC = () => {
 
   const [form, setForm] = useState<
     CheckoutFormInput & { areaVillage: string; landmark: string; instructions: string }
-  >({
-    fullName: customerProfile?.fullName || '',
-    mobile: customerProfile?.mobile || '',
-    email: customerProfile?.email || '',
-    division: 'Dhaka',
-    district: 'Dhaka',
-    upazila: '',
-    areaVillage: '',
-    fullAddress: '',
-    landmark: '',
-    instructions: '',
+  >(() => {
+    const initialZone = resolveDeliveryZone({ selectedZone: deliveryLabel });
+    return {
+      fullName: customerProfile?.fullName || '',
+      mobile: customerProfile?.mobile || '',
+      email: customerProfile?.email || '',
+      division: initialZone === 'inside-dhaka' ? 'Dhaka' : '',
+      district: initialZone === 'inside-dhaka' ? 'Dhaka' : '',
+      upazila: '',
+      areaVillage: '',
+      fullAddress: '',
+      landmark: '',
+      instructions: '',
+    };
   });
   const [autofilledNotice, setAutofilledNotice] = useState(false);
   const [mapsAutofilledNotice, setMapsAutofilledNotice] = useState(false);
+  const [zoneChangedNotice, setZoneChangedNotice] = useState<string | null>(null);
   const autofilledOnceRef = useRef(false);
 
   // Autofill empty fields when customerProfile finishes loading asynchronously after mount.
@@ -151,7 +158,11 @@ export const CheckoutPage: React.FC = () => {
     return found?.districts || [];
   }, [form.division]);
 
-  const zone = isInsideDhaka(form.division, form.district) ? 'inside-dhaka' : 'outside-dhaka';
+  const zone = resolveDeliveryZone({
+    selectedZone: deliveryLabel,
+    division: form.division,
+    district: form.district,
+  });
   const totals = calculateCartTotals(liveCart, zone, settings);
 
   // Fetch coupon definition once per applied code; re-evaluate locally whenever subtotal or language changes.
@@ -252,14 +263,62 @@ export const CheckoutPage: React.FC = () => {
     );
   }
 
-  const updateField = (key: keyof typeof form, value: string) => {
-    setForm((prev) => {
-      if (key === 'division') {
-        const nextDiv = BANGLADESH_DIVISIONS.find((d) => d.name === value);
-        return { ...prev, division: value, district: nextDiv?.districts[0] || '' };
-      }
-      return { ...prev, [key]: value };
+  const syncZoneForAddress = (nextDivision: string, nextDistrict: string) => {
+    if (!nextDivision.trim() || !nextDistrict.trim()) return;
+    const prevZone = resolveDeliveryZone({
+      selectedZone: deliveryLabel,
+      division: form.division,
+      district: form.district,
     });
+    const nextZone = resolveDeliveryZone({
+      selectedZone: deliveryLabel,
+      division: nextDivision,
+      district: nextDistrict,
+    });
+    setDeliveryLabel(deliveryZoneToLabel(nextZone));
+    if (nextZone !== prevZone) {
+      const nextRate =
+        nextZone === 'inside-dhaka'
+          ? settings.deliveryChargeInsideDhaka
+          : settings.deliveryChargeOutsideDhaka;
+      const zoneText =
+        nextZone === 'inside-dhaka'
+          ? lang === 'bn'
+            ? 'ঢাকার ভেতরে'
+            : 'Inside Dhaka'
+          : lang === 'bn'
+            ? 'ঢাকার বাইরে'
+            : 'Outside Dhaka';
+      setZoneChangedNotice(
+        lang === 'bn'
+          ? `আপনার নির্বাচিত জেলা অনুযায়ী ডেলিভারি এলাকা "${zoneText}" এবং চার্জ ${formatBDT(nextRate)} এ আপডেট হয়েছে।`
+          : `Based on your selected district, delivery zone updated to ${zoneText} (${formatBDT(nextRate)}).`
+      );
+    } else {
+      setZoneChangedNotice(null);
+    }
+  };
+
+  const updateField = (key: keyof typeof form, value: string) => {
+    if (key === 'division') {
+      const nextDiv = BANGLADESH_DIVISIONS.find((d) => d.name === value);
+      const nextDistrict = nextDiv?.districts[0] || '';
+      setForm((prev) => ({ ...prev, division: value, district: nextDistrict }));
+      if (value && nextDistrict) {
+        syncZoneForAddress(value, nextDistrict);
+      }
+      setErrors((prev) => ({ ...prev, division: undefined, district: undefined }));
+      return;
+    }
+    if (key === 'district') {
+      setForm((prev) => ({ ...prev, district: value }));
+      if (form.division && value) {
+        syncZoneForAddress(form.division, value);
+      }
+      setErrors((prev) => ({ ...prev, district: undefined }));
+      return;
+    }
+    setForm((prev) => ({ ...prev, [key]: value }));
     if (key in errors) {
       setErrors((prev) => ({ ...prev, [key]: undefined }));
     }
@@ -668,17 +727,25 @@ export const CheckoutPage: React.FC = () => {
                         <button
                           key={addr.id}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const nextDiv = addr.division || form.division;
+                            const nextDist = addr.district || form.district;
                             setForm((prev) => ({
                               ...prev,
                               fullName: addr.recipientName || prev.fullName,
                               mobile: addr.mobile || prev.mobile,
-                              division: addr.division || prev.division,
-                              district: addr.district || prev.district,
+                              division: nextDiv,
+                              district: nextDist,
                               upazila: addr.upazila || prev.upazila,
                               fullAddress: addr.fullAddress || prev.fullAddress,
-                            }))
-                          }
+                            }));
+                            syncZoneForAddress(nextDiv, nextDist);
+                            setErrors((prev) => ({
+                              ...prev,
+                              division: undefined,
+                              district: undefined,
+                            }));
+                          }}
                           className="h-9 px-3 rounded-full bg-white hover:bg-[#FFFBEB] border border-[#D5D9D9] hover:border-[#FA8900] text-xs font-bold text-[#131921] btn-press"
                         >
                           {t.checkout.useSavedAddr}: {addr.label}
@@ -694,29 +761,30 @@ export const CheckoutPage: React.FC = () => {
                     fallbackDivision={form.division}
                     fallbackDistrict={form.district}
                     onSelectAddress={(parsed: ParsedBangladeshAddress) => {
-                      setForm((prev) => {
-                        const matchedDiv =
-                          BANGLADESH_DIVISIONS.find((d) => d.name === parsed.division) ||
-                          BANGLADESH_DIVISIONS.find((d) => d.name === prev.division);
-                        const nextDivision = matchedDiv?.name || prev.division;
-                        const nextDistrict =
-                          matchedDiv && matchedDiv.districts.includes(parsed.district)
-                            ? parsed.district
-                            : matchedDiv?.districts.includes(prev.district)
-                            ? prev.district
-                            : matchedDiv?.districts[0] || prev.district;
-                        return {
-                          ...prev,
-                          division: nextDivision,
-                          district: nextDistrict,
-                          upazila: parsed.upazila || prev.upazila,
-                          areaVillage: parsed.areaVillage || prev.areaVillage,
-                          fullAddress: parsed.fullAddress.slice(0, 300) || prev.fullAddress,
-                          landmark: parsed.landmark ? parsed.landmark.slice(0, 120) : prev.landmark,
-                        };
-                      });
+                      const matchedDiv =
+                        BANGLADESH_DIVISIONS.find((d) => d.name === parsed.division) ||
+                        BANGLADESH_DIVISIONS.find((d) => d.name === form.division);
+                      const nextDivision = matchedDiv?.name || form.division;
+                      const nextDistrict =
+                        matchedDiv && matchedDiv.districts.includes(parsed.district)
+                          ? parsed.district
+                          : matchedDiv?.districts.includes(form.district)
+                          ? form.district
+                          : matchedDiv?.districts[0] || form.district;
+                      setForm((prev) => ({
+                        ...prev,
+                        division: nextDivision,
+                        district: nextDistrict,
+                        upazila: parsed.upazila || prev.upazila,
+                        areaVillage: parsed.areaVillage || prev.areaVillage,
+                        fullAddress: parsed.fullAddress.slice(0, 300) || prev.fullAddress,
+                        landmark: parsed.landmark ? parsed.landmark.slice(0, 120) : prev.landmark,
+                      }));
+                      syncZoneForAddress(nextDivision, nextDistrict);
                       setErrors((prev) => ({
                         ...prev,
+                        division: undefined,
+                        district: undefined,
                         upazila: undefined,
                         fullAddress: undefined,
                       }));
@@ -736,6 +804,42 @@ export const CheckoutPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#F0F9FF] border border-[#BAE6FD] text-xs text-[#0C4A6E]">
+                    <span>
+                      {lang === 'bn' ? 'নির্বাচিত ডেলিভারি এলাকা:' : 'Selected delivery zone:'}{' '}
+                      <strong>
+                        {zone === 'inside-dhaka' ? t.tracking.insideDhaka : t.tracking.outsideDhaka}
+                      </strong>{' '}
+                      <span className="tabular-nums font-bold">({formatBDT(totals.deliveryCharge)})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextZone = zone === 'inside-dhaka' ? 'outside-dhaka' : 'inside-dhaka';
+                        setDeliveryLabel(deliveryZoneToLabel(nextZone));
+                        setZoneChangedNotice(null);
+                        if (nextZone === 'inside-dhaka') {
+                          setForm((prev) => ({ ...prev, division: 'Dhaka', district: 'Dhaka' }));
+                          setErrors((prev) => ({ ...prev, division: undefined, district: undefined }));
+                        } else if (form.division === 'Dhaka' && form.district === 'Dhaka') {
+                          setForm((prev) => ({ ...prev, division: '', district: '' }));
+                        }
+                      }}
+                      className="font-bold text-[#007185] hover:underline cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'এলাকা পরিবর্তন করুন' : 'Switch zone'}
+                    </button>
+                  </div>
+
+                  {zoneChangedNotice && (
+                    <div
+                      role="status"
+                      className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs text-[#92400E] font-medium"
+                    >
+                      {zoneChangedNotice}
+                    </div>
+                  )}
+
                   <div>
                     <label htmlFor="chk-division" className="block text-xs font-bold text-[#0F1111] mb-1.5">
                       {t.checkout.division}
@@ -744,14 +848,20 @@ export const CheckoutPage: React.FC = () => {
                       id="chk-division"
                       value={form.division}
                       onChange={(e) => updateField('division', e.target.value)}
-                      className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] bg-white text-sm"
+                      className={`w-full h-11 px-3 rounded-lg border bg-white text-sm ${
+                        errors.division ? 'border-red-500' : 'border-[#D5D9D9]'
+                      }`}
                     >
+                      <option value="">
+                        {lang === 'bn' ? 'বিভাগ নির্বাচন করুন' : 'Select division'}
+                      </option>
                       {BANGLADESH_DIVISIONS.map((d) => (
                         <option key={d.name} value={d.name}>
                           {d.name}
                         </option>
                       ))}
                     </select>
+                    {errors.division && <p className="text-xs text-red-600 mt-1">{errors.division}</p>}
                   </div>
 
                   <div>
@@ -762,14 +872,20 @@ export const CheckoutPage: React.FC = () => {
                       id="chk-district"
                       value={form.district}
                       onChange={(e) => updateField('district', e.target.value)}
-                      className="w-full h-11 px-3 rounded-lg border border-[#D5D9D9] bg-white text-sm"
+                      className={`w-full h-11 px-3 rounded-lg border bg-white text-sm ${
+                        errors.district ? 'border-red-500' : 'border-[#D5D9D9]'
+                      }`}
                     >
+                      <option value="">
+                        {lang === 'bn' ? 'জেলা নির্বাচন করুন' : 'Select district'}
+                      </option>
                       {districts.map((dist) => (
                         <option key={dist} value={dist}>
                           {dist}
                         </option>
                       ))}
                     </select>
+                    {errors.district && <p className="text-xs text-red-600 mt-1">{errors.district}</p>}
                   </div>
 
                   <div>
@@ -977,10 +1093,10 @@ export const CheckoutPage: React.FC = () => {
           {/* Coupon Input */}
           <div className="rounded-xl border border-dashed border-[#FA8900] bg-[#FFFBEB] p-3 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-[#92400E]">
-              <span className="flex items-center gap-1.5">
+              <label htmlFor="chk-coupon" className="flex items-center gap-1.5 cursor-pointer">
                 <Tag className="w-3.5 h-3.5 text-[#FA8900]" />
                 {t.cart.haveCoupon}
-              </span>
+              </label>
               {activeCoupon && (
                 <button
                   type="button"
@@ -998,6 +1114,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
             <div className="flex items-stretch gap-2">
               <input
+                id="chk-coupon"
                 type="text"
                 value={couponInput}
                 onChange={(e) => {
@@ -1005,7 +1122,7 @@ export const CheckoutPage: React.FC = () => {
                   setCouponError('');
                 }}
                 placeholder={t.cart.couponPlaceholder}
-                className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold text-[#0F1111] focus:outline-none"
+                className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-[#FDBA74] bg-white text-xs font-mono font-bold placeholder:font-sans placeholder:font-normal text-[#0F1111] focus:outline-none"
               />
               <button
                 type="button"
@@ -1027,13 +1144,13 @@ export const CheckoutPage: React.FC = () => {
 
           <div className="border-t border-[#E5E7EB] pt-4 space-y-2 text-sm">
             <div className="flex justify-between text-[#374151]">
-              <span>{t.cart.subtotal}</span>
+              <span>{lang === 'bn' ? 'পণ্যের মোট মূল্য' : t.cart.subtotal}</span>
               <span className="tabular-nums font-semibold text-[#0F1111]">{formatBDT(totals.subtotal)}</span>
             </div>
             {activeCoupon && (
               <div className="flex justify-between text-[#007600] font-semibold">
                 <span>
-                  {t.cart.couponLabel} ({activeCoupon.code})
+                  {lang === 'bn' ? 'ডিসকাউন্ট' : t.cart.couponLabel} ({activeCoupon.code})
                 </span>
                 <span className="tabular-nums">-{formatBDT(activeCoupon.discountAmount)}</span>
               </div>
@@ -1041,7 +1158,7 @@ export const CheckoutPage: React.FC = () => {
             <div className="flex justify-between items-start gap-2 text-[#374151]">
               <div>
                 <span>
-                  {t.cart.estDelivery} (
+                  {lang === 'bn' ? 'ডেলিভারি চার্জ' : t.cart.estDelivery} (
                   {zone === 'inside-dhaka' ? t.tracking.insideDhaka : t.tracking.outsideDhaka})
                 </span>
                 {settings.deliveryRatesConfirmed === false && (
@@ -1051,7 +1168,7 @@ export const CheckoutPage: React.FC = () => {
                 )}
               </div>
               <span className="tabular-nums font-semibold text-[#0F1111]">
-                {totals.deliveryCharge === 0 ? t.common.free : formatBDT(totals.deliveryCharge)}
+                {formatBDT(totals.deliveryCharge)}
               </span>
             </div>
           </div>
@@ -1059,7 +1176,7 @@ export const CheckoutPage: React.FC = () => {
           <div className="border-t border-[#D5D9D9] pt-4 space-y-2">
             <div className="flex justify-between items-baseline">
               <span className="font-bold text-[#0F1111]">
-                {lang === 'bn' ? 'মোট অর্ডার মূল্য' : 'Total order amount'}
+                {lang === 'bn' ? 'সর্বমোট' : 'Total order amount'}
               </span>
               <span className="font-display text-2xl font-extrabold text-[#B12704] tabular-nums">
                 {formatBDT(payableTotal)}
@@ -1070,12 +1187,14 @@ export const CheckoutPage: React.FC = () => {
               className="rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] px-3.5 py-2.5 space-y-1 text-xs"
             >
               <div className="flex justify-between items-center text-[#166534]">
-                <span className="font-semibold">{lang === 'bn' ? 'এখন পরিশোধ' : 'Pay now'}</span>
+                <span className="font-semibold">
+                  {lang === 'bn' ? 'এখন পরিশোধ করতে হবে' : 'Pay now'}
+                </span>
                 <span className="font-extrabold tabular-nums">{formatBDT(0)}</span>
               </div>
               <div className="flex justify-between items-center text-[#0F172A]">
                 <span className="font-semibold">
-                  {lang === 'bn' ? 'ডেলিভারিতে পরিশোধ (COD)' : 'Pay on delivery (COD)'}
+                  {lang === 'bn' ? 'পণ্য হাতে পেয়ে পরিশোধ করবেন' : 'Pay on delivery (COD)'}
                 </span>
                 <span className="font-extrabold tabular-nums">{formatBDT(payableTotal)}</span>
               </div>

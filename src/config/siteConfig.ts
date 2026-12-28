@@ -108,3 +108,66 @@ export function getDisplayCopyrightYear(): number {
   const current = new Date().getFullYear();
   return Math.max(SITE_CONFIG.initialCopyrightYear, current);
 }
+
+const GENERIC_SOCIAL_HOSTS = new Set([
+  'facebook.com',
+  'www.facebook.com',
+  'm.facebook.com',
+  'instagram.com',
+  'www.instagram.com',
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'tiktok.com',
+  'www.tiktok.com',
+]);
+
+/**
+ * Validates that a social profile URL uses HTTPS and points to a specific account/page path,
+ * never a generic platform homepage (e.g. `https://instagram.com/`).
+ */
+export function isOfficialSocialProfileUrl(url: string | undefined | null): boolean {
+  const raw = String(url ?? '').trim();
+  if (!raw || raw.length > 2000) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.replace(/\/+$/, '');
+  if (GENERIC_SOCIAL_HOSTS.has(host) && path === '') {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Returns only verified, non-placeholder social links with optional owner overrides.
+ * Generic platform homepages are strictly omitted from public UI.
+ */
+export function getPublicSocialLinks(
+  overrides?: Partial<Record<'facebook' | 'instagram' | 'youtube' | 'tiktok', string>>
+): SocialLinkItem[] {
+  const result: SocialLinkItem[] = [];
+  for (const item of SITE_CONFIG.socialLinks) {
+    if (item.id === 'facebook' || item.id === 'instagram' || item.id === 'youtube' || item.id === 'tiktok') {
+      const overrideUrl = overrides?.[item.id]?.trim();
+      if (overrideUrl && isOfficialSocialProfileUrl(overrideUrl)) {
+        result.push({ ...item, href: overrideUrl, external: true, isPlaceholder: false });
+        continue;
+      }
+      if (!item.isPlaceholder && isOfficialSocialProfileUrl(item.href)) {
+        result.push(item);
+      }
+      continue;
+    }
+    if (!item.isPlaceholder && isOfficialSocialProfileUrl(item.href)) {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
