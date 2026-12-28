@@ -1,9 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Filter, Search, SlidersHorizontal, Sparkles, Tag, X } from 'lucide-react';
+import { Filter, Search, SlidersHorizontal, Snowflake, Sparkles, Tag, X } from 'lucide-react';
 import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { buildCanonicalUrl, buildCategorySeo, DEFAULT_OG_IMAGE_PATH, toAbsoluteUrl } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
+import { CategoryVisual } from '../components/CategoryVisual';
+import {
+  getCategoryBannerSubtitle,
+  getCategoryDescription,
+  getCategoryGroup,
+  getCategorySubcategories,
+  getCategoryTitle,
+  getSeasonLabel,
+} from '../config/categoryCatalog';
 import {
   calculateDiscountPercent,
   filterAndSortProducts,
@@ -36,6 +45,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
   const [sortBy, setSortBy] = useState<ProductSortOption>('featured');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [dirQuery, setDirQuery] = useState('');
+  const [dirFilter, setDirFilter] = useState<
+    'all' | 'trending' | 'fashion' | 'home' | 'tech' | 'care' | 'lifestyle' | 'offseason'
+  >('all');
 
   useEffect(() => {
     setLocalQuery(initialQuery);
@@ -55,7 +68,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
       : mode === 'wishlist'
         ? t.nav.myWishlist
         : activeCategory
-          ? activeCategory.name
+          ? getCategoryTitle(activeCategory, lang)
           : effectiveCatSlug === 'fashion'
             ? lang === 'bn'
               ? 'ফ্যাশন ও পোশাক'
@@ -228,80 +241,293 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
   };
 
   if (mode === 'categories-dir') {
+    const dirFilters: Array<{
+      key: typeof dirFilter;
+      label: string;
+    }> = [
+      { key: 'all', label: lang === 'bn' ? 'সবগুলো' : 'All' },
+      { key: 'trending', label: lang === 'bn' ? 'উইন্টার ও নিউ ইয়ার ট্রেন্ডিং' : 'Winter & New Year Trending' },
+      { key: 'fashion', label: lang === 'bn' ? 'ফ্যাশন ও পোশাক' : 'Fashion & Apparel' },
+      { key: 'home', label: lang === 'bn' ? 'ঘর, কিচেন ও অ্যাপ্লায়েন্স' : 'Home & Appliances' },
+      { key: 'tech', label: lang === 'bn' ? 'টেক ও গ্যাজেট' : 'Tech & Gadgets' },
+      { key: 'care', label: lang === 'bn' ? 'বিউটি ও কেয়ার' : 'Beauty & Care' },
+      { key: 'lifestyle', label: lang === 'bn' ? 'গ্রোসারি, গিফট ও লাইফস্টাইল' : 'Grocery & Lifestyle' },
+      { key: 'offseason', label: lang === 'bn' ? 'গ্রীষ্ম ও বর্ষা' : 'Off-Season' },
+    ];
+
+    const matchesFilter = (cat: (typeof categories)[number]) => {
+      switch (dirFilter) {
+        case 'trending':
+          return Boolean(cat.trending) || cat.season === 'winter' || cat.season === 'new-year';
+        case 'fashion':
+          return cat.parentGroup === 'Apparel' || cat.slug === 'footwear' || cat.slug === 'ladies-bags' || cat.slug === 'jewelry-eyewear';
+        case 'home':
+          return cat.parentGroup === 'Home' || cat.parentGroup === 'Auto & Tools';
+        case 'tech':
+          return cat.parentGroup === 'Tech';
+        case 'care':
+          return cat.parentGroup === 'Care';
+        case 'lifestyle':
+          return (
+            cat.parentGroup === 'Grocery' ||
+            cat.parentGroup === 'Lifestyle' ||
+            cat.parentGroup === 'Books & Digital' ||
+            cat.parentGroup === 'Kids & Family' ||
+            cat.parentGroup === 'Accessories'
+          );
+        case 'offseason':
+          return cat.season === 'summer' || cat.season === 'monsoon' || cat.parentGroup === 'Seasonal';
+        default:
+          return true;
+      }
+    };
+
+    const qLower = dirQuery.trim().toLowerCase();
+    const visibleCats = categories.filter((cat) => {
+      if (!matchesFilter(cat)) return false;
+      if (!qLower) return true;
+      const haystack = [
+        cat.name,
+        cat.nameBn || '',
+        cat.description,
+        cat.descriptionBn || '',
+        cat.parentGroup,
+        cat.parentGroupBn || '',
+        cat.slug,
+        ...(cat.subcategories || []),
+        ...(cat.subcategoriesBn || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(qLower);
+    });
+
+    const showSplit = dirFilter === 'all' && !qLower;
+    const trendingCats = showSplit
+      ? visibleCats.filter((c) => c.trending || c.season === 'winter' || c.season === 'new-year')
+      : [];
+    const trendingIds = new Set(trendingCats.map((c) => c.id));
+    const regularCats = showSplit ? visibleCats.filter((c) => !trendingIds.has(c.id)) : visibleCats;
+
+    const renderCategoryCard = (cat: (typeof categories)[number]) => {
+      const count = products.filter((p) => p.categorySlug === cat.slug).length;
+      const title = getCategoryTitle(cat, lang);
+      const description = getCategoryDescription(cat, lang);
+      const group = getCategoryGroup(cat, lang);
+      const subs = getCategorySubcategories(cat, lang).slice(0, 4);
+      const isSeasonalHot = cat.season === 'winter' || cat.season === 'new-year';
+
+      return (
+        <button
+          key={cat.id}
+          type="button"
+          onClick={() => navigate(`/category/${cat.slug}`)}
+          className="group text-left bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#60A5FA] overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(15,23,42,0.08)] cursor-pointer"
+        >
+          <div className="w-full">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EEF2F7]">
+              <CategoryVisual
+                slug={cat.slug}
+                title={title}
+                imageUrl={cat.imageUrl}
+                parentGroup={group}
+                className="w-full h-full"
+              />
+            </div>
+            <div className="p-4 sm:p-5">
+              <p className="text-[11px] font-medium text-[#64748B] flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mb-1.5">
+                <span>{group}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {lang === 'bn' ? `${count}টি পণ্য` : `${count} ${count === 1 ? 'item' : 'items'}`}
+                </span>
+                {isSeasonalHot && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#0B5FD7] font-semibold">
+                      {getSeasonLabel(cat.season, lang)}
+                    </span>
+                  </>
+                )}
+              </p>
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#0F172A] group-hover:text-[#0B5FD7] transition-colors leading-snug mb-1.5">
+                {title}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed line-clamp-2 mb-3">
+                {description}
+              </p>
+              {subs.length > 0 && (
+                <p className="text-[11px] text-[#64748B] line-clamp-1">
+                  {subs.join(' · ')}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="px-4 sm:px-5 pb-4 pt-1 flex items-center justify-between text-xs font-semibold text-[#1D4ED8]">
+            <span>{lang === 'bn' ? 'ক্যাটাগরি দেখুন' : 'Explore category'}</span>
+            <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+          </div>
+        </button>
+      );
+    };
+
     return (
-      <main className="max-w-[1380px] mx-auto px-4 lg:px-6 py-10">
-        <div className="mb-8">
+      <main className="max-w-[1380px] mx-auto px-4 lg:px-6 py-8 sm:py-10">
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 sm:p-8 mb-7">
           <nav aria-label="Breadcrumb" className="text-xs text-[#64748B] mb-2 flex items-center gap-1.5">
-            <button type="button" onClick={() => navigate('/')} className="hover:text-[#1D4ED8] hover:underline">
+            <button type="button" onClick={() => navigate('/')} className="hover:text-[#1D4ED8] hover:underline cursor-pointer">
               {t.nav.home}
             </button>
             <span>/</span>
             <span className="text-[#0F172A] font-medium">{t.nav.allCategories}</span>
           </nav>
-          <h1 className="font-display text-3xl font-bold text-[#0F172A] tracking-tight">
-            {t.nav.allCategories}
-          </h1>
-          <p className="text-sm text-[#475569] mt-2 max-w-2xl">
-            {lang === 'bn'
-              ? `আমাদের বাংলাদেশের মার্কেটপ্লেসে মোট ${categories.length}টি ক্যাটাগরি দেখুন।`
-              : `Browse all ${categories.length} departments available across our Bangladesh marketplace catalog.`}
-          </p>
-          <div className="flex flex-wrap gap-2 mt-4">
-            <button
-              type="button"
-              onClick={() => navigate('/collections')}
-              className="h-9 px-4 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold cursor-pointer"
-            >
-              {lang === 'bn' ? 'সব কালেকশন ব্রাউজ করুন' : 'Browse All Collections'}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/deals')}
-              className="h-9 px-4 rounded-lg border border-[#CBD5E1] bg-white hover:border-[#0F172A] text-[#0F172A] text-xs font-bold cursor-pointer"
-            >
-              {lang === 'bn' ? 'সক্রিয় অফার ও ডিলস' : 'View Active Deals'}
-            </button>
+
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div>
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+                {t.nav.allCategories}
+              </h1>
+              <p className="text-sm text-[#475569] mt-2 max-w-2xl leading-relaxed">
+                {lang === 'bn'
+                  ? `ডিসেম্বর ২০২৬ শীত মৌসুম ও নিউ ইয়ার ২০২৭ উপলক্ষে বাংলাদেশের চাহিদা অনুযায়ী সাজানো মোট ${categories.length}টি ক্যাটাগরি। প্রতিটি ক্যাটাগরিতে ছবি, বিবরণ ও সাব-ক্যাটাগরি দেখে সহজেই পছন্দের পণ্য খুঁজুন।`
+                  : `Browse all ${categories.length} departments prioritized for Bangladesh Winter 2026 & New Year 2027 — complete with visuals, descriptions, and Cash on Delivery nationwide.`}
+              </p>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <button
+                  type="button"
+                  onClick={() => navigate('/collections')}
+                  className="h-9 px-4 rounded-lg bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-bold cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সব কালেকশন ব্রাউজ করুন' : 'Browse All Collections'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/deals')}
+                  className="h-9 px-4 rounded-lg border border-[#CBD5E1] bg-white hover:border-[#0F172A] text-[#0F172A] text-xs font-bold cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সক্রিয় অফার ও ডিলস' : 'View Active Deals'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center h-11 bg-[#F4F6FA] border border-[#CBD5E1] rounded-xl px-3.5 gap-2.5 w-full lg:w-80 focus-within:border-[#1D4ED8] focus-within:bg-white">
+              <Search className="w-4 h-4 text-[#64748B] shrink-0" />
+              <input
+                type="search"
+                value={dirQuery}
+                onChange={(e) => setDirQuery(e.target.value)}
+                aria-label={lang === 'bn' ? 'ক্যাটাগরি খুঁজুন' : 'Search categories'}
+                placeholder={lang === 'bn' ? 'ক্যাটাগরি খুঁজুন (যেমন: শীত, শাড়ি, কিডস)...' : 'Search categories...'}
+                className="bg-transparent text-sm text-[#0F172A] focus:outline-none w-full"
+              />
+              {dirQuery && (
+                <button
+                  type="button"
+                  onClick={() => setDirQuery('')}
+                  aria-label="Clear category search"
+                  className="text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-5 pt-4 border-t border-[#F1F5F9] flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {dirFilters.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setDirFilter(f.key)}
+                className={`h-8 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                  dirFilter === f.key
+                    ? 'bg-[#0B192C] border-[#0B192C] text-white'
+                    : 'bg-white border-[#CBD5E1] text-[#334155] hover:border-[#0B5FD7] hover:text-[#0B5FD7]'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {categories.map((cat) => {
-            const count = products.filter((p) => p.categorySlug === cat.slug).length;
-            return (
-              <div
-                key={cat.id}
-                className="bg-white rounded-xl border border-[#E2E8F0] hover:border-[#BFDBFE] p-6 flex flex-col justify-between transition-colors"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] mb-2">
-                    <span>{cat.parentGroup}</span>
-                    <span className="tabular-nums">
-                      {lang === 'bn' ? `${count}টি পণ্য` : `${count} ${count === 1 ? 'item' : 'items'}`}
+        {visibleCats.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-12 text-center space-y-3">
+            <h2 className="font-display text-lg font-bold text-[#0F172A]">
+              {lang === 'bn' ? 'কোনো ক্যাটাগরি পাওয়া যায়নি' : 'No matching categories found'}
+            </h2>
+            <p className="text-sm text-[#64748B]">
+              {lang === 'bn' ? 'অন্য কোনো শব্দ দিয়ে খুঁজুন অথবা সব ক্যাটাগরি দেখুন।' : 'Try a different keyword or reset the filter.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setDirQuery('');
+                setDirFilter('all');
+              }}
+              className="h-9 px-4 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+            >
+              {lang === 'bn' ? 'সব ক্যাটাগরি দেখুন' : 'Show All Categories'}
+            </button>
+          </div>
+        ) : showSplit ? (
+          <div className="space-y-10">
+            {trendingCats.length > 0 && (
+              <section>
+                <div className="flex items-end justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-[#0A2247] to-[#1D4ED8] text-[#FFD24C] shrink-0">
+                      <Snowflake className="w-4 h-4" />
                     </span>
+                    <div>
+                      <h2 className="font-display text-xl font-extrabold text-[#0F172A] tracking-tight">
+                        {lang === 'bn'
+                          ? 'উইন্টার ২০২৬ ও নিউ ইয়ার ২০২৭ ট্রেন্ডিং'
+                          : 'Trending for Winter 2026 & New Year 2027'}
+                      </h2>
+                      <p className="text-xs text-[#64748B]">
+                        {lang === 'bn'
+                          ? 'এই মুহূর্তে সবচেয়ে বেশি চাহিদাসম্পন্ন বিভাগগুলো সবার সামনে সাজানো হয়েছে।'
+                          : 'High-demand seasonal departments placed right up front.'}
+                      </p>
+                    </div>
                   </div>
-                  <h2 className="font-display text-lg font-bold text-[#0F172A] mb-1.5">
-                    {cat.name}
-                  </h2>
-                  <p className="text-sm text-[#475569] leading-relaxed mb-4">
-                    {cat.description}
-                  </p>
-                  {cat.subcategories.length > 0 && (
-                    <p className="text-xs text-[#64748B] mb-5">
-                      {cat.subcategories.join(' · ')}
-                    </p>
-                  )}
+                  <span className="text-xs font-medium text-[#64748B] tabular-nums shrink-0">
+                    {lang === 'bn' ? `${trendingCats.length}টি বিভাগ` : `${trendingCats.length} departments`}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/category/${cat.slug}`)}
-                  className="self-start text-sm font-semibold text-[#1D4ED8] hover:underline"
-                >
-                  {lang === 'bn' ? `${cat.name} দেখুন` : `Browse ${cat.name}`}
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {trendingCats.map(renderCategoryCard)}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <div className="flex items-end justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="font-display text-xl font-extrabold text-[#0F172A] tracking-tight">
+                    {lang === 'bn' ? 'অন্যান্য সকল ক্যাটাগরি' : 'More Departments'}
+                  </h2>
+                  <p className="text-xs text-[#64748B]">
+                    {lang === 'bn'
+                      ? 'দৈনন্দিন প্রয়োজনীয়, বিউটি, টেক, অর্গানিক ফুড, স্পোর্টস ও অফ-সিজন বিভাগসমূহ।'
+                      : 'Everyday essentials, beauty, tech, organic grocery, lifestyle, and off-season picks.'}
+                  </p>
+                </div>
+                <span className="text-xs font-medium text-[#64748B] tabular-nums shrink-0">
+                  {lang === 'bn' ? `${regularCats.length}টি বিভাগ` : `${regularCats.length} departments`}
+                </span>
               </div>
-            );
-          })}
-        </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                {regularCats.map(renderCategoryCard)}
+              </div>
+            </section>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            {regularCats.map(renderCategoryCard)}
+          </div>
+        )}
       </main>
     );
   }
@@ -310,29 +536,56 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
     <main className="max-w-[1380px] mx-auto px-4 lg:px-6 py-8">
       {/* Category / Search Banner */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 lg:p-8 mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs text-[#64748B] mb-1">
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="hover:text-[#1D4ED8]"
-            >
-              {t.nav.home}
-            </button>
-            <span className="mx-1.5">/</span>
-            <span>{pageTitle}</span>
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
-            {pageTitle}
-          </h1>
-          <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
-            {activeCategory?.bannerSubtitle ||
-              (mode === 'wishlist'
-                ? lang === 'bn'
-                  ? 'পরবর্তীতে দ্রুত দেখার জন্য আপনার ব্রাউজারে সংরক্ষিত পণ্যসমূহ।'
-                  : 'Products saved in your browser for quick access later.'
-                : `${filteredProducts.length} ${t.catalog.resultsFound}. ${t.catalog.manualVerifyNote}`)}
-          </p>
+        <div className="flex items-start gap-4">
+          {activeCategory && (
+            <div className="hidden sm:block w-24 h-[72px] rounded-xl overflow-hidden border border-[#E2E8F0] shrink-0">
+              <CategoryVisual
+                slug={activeCategory.slug}
+                title={getCategoryTitle(activeCategory, lang)}
+                imageUrl={activeCategory.imageUrl}
+                parentGroup={getCategoryGroup(activeCategory, lang)}
+                compact
+                className="w-full h-full"
+              />
+            </div>
+          )}
+          <div>
+            <p className="text-xs text-[#64748B] mb-1">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="hover:text-[#1D4ED8]"
+              >
+                {t.nav.home}
+              </button>
+              <span className="mx-1.5">/</span>
+              {mode === 'category' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/categories')}
+                    className="hover:text-[#1D4ED8]"
+                  >
+                    {t.nav.allCategories}
+                  </button>
+                  <span className="mx-1.5">/</span>
+                </>
+              )}
+              <span>{pageTitle}</span>
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+              {pageTitle}
+            </h1>
+            <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
+              {activeCategory
+                ? getCategoryBannerSubtitle(activeCategory, lang)
+                : mode === 'wishlist'
+                  ? lang === 'bn'
+                    ? 'পরবর্তীতে দ্রুত দেখার জন্য আপনার ব্রাউজারে সংরক্ষিত পণ্যসমূহ।'
+                    : 'Products saved in your browser for quick access later.'
+                  : `${filteredProducts.length} ${t.catalog.resultsFound}. ${t.catalog.manualVerifyNote}`}
+            </p>
+          </div>
         </div>
 
         {/* Search within page + Sort */}
@@ -433,7 +686,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               }}
               className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:border-[#0F172A] cursor-pointer"
             >
-              <span>{activeCategory?.name || effectiveCatSlug}</span>
+              <span>{activeCategory ? getCategoryTitle(activeCategory, lang) : effectiveCatSlug}</span>
               <X className="w-3 h-3" />
             </button>
           )}
@@ -507,8 +760,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
             { label: lang === 'bn' ? 'আজকের অফার' : 'Deals', to: '/search?tag=deal', active: initialTag === 'deal' },
             { label: lang === 'bn' ? 'সেরা বিক্রিত' : 'Best Sellers', to: '/search?tag=bestseller', active: initialTag === 'bestseller' },
             { label: lang === 'bn' ? 'নতুন পণ্য' : 'New Arrivals', to: '/search?tag=new', active: initialTag === 'new' },
-            ...categories.slice(0, 5).map((cat) => ({
-              label: cat.name,
+            ...categories.slice(0, 6).map((cat) => ({
+              label: getCategoryTitle(cat, lang),
               to: `/category/${cat.slug}`,
               active: effectiveCatSlug === cat.slug,
             })),
@@ -582,7 +835,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                       : 'text-[#475569] hover:text-[#1D4ED8]'
                   }`}
                 >
-                  {cat.name}
+                  {getCategoryTitle(cat, lang)}
                 </button>
               ))}
             </div>

@@ -14,6 +14,7 @@ import {
   sanitizePublicDealCampaign,
 } from '../../src/utils/merchandising';
 import { isPubliclyVisibleProduct } from '../../src/utils/productValidation';
+import { mergeCategoriesWithCatalog } from '../../src/config/categoryCatalog';
 
 /**
  * Unauthenticated, zero-privilege public catalog loader using the Firestore REST API.
@@ -254,17 +255,46 @@ export function sanitizePublicCategory(id: string, raw: Record<string, unknown>)
   const slug = typeof raw.slug === 'string' && raw.slug.trim() ? raw.slug.trim() : id;
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   if (!name || slug === 'ebooks') return null;
+  const rawImg = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '';
+  const validSeason =
+    raw.season === 'winter' ||
+    raw.season === 'new-year' ||
+    raw.season === 'all-season' ||
+    raw.season === 'summer' ||
+    raw.season === 'monsoon' ||
+    raw.season === 'festive'
+      ? raw.season
+      : undefined;
   return {
     id,
     slug,
     name,
+    ...(typeof raw.nameBn === 'string' && raw.nameBn.trim() ? { nameBn: raw.nameBn.trim() } : {}),
     description: typeof raw.description === 'string' ? raw.description.trim() : '',
+    ...(typeof raw.descriptionBn === 'string' && raw.descriptionBn.trim()
+      ? { descriptionBn: raw.descriptionBn.trim() }
+      : {}),
     parentGroup: typeof raw.parentGroup === 'string' ? raw.parentGroup.trim() : 'General',
+    ...(typeof raw.parentGroupBn === 'string' && raw.parentGroupBn.trim()
+      ? { parentGroupBn: raw.parentGroupBn.trim() }
+      : {}),
     subcategories: Array.isArray(raw.subcategories)
       ? raw.subcategories.map((s) => String(s)).slice(0, 20)
       : [],
+    ...(Array.isArray(raw.subcategoriesBn)
+      ? { subcategoriesBn: raw.subcategoriesBn.map((s) => String(s)).filter(Boolean).slice(0, 20) }
+      : {}),
     featured: Boolean(raw.featured),
+    ...(typeof raw.trending === 'boolean' ? { trending: raw.trending } : {}),
+    ...(validSeason ? { season: validSeason } : {}),
+    ...(typeof raw.displayOrder === 'number' && Number.isFinite(raw.displayOrder)
+      ? { displayOrder: raw.displayOrder }
+      : {}),
+    ...(rawImg && isSafePublicImageUrl(rawImg) ? { imageUrl: rawImg } : {}),
     bannerSubtitle: typeof raw.bannerSubtitle === 'string' ? raw.bannerSubtitle.trim() : '',
+    ...(typeof raw.bannerSubtitleBn === 'string' && raw.bannerSubtitleBn.trim()
+      ? { bannerSubtitleBn: raw.bannerSubtitleBn.trim() }
+      : {}),
     isArchived: false,
     ...(typeof raw.seoTitle === 'string' && raw.seoTitle.trim()
       ? { seoTitle: raw.seoTitle.trim().slice(0, 120) }
@@ -557,9 +587,17 @@ export function createFirestorePublicCatalogLoader(options: {
       .map((row) => sanitizePublicProduct(row.id, row.data))
       .filter((p): p is PublicProduct => Boolean(p));
 
-    const categories = catRows
+    const rawCategories = catRows
       .map((row) => sanitizePublicCategory(row.id, row.data))
       .filter((c): c is Category => Boolean(c));
+    const archivedSlugs = new Set(
+      catRows
+        .filter((row) => row.data.isArchived === true)
+        .map((row) => (typeof row.data.slug === 'string' ? row.data.slug.trim() : row.id))
+    );
+    const categories = mergeCategoriesWithCatalog(rawCategories).filter(
+      (cat) => !archivedSlugs.has(cat.slug)
+    );
 
     const blogPosts = blogRows
       .map((row) => sanitizePublicBlogPost(row.id, row.data))

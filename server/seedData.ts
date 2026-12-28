@@ -5,6 +5,7 @@ import type {
   CouponItem,
   StoreSettings,
 } from '../src/types/commerce';
+import { CATEGORY_CATALOG } from '../src/config/categoryCatalog';
 
 export const IMG_MENS_FASHION = '/src/assets/images/prod_fashion_mens_1797880337027.jpg';
 export const IMG_WOMENS_FASHION = '/src/assets/images/prod_fashion_womens_1797880335944.jpg';
@@ -42,140 +43,19 @@ export const INITIAL_SETTINGS: StoreSettings = {
   isEmailVerified: true,
 };
 
-export const INITIAL_CATEGORIES: Category[] = [
-  {
-    id: 'cat-fashion',
-    slug: 'fashion-clothing',
-    name: 'Fashion & Clothing',
-    description: 'Breathable everyday staples and seasonal essentials tailored for Bangladesh.',
-    parentGroup: 'Apparel',
-    subcategories: ['Linen Wear', 'Casual Shirts', 'Seasonal Layering', 'Winter Collection', 'Summer Fashion'],
-    featured: true,
-    bannerSubtitle: 'Refined fabrics and versatile silhouettes for daily wear.',
-  },
-  {
-    id: 'cat-mens',
-    slug: 'mens-fashion',
-    name: "Men's Fashion",
-    description: 'Tailored linen shirts, cotton trousers, and sharp smart-casual pieces.',
-    parentGroup: 'Apparel',
-    subcategories: ['Polo & T-shirt', 'Panjabi', 'Shirts', 'Trousers', 'Smart Casual'],
-    featured: true,
-    bannerSubtitle: 'Clean cuts built for warm weather and structured comfort.',
-  },
-  {
-    id: 'cat-womens',
-    slug: 'womens-fashion',
-    name: "Women's Fashion",
-    description: 'Cotton-silk scarves, tailored tunics, and contemporary wardrobe staples.',
-    parentGroup: 'Apparel',
-    subcategories: ['Three Piece', 'Saree', 'Tunics', 'Scarves & Shawls', 'Everyday Essentials'],
-    featured: true,
-    bannerSubtitle: 'Airy weaves with timeless neutral and slate-blue tones.',
-  },
-  {
-    id: 'cat-beauty',
-    slug: 'beauty-personal-care',
-    name: 'Beauty & Personal Care',
-    description: 'Minimalist daily skincare, botanical serums, and gentle grooming care.',
-    parentGroup: 'Care',
-    subcategories: ['Serums', 'Cleansers', 'Daily Hydration'],
-    featured: true,
-    bannerSubtitle: 'Simple, balanced routines crafted for everyday clarity.',
-  },
-  {
-    id: 'cat-electronics',
-    slug: 'electronics',
-    name: 'Electronics',
-    description: 'Wireless audio, everyday tech hardware, and clean workspace devices.',
-    parentGroup: 'Tech',
-    subcategories: ['Headphones', 'Earbuds', 'Workspace Audio'],
-    featured: true,
-    bannerSubtitle: 'Reliable acoustic hardware designed for focused listening.',
-  },
-  {
-    id: 'cat-mobile',
-    slug: 'mobile-accessories',
-    name: 'Mobile Accessories',
-    description: 'Fast charging adapters, braided cables, and protective carry essentials.',
-    parentGroup: 'Tech',
-    subcategories: ['Chargers', 'Braided Cables', 'Phone Stands'],
-    featured: false,
-    bannerSubtitle: 'Durable everyday add-ons built to protect and power your devices.',
-  },
-  {
-    id: 'cat-home',
-    slug: 'home-living',
-    name: 'Home & Living',
-    description: 'Minimalist oak trays, ceramic vessels, and calm living room accents.',
-    parentGroup: 'Home',
-    subcategories: ['Bedsheets', 'Serving Trays', 'Ceramics', 'Desk Organization'],
-    featured: true,
-    bannerSubtitle: 'Quiet functional objects that elevate everyday spaces.',
-  },
-  {
-    id: 'cat-kitchen',
-    slug: 'kitchen-dining',
-    name: 'Kitchen & Dining',
-    description: 'Pour-over coffee sets, insulated steel tumblers, and stoneware pieces.',
-    parentGroup: 'Home',
-    subcategories: ['Dining Covers', 'Coffee & Tea', 'Drinkware', 'Serving Pieces'],
-    featured: true,
-    bannerSubtitle: 'Tactile ceramic and brushed steel essentials for the table.',
-  },
-  {
-    id: 'cat-watches',
-    slug: 'watches-accessories',
-    name: 'Watches & Accessories',
-    description: 'Minimalist chronographs, stitched leather straps, and everyday carry goods.',
-    parentGroup: 'Accessories',
-    subcategories: ['Chronographs', 'Leather Straps', 'Gift Sets'],
-    featured: true,
-    bannerSubtitle: 'Precision dials paired with brushed steel and rich leather.',
-  },
-  {
-    id: 'cat-lifestyle',
-    slug: 'lifestyle-products',
-    name: 'Lifestyle Products',
-    description: 'Travel tumblers, compact organizers, and thoughtful daily carry pieces.',
-    parentGroup: 'Accessories',
-    subcategories: ['Travel Gear', 'Commute Essentials', 'Everyday Carry'],
-    featured: false,
-    bannerSubtitle: 'Practical objects designed to move cleanly through your day.',
-  },
-  {
-    id: 'cat-kids',
-    slug: 'kids-collection',
-    name: 'Kids Collection',
-    description: 'Comfortable everyday outfits, play sets, and essentials for boys and girls.',
-    parentGroup: 'Apparel',
-    subcategories: ['Girls Sets', 'Boys Wear', 'Everyday Essentials'],
-    featured: true,
-    bannerSubtitle: 'Soft, durable clothing crafted for active kids.',
-  },
-  {
-    id: 'cat-ladies-bags',
-    slug: 'ladies-bags',
-    name: 'Ladies Bags',
-    description: 'Everyday handbags, crossbody purses, and structured totes for women.',
-    parentGroup: 'Accessories',
-    subcategories: ['Handbags', 'Crossbody Bags', 'Tote Bags'],
-    featured: true,
-    bannerSubtitle: 'Clean silhouettes designed for work, errands, and occasions.',
-  },
-  {
-    id: 'cat-ebooks',
-    slug: 'ebooks',
-    name: 'eBooks',
-    description: 'Practical digital guides, career handbooks, and online business playbooks tailored for Bangladesh.',
-    parentGroup: 'Books & Digital',
-    subcategories: ['Business & Marketing', 'Productivity & Habits', 'Guides & Handbooks'],
-    featured: true,
-    bannerSubtitle: 'Actionable reading you can download, study, and apply immediately.',
-  },
-];
+export const EBOOKS_CATEGORY: Category = {
+  id: 'cat-ebooks',
+  slug: 'ebooks',
+  name: 'eBooks',
+  description: 'Practical digital guides, career handbooks, and online business playbooks tailored for Bangladesh.',
+  parentGroup: 'Books & Digital',
+  subcategories: ['Business & Marketing', 'Productivity & Habits', 'Guides & Handbooks'],
+  featured: false,
+  bannerSubtitle: 'Actionable reading you can download, study, and apply immediately.',
+  isArchived: true,
+};
 
-export const EBOOKS_CATEGORY: Category = INITIAL_CATEGORIES[INITIAL_CATEGORIES.length - 1];
+export const INITIAL_CATEGORIES: Category[] = [...CATEGORY_CATALOG, EBOOKS_CATEGORY];
 
 const now = '2026-12-20T10:00:00.000Z';
 

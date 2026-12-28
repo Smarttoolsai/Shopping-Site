@@ -27,46 +27,59 @@ import { calculateDiscountPercent, filterAndSortProducts, formatBDT } from '../u
 import { getSearchSuggestions, splitHighlightSegments } from '../utils/smartSearch';
 import { MOBILE_SEARCH_EVENT } from './MobileBottomNav';
 import { openCartDrawer } from './CartDrawer';
+import { getCategoryTitle } from '../config/categoryCatalog';
 
 const MEGA_MENU_GROUPS = [
   {
     key: 'fashion',
-    title: 'Fashion & Apparel',
-    titleBn: 'ফ্যাশন ও পোশাক',
+    title: 'Winter & Fashion',
+    titleBn: 'উইন্টার ও ফ্যাশন',
     links: [
-      { label: "Men's Fashion", labelBn: 'পুরুষদের ফ্যাশন', to: '/category/mens-fashion' },
-      { label: "Women's Fashion", labelBn: 'মহিলাদের ফ্যাশন', to: '/category/womens-fashion' },
+      { label: 'Winter Fashion & Warm Wear', labelBn: 'উইন্টার ফ্যাশন ও শীতবস্ত্র', to: '/category/winter-collection' },
+      { label: "Men's Fashion", labelBn: 'মেন্স ফ্যাশন', to: '/category/mens-fashion' },
+      { label: "Women's Fashion", labelBn: 'ওমেন্স ফ্যাশন', to: '/category/womens-fashion' },
       { label: 'Kids Collection', labelBn: 'কিডস কালেকশন', to: '/category/kids-collection' },
-      { label: 'Clothing & Accessories', labelBn: 'পোশাক ও এক্সেসরিজ', to: '/category/fashion-clothing' },
-    ],
-  },
-  {
-    key: 'electronics',
-    title: 'Electronics & Technology',
-    titleBn: 'ইলেকট্রনিক্স ও প্রযুক্তি',
-    links: [
-      { label: 'Mobile Accessories', labelBn: 'মোবাইল এক্সেসরিজ', to: '/category/mobile-accessories' },
-      { label: 'Audio & Gadgets', labelBn: 'অডিও ও গ্যাজেটস', to: '/category/electronics' },
+      { label: 'Modest Fashion & Borka', labelBn: 'মডেস্ট ফ্যাশন ও বোরকা', to: '/category/modest-fashion' },
+      { label: 'Footwear & Shoes', labelBn: 'জুতা ও ফুটওয়্যার', to: '/category/footwear' },
     ],
   },
   {
     key: 'home',
-    title: 'Home & Living',
-    titleBn: 'ঘর ও লিভিং',
+    title: 'Home, Warmth & Grocery',
+    titleBn: 'ঘর, বেডিং ও গ্রোসারি',
     links: [
-      { label: 'Home & Living', labelBn: 'ঘর ও লিভিং', to: '/category/home-living' },
+      { label: 'Blankets, Comforters & Bedding', labelBn: 'কম্বল, কমফোর্টার ও বেডিং', to: '/category/bedding-blankets' },
+      { label: 'Winter & Home Appliances', labelBn: 'উইন্টার ও হোম অ্যাপ্লায়েন্স', to: '/category/winter-appliances' },
+      { label: 'Home & Living', labelBn: 'হোম অ্যান্ড লিভিং', to: '/category/home-living' },
       { label: 'Kitchen & Dining', labelBn: 'কিচেন ও ডাইনিং', to: '/category/kitchen-dining' },
+      { label: 'Organic Foods & Grocery', labelBn: 'অর্গানিক ফুড ও গ্রোসারি', to: '/category/organic-grocery' },
+      { label: 'Tools & Home Cleaning', labelBn: 'টুলস ও ক্লিনিং', to: '/category/tools-cleaning' },
+    ],
+  },
+  {
+    key: 'electronics',
+    title: 'Tech, Office & Auto',
+    titleBn: 'টেক, অফিস ও অটো',
+    links: [
+      { label: 'Electronics & Audio', labelBn: 'ইলেকট্রনিক্স ও অডিও', to: '/category/electronics' },
+      { label: 'Mobile Accessories', labelBn: 'মোবাইল অ্যাক্সেসরিজ', to: '/category/mobile-accessories' },
+      { label: 'Computers & Office Tech', labelBn: 'কম্পিউটার ও অফিস টেক', to: '/category/computers-office' },
+      { label: 'Cameras & Smart Lighting', labelBn: 'ক্যামেরা ও স্মার্ট লাইটিং', to: '/category/security-lighting' },
+      { label: 'Car & Bike Accessories', labelBn: 'কার ও বাইক অ্যাক্সেসরিজ', to: '/category/car-bike-accessories' },
+      { label: 'Books & Stationery', labelBn: 'বই ও স্টেশনারি', to: '/category/books-stationery' },
     ],
   },
   {
     key: 'lifestyle',
-    title: 'Care & Lifestyle',
-    titleBn: 'কেয়ার ও লাইফস্টাইল',
+    title: 'Beauty, Gifts & Lifestyle',
+    titleBn: 'বিউটি, গিফট ও লাইফস্টাইল',
     links: [
       { label: 'Beauty & Personal Care', labelBn: 'বিউটি ও পার্সোনাল কেয়ার', to: '/category/beauty-personal-care' },
-      { label: 'Watches & Accessories', labelBn: 'ঘড়ি ও এক্সেসরিজ', to: '/category/watches-accessories' },
-      { label: 'Ladies Bags', labelBn: 'লেডিস ব্যাগ', to: '/category/ladies-bags' },
-      { label: 'Lifestyle Products', labelBn: 'লাইফস্টাইল পণ্য', to: '/category/lifestyle-products' },
+      { label: 'Makeup & Cosmetics', labelBn: 'মেকআপ ও কসমেটিকস', to: '/category/makeup-cosmetics' },
+      { label: 'Fragrance & Attar', labelBn: 'পারফিউম ও আতর', to: '/category/fragrance-perfume' },
+      { label: 'New Year Gifts & Combos', labelBn: 'নিউ ইয়ার গিফট ও কম্বো', to: '/category/gift-items' },
+      { label: 'Watches & Accessories', labelBn: 'ঘড়ি ও অ্যাক্সেসরিজ', to: '/category/watches-accessories' },
+      { label: 'Baby Care & Toys', labelBn: 'বেবি কেয়ার ও খেলনা', to: '/category/baby-care-toys' },
     ],
   },
 ];
@@ -99,7 +112,7 @@ export const Header: React.FC = () => {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
-  const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>('Fashion & Apparel');
+  const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>('Winter & Fashion');
   const [locationMenuOpen, setLocationMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [cartPop, setCartPop] = useState(false);
@@ -486,7 +499,7 @@ export const Header: React.FC = () => {
                 <option value="all">{t.nav.all}</option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.slug}>
-                    {cat.name}
+                    {getCategoryTitle(cat, lang)}
                   </option>
                 ))}
               </select>
@@ -678,7 +691,7 @@ export const Header: React.FC = () => {
                               }}
                               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:border-[#60A5FA] hover:bg-[#EFF6FF] text-xs font-semibold text-[#07162E] transition-colors cursor-pointer"
                             >
-                              <span>{category.name}</span>
+                              <span>{getCategoryTitle(category, lang)}</span>
                               <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
                             </button>
                           ))}
@@ -1309,7 +1322,7 @@ export const Header: React.FC = () => {
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#07162E]"
                         >
-                          <span>{category.name}</span>
+                          <span>{getCategoryTitle(category, lang)}</span>
                           <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
                         </button>
                       ))}

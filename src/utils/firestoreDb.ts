@@ -21,6 +21,7 @@ import type {
   BlogCategory,
   BlogPost,
   Category,
+  CategorySeason,
   ContactSubmission,
   CouponItem,
   CustomerProfile,
@@ -146,16 +147,53 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
   };
 }
 
+function normalizeCategorySeason(raw: unknown): CategorySeason | undefined {
+  if (
+    raw === 'winter' ||
+    raw === 'new-year' ||
+    raw === 'all-season' ||
+    raw === 'summer' ||
+    raw === 'monsoon' ||
+    raw === 'festive'
+  ) {
+    return raw;
+  }
+  return undefined;
+}
+
 function mapCategoryDoc(id: string, d: Record<string, unknown>): Category {
+  const rawImg = typeof d.imageUrl === 'string' ? d.imageUrl.trim() : '';
   return {
     id,
     slug: String(d.slug || id),
     name: String(d.name || ''),
+    ...(typeof d.nameBn === 'string' && d.nameBn.trim() ? { nameBn: d.nameBn.trim() } : {}),
     description: String(d.description || ''),
+    ...(typeof d.descriptionBn === 'string' && d.descriptionBn.trim()
+      ? { descriptionBn: d.descriptionBn.trim() }
+      : {}),
     parentGroup: String(d.parentGroup || 'General'),
+    ...(typeof d.parentGroupBn === 'string' && d.parentGroupBn.trim()
+      ? { parentGroupBn: d.parentGroupBn.trim() }
+      : {}),
     subcategories: Array.isArray(d.subcategories) ? d.subcategories.map(String) : [],
+    ...(Array.isArray(d.subcategoriesBn)
+      ? { subcategoriesBn: d.subcategoriesBn.map(String).filter(Boolean) }
+      : {}),
     featured: Boolean(d.featured),
+    ...(typeof d.trending === 'boolean' ? { trending: d.trending } : {}),
+    ...(normalizeCategorySeason(d.season) ? { season: normalizeCategorySeason(d.season) } : {}),
+    ...(typeof d.displayOrder === 'number' && Number.isFinite(d.displayOrder)
+      ? { displayOrder: d.displayOrder }
+      : {}),
+    ...(rawImg && isValidImageUrl(rawImg) ? { imageUrl: rawImg } : {}),
     bannerSubtitle: String(d.bannerSubtitle || ''),
+    ...(typeof d.bannerSubtitleBn === 'string' && d.bannerSubtitleBn.trim()
+      ? { bannerSubtitleBn: d.bannerSubtitleBn.trim() }
+      : {}),
+    ...(Array.isArray(d.sourceSites)
+      ? { sourceSites: d.sourceSites.map(String).filter(Boolean) }
+      : {}),
     isArchived: Boolean(d.isArchived),
     ...(typeof d.seoTitle === 'string' && d.seoTitle.trim() ? { seoTitle: d.seoTitle.trim() } : {}),
     ...(typeof d.seoDescription === 'string' && d.seoDescription.trim()
@@ -812,50 +850,176 @@ export async function adminFetchAllCategories(): Promise<Category[]> {
   return snap.docs.map((d) => mapCategoryDoc(d.id, d.data() as Record<string, unknown>));
 }
 
-export async function adminSaveCategory(input: {
+export interface AdminSaveCategoryInput {
   id?: string;
+  slug?: string;
   name: string;
+  nameBn?: string;
+  description?: string;
+  descriptionBn?: string;
   parentGroup: string;
+  parentGroupBn?: string;
+  subcategories?: string[];
+  subcategoriesBn?: string[];
+  featured?: boolean;
+  trending?: boolean;
+  season?: CategorySeason;
+  displayOrder?: number;
+  imageUrl?: string;
+  bannerSubtitle?: string;
+  bannerSubtitleBn?: string;
+  sourceSites?: string[];
+  isArchived?: boolean;
   seoTitle?: string;
   seoDescription?: string;
-}): Promise<string> {
-  const id = input.id && isSafeDocumentId(input.id) ? input.id : `cat-${slugifyText(input.name, 'cat').slice(0, 40)}`;
-  const existing = input.id ? await getDoc(doc(db, 'categories', id)) : null;
+}
+
+function buildCategoryFirestorePayload(
+  id: string,
+  input: AdminSaveCategoryInput,
+  ex: Record<string, unknown> | null
+): Record<string, unknown> {
+  const safeImageUrl =
+    input.imageUrl !== undefined
+      ? sanitizeImageUrl(input.imageUrl)
+      : typeof ex?.imageUrl === 'string' && isValidImageUrl(ex.imageUrl)
+      ? ex.imageUrl.trim()
+      : '';
+  const subs =
+    input.subcategories !== undefined
+      ? input.subcategories.map((s) => clip(s, 60)).filter(Boolean).slice(0, 20)
+      : Array.isArray(ex?.subcategories)
+      ? (ex.subcategories as string[]).map((s) => clip(s, 60)).filter(Boolean).slice(0, 20)
+      : [];
+  const subsBn =
+    input.subcategoriesBn !== undefined
+      ? input.subcategoriesBn.map((s) => clip(s, 60)).filter(Boolean).slice(0, 20)
+      : Array.isArray(ex?.subcategoriesBn)
+      ? (ex.subcategoriesBn as string[]).map((s) => clip(s, 60)).filter(Boolean).slice(0, 20)
+      : undefined;
+  const resolvedOrder =
+    input.displayOrder !== undefined && Number.isFinite(input.displayOrder)
+      ? Math.max(1, Math.min(999, Math.round(input.displayOrder)))
+      : typeof ex?.displayOrder === 'number' && Number.isFinite(ex.displayOrder)
+      ? Math.round(ex.displayOrder)
+      : undefined;
+  const resolvedSeason = input.season ?? normalizeCategorySeason(ex?.season);
+  const resolvedSites =
+    input.sourceSites !== undefined
+      ? input.sourceSites.map((s) => clip(s, 80)).filter(Boolean).slice(0, 10)
+      : Array.isArray(ex?.sourceSites)
+      ? (ex.sourceSites as string[]).map((s) => clip(s, 80)).filter(Boolean).slice(0, 10)
+      : undefined;
+
+  return stripUndefined({
+    id,
+    slug: clip(input.slug || ex?.slug || slugifyText(input.name, 'category'), 80),
+    name: clip(input.name, 80),
+    nameBn:
+      input.nameBn !== undefined
+        ? input.nameBn.trim()
+          ? clip(input.nameBn.trim(), 120)
+          : undefined
+        : typeof ex?.nameBn === 'string' && ex.nameBn.trim()
+        ? clip(ex.nameBn.trim(), 120)
+        : undefined,
+    description: clip(input.description !== undefined ? input.description : ex?.description || '', 300),
+    descriptionBn:
+      input.descriptionBn !== undefined
+        ? input.descriptionBn.trim()
+          ? clip(input.descriptionBn.trim(), 400)
+          : undefined
+        : typeof ex?.descriptionBn === 'string' && ex.descriptionBn.trim()
+        ? clip(ex.descriptionBn.trim(), 400)
+        : undefined,
+    parentGroup: clip(input.parentGroup || ex?.parentGroup || 'General', 60),
+    parentGroupBn:
+      input.parentGroupBn !== undefined
+        ? input.parentGroupBn.trim()
+          ? clip(input.parentGroupBn.trim(), 80)
+          : undefined
+        : typeof ex?.parentGroupBn === 'string' && ex.parentGroupBn.trim()
+        ? clip(ex.parentGroupBn.trim(), 80)
+        : undefined,
+    subcategories: subs,
+    subcategoriesBn: subsBn && subsBn.length > 0 ? subsBn : undefined,
+    featured: input.featured !== undefined ? Boolean(input.featured) : ex ? Boolean(ex.featured) : false,
+    trending: input.trending !== undefined ? Boolean(input.trending) : typeof ex?.trending === 'boolean' ? ex.trending : undefined,
+    season: resolvedSeason,
+    displayOrder: resolvedOrder,
+    imageUrl: safeImageUrl || undefined,
+    bannerSubtitle: clip(input.bannerSubtitle !== undefined ? input.bannerSubtitle : ex?.bannerSubtitle || '', 160),
+    bannerSubtitleBn:
+      input.bannerSubtitleBn !== undefined
+        ? input.bannerSubtitleBn.trim()
+          ? clip(input.bannerSubtitleBn.trim(), 220)
+          : undefined
+        : typeof ex?.bannerSubtitleBn === 'string' && ex.bannerSubtitleBn.trim()
+        ? clip(ex.bannerSubtitleBn.trim(), 220)
+        : undefined,
+    sourceSites: resolvedSites && resolvedSites.length > 0 ? resolvedSites : undefined,
+    isArchived: input.isArchived !== undefined ? Boolean(input.isArchived) : ex ? Boolean(ex.isArchived) : false,
+    seoTitle:
+      input.seoTitle !== undefined
+        ? input.seoTitle.trim()
+          ? clip(input.seoTitle.trim(), 120)
+          : undefined
+        : typeof ex?.seoTitle === 'string' && ex.seoTitle.trim()
+        ? clip(ex.seoTitle.trim(), 120)
+        : undefined,
+    seoDescription:
+      input.seoDescription !== undefined
+        ? input.seoDescription.trim()
+          ? clip(input.seoDescription.trim(), 220)
+          : undefined
+        : typeof ex?.seoDescription === 'string' && ex.seoDescription.trim()
+        ? clip(ex.seoDescription.trim(), 220)
+        : undefined,
+  });
+}
+
+export async function adminSaveCategory(input: AdminSaveCategoryInput): Promise<string> {
+  const id =
+    input.id && isSafeDocumentId(input.id)
+      ? input.id
+      : `cat-${slugifyText(input.slug || input.name, 'cat').slice(0, 40)}`;
+  const existing = input.id && isSafeDocumentId(input.id) ? await getDoc(doc(db, 'categories', id)) : null;
   const ex = existing?.exists() ? (existing.data() as Record<string, unknown>) : null;
   try {
-    await setDoc(
-      doc(db, 'categories', id),
-      stripUndefined({
-        id,
-        slug: clip(ex?.slug || slugifyText(input.name, 'category'), 80),
-        name: clip(input.name, 80),
-        description: clip(ex?.description || '', 300),
-        parentGroup: clip(input.parentGroup || 'General', 60),
-        subcategories: Array.isArray(ex?.subcategories) ? (ex.subcategories as string[]).slice(0, 20) : [],
-        featured: ex ? Boolean(ex.featured) : false,
-        bannerSubtitle: clip(ex?.bannerSubtitle || '', 160),
-        isArchived: ex ? Boolean(ex.isArchived) : false,
-        seoTitle:
-          input.seoTitle !== undefined
-            ? input.seoTitle.trim()
-              ? clip(input.seoTitle.trim(), 120)
-              : undefined
-            : typeof ex?.seoTitle === 'string' && ex.seoTitle.trim()
-            ? clip(ex.seoTitle.trim(), 120)
-            : undefined,
-        seoDescription:
-          input.seoDescription !== undefined
-            ? input.seoDescription.trim()
-              ? clip(input.seoDescription.trim(), 220)
-              : undefined
-            : typeof ex?.seoDescription === 'string' && ex.seoDescription.trim()
-            ? clip(ex.seoDescription.trim(), 220)
-            : undefined,
-      })
-    );
+    await setDoc(doc(db, 'categories', id), buildCategoryFirestorePayload(id, input, ex));
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `categories/${id}`);
+  }
+}
+
+export async function adminBulkSyncCategories(
+  categoriesToSync: Category[],
+  existingSlugsOrIds: Set<string>
+): Promise<number> {
+  const missing = categoriesToSync.filter(
+    (cat) =>
+      isSafeDocumentId(cat.id) &&
+      !existingSlugsOrIds.has(cat.id) &&
+      !existingSlugsOrIds.has(cat.slug)
+  );
+  if (missing.length === 0) return 0;
+
+  let synced = 0;
+  try {
+    for (let i = 0; i < missing.length; i += 400) {
+      const chunk = missing.slice(i, i + 400);
+      const batch = writeBatch(db);
+      for (const cat of chunk) {
+        const ref = doc(db, 'categories', cat.id);
+        batch.set(ref, buildCategoryFirestorePayload(cat.id, cat, null));
+        synced += 1;
+      }
+      await batch.commit();
+    }
+    return synced;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'categories/bulk-sync');
   }
 }
 

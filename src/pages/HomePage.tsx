@@ -20,6 +20,7 @@ import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { buildHomepageSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard, ProductCardSkeleton } from '../components/ProductCard';
+import { CategoryVisual } from '../components/CategoryVisual';
 import { RevealSection } from '../components/RevealSection';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
@@ -68,19 +69,28 @@ export const HomePage: React.FC = () => {
   const defaultHeroSlides = useMemo(
     () => [
       {
-        id: 'fashion',
-        eyebrow: t.home.heroSlide1Badge,
-        headline: t.home.heroSlide1Title,
-        subtitle: t.home.heroSlide1Desc,
-        ctaLabel: t.home.heroSlide1Cta,
-        ctaTo: '/category/fashion',
-        secondaryLabel: lang === 'bn' ? 'অফার ও ডিলস' : 'Explore Deals',
-        secondaryTo: '/deals',
-        image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
+        id: 'winter-2026',
+        eyebrow:
+          lang === 'bn'
+            ? 'উইন্টার ২০২৬ ও নিউ ইয়ার ২০২৭ কালেকশন'
+            : 'Winter 2026 & New Year 2027 Collection',
+        headline:
+          lang === 'bn'
+            ? 'শীতের উষ্ণতা ও নতুন বছরের স্টাইল এক ঠিকানায়'
+            : 'Warm winter essentials & fresh New Year picks',
+        subtitle:
+          lang === 'bn'
+            ? 'হুডি, জ্যাকেট, সোয়েটার, কমফোর্টার, রুম হিটার ও গিফট কম্বো — সারা বাংলাদেশে ক্যাশ অন ডেলিভারি।'
+            : 'Hoodies, jackets, comforters, heaters, and gift sets delivered with Cash on Delivery across Bangladesh.',
+        ctaLabel: lang === 'bn' ? 'উইন্টার কালেকশন দেখুন' : 'Shop Winter Collection',
+        ctaTo: '/category/winter-collection',
+        secondaryLabel: lang === 'bn' ? 'সব ক্যাটাগরি' : 'All Categories',
+        secondaryTo: '/categories',
+        image: '/src/assets/images/cat_winter_fashion_1798434071194.jpg',
         imageAlt:
           lang === 'bn'
-            ? 'অফ-হোয়াইট কটন ট্রাউজারের সাথে রয়্যাল নেভি লিনেন শার্ট'
-            : 'Tailored royal navy linen shirt paired with crisp off-white cotton trousers',
+            ? 'উইন্টার ২০২৬ হুডি, প্যাডেড জ্যাকেট, সোয়েটার ও শাল কালেকশন'
+            : 'Winter 2026 hoodies, padded jackets, sweaters, and wool scarves',
       },
       {
         id: 'electronics',
@@ -161,44 +171,43 @@ export const HomePage: React.FC = () => {
   const categoryTiles = useMemo(
     () => [
       {
+        slug: 'winter-collection',
+        title: lang === 'bn' ? 'উইন্টার ফ্যাশন' : 'Winter Wear',
+        subtitle: lang === 'bn' ? 'হুডি, জ্যাকেট ও শাল' : 'Hoodies, jackets & shawls',
+        image: '/src/assets/images/cat_winter_fashion_1798434071194.jpg',
+      },
+      {
         slug: 'mens-fashion',
         title: t.home.deptMens,
-        subtitle: t.home.deptMensSub,
+        subtitle: lang === 'bn' ? 'শার্ট, পাঞ্জাবি ও জগার্স' : 'Shirts, panjabi & joggers',
         image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
       },
       {
         slug: 'womens-fashion',
         title: t.home.deptWomens,
-        subtitle: t.home.deptWomensSub,
+        subtitle: lang === 'bn' ? 'থ্রি-পিস, শাড়ি ও কুর্তি' : 'Three-piece, saree & kurtis',
         image: '/src/assets/images/prod_fashion_womens_1797880335944.jpg',
       },
       {
-        slug: 'electronics',
-        title: t.home.deptElectronics,
-        subtitle: t.home.deptElectronicsSub,
-        image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
+        slug: 'kids-collection',
+        title: lang === 'bn' ? 'কিডস কালেকশন' : 'Kids Collection',
+        subtitle: lang === 'bn' ? 'শীতের সেট ও শিশুদের পোশাক' : 'Warm sets & kids wear',
+        image: '/src/assets/images/cat_kids_collection_1798434071446.jpg',
       },
       {
-        slug: 'watches-accessories',
-        title: t.home.deptWatches,
-        subtitle: t.home.deptWatchesSub,
-        image: '/src/assets/images/prod_watch_leather_1797880339644.jpg',
+        slug: 'bedding-blankets',
+        title: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding',
+        subtitle: lang === 'bn' ? 'কমফোর্টার ও বেডশিট' : 'Comforters & bedsheets',
+        image: '/src/assets/images/cat_bedding_comforter_1798434072341.jpg',
       },
       {
-        slug: 'kitchen-dining',
-        title: t.home.deptHome,
-        subtitle: t.home.deptHomeSub,
-        image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
-      },
-      {
-        slug: 'lifestyle-products',
-        title: t.home.deptEbooks,
-        subtitle: t.home.deptEbooksSub,
-        image: '/src/assets/images/hero_marketplace_banner_1797880336526.jpg',
-        imgClass: 'object-right',
+        slug: 'winter-appliances',
+        title: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances',
+        subtitle: lang === 'bn' ? 'হিটার, কেটলি ও গিজার' : 'Heaters, kettles & geysers',
+        image: '/src/assets/images/cat_winter_appliances_1798434072907.jpg',
       },
     ],
-    [t]
+    [t, lang]
   );
 
   const [heroIdx, setHeroIdx] = useState(0);
@@ -677,16 +686,11 @@ export const HomePage: React.FC = () => {
                       className="group bg-[#F8FAFC] hover:bg-white rounded-xl border border-[#E2E8F0] hover:border-[#60A5FA]/80 overflow-hidden text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(7,22,46,0.09)] btn-press cursor-pointer"
                     >
                       <div className="aspect-[4/3] bg-[#EEF2F7] overflow-hidden">
-                        <img
-                          src={cat.image}
-                          alt={cat.title}
-                          width={320}
-                          height={240}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
-                            'imgClass' in cat && cat.imgClass ? cat.imgClass : ''
-                          }`}
+                        <CategoryVisual
+                          slug={cat.slug}
+                          title={cat.title}
+                          imageUrl={cat.image}
+                          className="w-full h-full"
                         />
                       </div>
                       <div className="p-3">

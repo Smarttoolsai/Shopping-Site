@@ -46,6 +46,8 @@ import { AdminMerchandisingTab } from '../components/admin/AdminMerchandisingTab
 import { AdminSuppliersTab } from '../components/admin/AdminSuppliersTab';
 import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
+import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
+import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
 import { ImageUploadButton } from '../components/admin/ImageUploadButton';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { AdminProductSeoFields } from '../components/AdminProductSeoFields';
@@ -64,7 +66,6 @@ import { toCanonicalOrderStatus } from '../utils/orderLifecycle';
 import { adminEnsureReceiptForOrder, adminFetchAllReceiptsMap } from '../utils/receiptDb';
 import { canIssueReceipt } from '../utils/receiptEngine';
 import {
-  adminDeleteCategory,
   adminDeleteContact,
   adminDeleteOrder,
   adminDeleteProduct,
@@ -76,7 +77,6 @@ import {
   adminFetchContacts,
   adminFetchCustomers,
   adminFetchPrivateSettingsNote,
-  adminSaveCategory,
   adminSaveProduct,
   adminSaveStoreSettings,
   adminUpdateOrderReview,
@@ -271,10 +271,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [persistedReceiptIds, setPersistedReceiptIds] = useState<string[]>([]);
   const [receiptsRulesPending, setReceiptsRulesPending] = useState(false);
 
-  const [newCatName, setNewCatName] = useState('');
-  const [newCatGroup, setNewCatGroup] = useState('General');
-  const [editingCatId, setEditingCatId] = useState<string | null>(null);
-
   const [custSearch, setCustSearch] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{
@@ -335,6 +331,11 @@ export const AdminDashboardPage: React.FC = () => {
   const syncAll = useCallback(async () => {
     await Promise.all([loadAdminData(), refreshCatalog()]);
   }, [loadAdminData, refreshCatalog]);
+
+  const adminMergedCategories = useMemo(
+    () => mergeCategoriesWithCatalog(categories, { includeArchived: true }),
+    [categories]
+  );
 
   const stats = useMemo(() => {
     const activeOrders = orders.filter((o) => o.status !== 'Cancelled' && o.status !== 'Returned');
@@ -504,7 +505,7 @@ export const AdminDashboardPage: React.FC = () => {
     }
     setProdBusy(true);
     try {
-      const cat = categories.find((c) => c.slug === prodForm.categorySlug);
+      const cat = adminMergedCategories.find((c) => c.slug === prodForm.categorySlug);
       const cleanedImages = prodForm.images
         .map((img) => ({
           url: img.url.trim(),
@@ -714,46 +715,6 @@ export const AdminDashboardPage: React.FC = () => {
       console.error('Failed to delete product:', err);
       showToast(
         toCustomerSafeError(err, lang, 'প্রোডাক্ট মুছে ফেলা যায়নি।', 'Failed to delete product.'),
-        'error'
-      );
-    }
-  };
-
-  const handleSaveCategory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCatName.trim()) return;
-    try {
-      await adminSaveCategory({
-        id: editingCatId || undefined,
-        name: newCatName.trim(),
-        parentGroup: newCatGroup,
-      });
-      showToast(editingCatId ? 'Category updated.' : 'Category added.', 'success');
-      setNewCatName('');
-      setEditingCatId(null);
-      await syncAll();
-    } catch (err) {
-      console.error('Failed to save category:', err);
-      showToast(
-        toCustomerSafeError(err, lang, 'ক্যাটাগরি সংরক্ষণ করা যায়নি।', 'Failed to save category.'),
-        'error'
-      );
-    }
-  };
-
-  const handleDeleteCategory = async (cat: Category) => {
-    try {
-      await adminDeleteCategory(cat.id);
-      setConfirmDelete(null);
-      showToast(
-        lang === 'bn' ? `ক্যাটাগরি ${cat.name} মুছে ফেলা হয়েছে।` : `Deleted category ${cat.name}.`,
-        'info'
-      );
-      await syncAll();
-    } catch (err) {
-      console.error('Failed to delete category:', err);
-      showToast(
-        toCustomerSafeError(err, lang, 'ক্যাটাগরি মুছে ফেলা যায়নি।', 'Failed to delete category.'),
         'error'
       );
     }
@@ -1673,7 +1634,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <input required placeholder={lang === 'bn' ? 'প্রোডাক্টের নাম *' : 'Product Name *'} value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
                   <input placeholder={lang === 'bn' ? 'SKU (ঐচ্ছিক)' : 'SKU (optional)'} value={prodForm.sku} onChange={(e) => setProdForm((p) => ({ ...p, sku: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
                   <select value={prodForm.categorySlug} onChange={(e) => setProdForm((p) => ({ ...p, categorySlug: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white">
-                    {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}{c.isArchived ? ' (Archived)' : ''}</option>)}
+                    {adminMergedCategories.map((c) => <option key={c.id} value={c.slug}>{c.name}{c.isArchived ? ' (Archived)' : ''}</option>)}
                   </select>
                   <input required type="number" min={1} placeholder={lang === 'bn' ? 'বিক্রয় মূল্য (৳) *' : 'Selling Price (৳) *'} value={prodForm.sellingPrice} onChange={(e) => setProdForm((p) => ({ ...p, sellingPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
                   <input type="number" min={0} placeholder={lang === 'bn' ? 'আসল মূল্য (৳, ঐচ্ছিক)' : 'Original Price (৳, optional)'} value={prodForm.originalPrice} onChange={(e) => setProdForm((p) => ({ ...p, originalPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
@@ -2106,7 +2067,7 @@ export const AdminDashboardPage: React.FC = () => {
                     productName={prodForm.name}
                     productDescription={prodForm.description}
                     categoryName={
-                      categories.find((c) => c.slug === prodForm.categorySlug)?.name ||
+                      adminMergedCategories.find((c) => c.slug === prodForm.categorySlug)?.name ||
                       prodForm.categorySlug
                     }
                     sellingPrice={Number(prodForm.sellingPrice || 0)}
@@ -2287,7 +2248,7 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
                 <select value={prodCatFilter} onChange={(e) => setProdCatFilter(e.target.value)} className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white">
                   <option value="all">All Categories ({products.length})</option>
-                  {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
+                  {adminMergedCategories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
                 </select>
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155] cursor-pointer">
                   <input type="checkbox" checked={showArchivedProducts} onChange={(e) => setShowArchivedProducts(e.target.checked)} className="accent-[#1D4ED8]" />
@@ -2395,86 +2356,13 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'categories' && (
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
-              <form onSubmit={handleSaveCategory} className="flex flex-wrap gap-3">
-                <input
-                  required
-                  placeholder={editingCatId ? 'Update category name' : 'New category name'}
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  className="h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm flex-1 min-w-[200px]"
-                />
-                <input
-                  placeholder="Group (Apparel, Tech, Books...)"
-                  value={newCatGroup}
-                  onChange={(e) => setNewCatGroup(e.target.value)}
-                  className="h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm w-48"
-                />
-                <button type="submit" className="h-10 px-4 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold">
-                  {editingCatId ? 'Update' : 'Add Category'}
-                </button>
-                {editingCatId && (
-                  <button type="button" onClick={() => { setEditingCatId(null); setNewCatName(''); }} className="h-10 px-3 text-xs font-semibold text-[#64748B]">
-                    Cancel
-                  </button>
-                )}
-              </form>
-              <div className="divide-y divide-[#F1F5F9]">
-                {categories.map((cat) => (
-                  <div key={cat.id} className="py-3 flex items-center justify-between gap-3 text-sm">
-                    <div>
-                      <p className="font-semibold text-[#0F172A] flex items-center gap-2">
-                        <span>{cat.name}</span>
-                        {cat.isArchived && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Archived</span>}
-                      </p>
-                      <p className="text-xs text-[#64748B]">{cat.parentGroup} · /{cat.slug}</p>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs text-[#475569] tabular-nums">
-                        {products.filter((p) => p.categorySlug === cat.slug).length} items
-                      </span>
-                      {confirmDelete?.type === 'category' && confirmDelete.id === cat.id ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteCategory(cat)}
-                            className="h-7 px-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold"
-                          >
-                            {t.common.confirmDelete}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(null)}
-                            className="h-7 px-2 rounded-lg border border-[#CBD5E1] bg-white text-[11px] font-semibold text-[#334155]"
-                          >
-                            {t.common.cancel}
-                          </button>
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => { setEditingCatId(cat.id); setNewCatName(cat.name); setNewCatGroup(cat.parentGroup); }}
-                            aria-label={`Edit ${cat.name}`}
-                            className="p-1.5 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-lg"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete({ type: 'category', id: cat.id })}
-                            aria-label={`Delete ${cat.name}`}
-                            className="p-1.5 text-[#94A3B8] hover:text-[#DC2626] rounded-lg"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <AdminCategoriesTab
+              firestoreCategories={categories}
+              products={products}
+              lang={lang}
+              onChanged={syncAll}
+              showToast={showToast}
+            />
           )}
 
           {tab === 'orders' && (

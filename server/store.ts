@@ -18,6 +18,7 @@ import {
   INITIAL_PRODUCTS,
   INITIAL_SETTINGS,
 } from './seedData';
+import { mergeCategoriesWithCatalog } from '../src/config/categoryCatalog';
 
 export interface StoredCustomer {
   id: string;
@@ -72,10 +73,11 @@ export function loadDb(): DatabaseSchema {
       const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
       let mutated = false;
 
-      const categories =
+      const rawCategories =
         Array.isArray(parsed.categories) && parsed.categories.length > 0
           ? parsed.categories
           : structuredClone(INITIAL_CATEGORIES);
+      const categories = mergeCategoriesWithCatalog(rawCategories, { includeArchived: true });
 
       const products = Array.isArray(parsed.products)
         ? parsed.products

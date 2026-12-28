@@ -43,15 +43,33 @@ export interface ProductImage {
   svgKind?: 'skincare' | 'accessory' | 'kitchen' | 'watch' | 'audio' | 'apparel';
 }
 
+export type CategorySeason =
+  | 'winter'
+  | 'new-year'
+  | 'all-season'
+  | 'summer'
+  | 'monsoon'
+  | 'festive';
+
 export interface Category {
   id: string;
   slug: string;
   name: string;
+  nameBn?: string;
   description: string;
+  descriptionBn?: string;
   parentGroup: string;
+  parentGroupBn?: string;
   subcategories: string[];
+  subcategoriesBn?: string[];
   featured: boolean;
+  trending?: boolean;
+  season?: CategorySeason;
+  displayOrder?: number;
+  imageUrl?: string;
   bannerSubtitle: string;
+  bannerSubtitleBn?: string;
+  sourceSites?: string[];
   isArchived?: boolean;
   seoTitle?: string;
   seoDescription?: string;

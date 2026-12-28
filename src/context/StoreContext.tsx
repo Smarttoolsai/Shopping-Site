@@ -38,6 +38,7 @@ import {
   getAdminAuthorizationStatus,
   type AdminAuthReason,
 } from '../utils/firestoreDb';
+import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
 import type {
   BlogPost,
   CartItem,
@@ -279,7 +280,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ]);
       const resolvedSettings = cfg ? { ...DEFAULT_SETTINGS, ...cfg } : DEFAULT_SETTINGS;
       setProducts(prods);
-      setCategories(cats);
+      setCategories(mergeCategoriesWithCatalog(cats));
       setSettings(resolvedSettings);
       setBlogPosts(posts);
       if (resolvedSettings.showCouponsOnHomepage) {
