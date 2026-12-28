@@ -9,4 +9,6 @@ coverage/
 data/migration/
 data/backups/
 .playwright-cli/
+public/assets/aistudio/Screenshot_*
+public/assets/aistudio/Paste_*
 
