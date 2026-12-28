@@ -633,7 +633,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     footer: {
       customerService: 'Customer Service',
       shopDepartments: 'Shop Departments',
-      connectWithUs: 'Connect With Us',
+      connectWithUs: 'Follow Us On',
       businessHours: 'Business Hours',
       backToTop: 'Back to top',
       directCall: 'Direct Call',
@@ -1095,7 +1095,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     footer: {
       customerService: 'কাস্টমার সার্ভিস',
       shopDepartments: 'ক্যাটাগরিসমূহ',
-      connectWithUs: 'আমাদের সাথে যুক্ত হোন',
+      connectWithUs: 'ফলো করুন',
       businessHours: 'খোলার সময়',
       backToTop: 'উপরে যান',
       directCall: 'সরাসরি কল',

@@ -153,40 +153,41 @@ export const Footer: React.FC = () => {
               </ul>
             </div>
 
-            {/* COLUMN 4: CONNECT & DIRECT SUPPORT */}
+            {/* COLUMN 4: FOLLOW US & CONTACT US */}
             <div className="space-y-5">
               <div>
                 <h2 className="text-sm font-bold text-white mb-4">{t.footer.connectWithUs}</h2>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  {resolvedSocialLinks.map((item) => (
-                    <a
-                      key={item.id}
-                      href={item.href}
-                      target={item.external ? '_blank' : undefined}
-                      rel={item.external ? 'noopener noreferrer' : undefined}
-                      aria-label={item.label}
-                      title={item.label}
-                      className={`w-10 h-10 rounded-lg text-white flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 btn-press ${
-                        item.id === 'facebook'
-                          ? 'bg-[#1877F2] hover:bg-[#166FE5]'
-                          : item.id === 'whatsapp'
-                          ? 'bg-[#25D366] hover:bg-[#1EBE5B]'
-                          : item.id === 'instagram'
-                          ? 'bg-[#E1306C] hover:bg-[#C13584]'
-                          : item.id === 'youtube'
-                          ? 'bg-[#FF0000] hover:bg-[#CC0000]'
-                          : item.id === 'tiktok'
-                          ? 'bg-[#0F141B] hover:bg-black ring-1 ring-white/20'
-                          : 'bg-white/15 hover:bg-gradient-to-br hover:from-[#FFD24C] hover:to-[#FFA200] hover:text-[#07162E]'
-                      }`}
-                    >
-                      <SocialIcon id={item.id} className="w-[18px] h-[18px]" />
-                    </a>
-                  ))}
+                  {resolvedSocialLinks
+                    .filter((item) => item.id !== 'whatsapp')
+                    .map((item) => (
+                      <a
+                        key={item.id}
+                        href={item.href}
+                        target={item.external ? '_blank' : undefined}
+                        rel={item.external ? 'noopener noreferrer' : undefined}
+                        aria-label={item.label}
+                        title={item.label}
+                        className={`w-10 h-10 rounded-lg text-white flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 btn-press ${
+                          item.id === 'facebook'
+                            ? 'bg-[#1877F2] hover:bg-[#166FE5]'
+                            : item.id === 'instagram'
+                            ? 'bg-[#E1306C] hover:bg-[#C13584]'
+                            : item.id === 'youtube'
+                            ? 'bg-[#FF0000] hover:bg-[#CC0000]'
+                            : item.id === 'tiktok'
+                            ? 'bg-[#0F141B] hover:bg-black ring-1 ring-white/20'
+                            : 'bg-white/15 hover:bg-gradient-to-br hover:from-[#FFD24C] hover:to-[#FFA200] hover:text-[#07162E]'
+                        }`}
+                      >
+                        <SocialIcon id={item.id} className="w-[18px] h-[18px]" />
+                      </a>
+                    ))}
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-white/15 space-y-2.5 text-xs text-[#E2E8F0]">
+              <div className="pt-4 border-t border-white/15 space-y-2.5 text-xs text-[#E2E8F0]">
+                <h2 className="text-sm font-bold text-white mb-3">{t.footer.contactUs}</h2>
                 <a
                   href={phoneHref}
                   className="flex items-start gap-2.5 hover:text-[#FFD24C] transition-colors"

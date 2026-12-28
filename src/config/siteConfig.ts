@@ -73,10 +73,10 @@ export const SITE_CONFIG = {
     },
     {
       id: 'instagram',
-      label: 'Instagram (Demo link — handle pending)',
-      href: 'https://www.instagram.com/',
+      label: 'Instagram',
+      href: 'https://www.instagram.com/bazarmart_bd/',
       external: true,
-      isPlaceholder: true,
+      isPlaceholder: false,
     },
     {
       id: 'youtube',
