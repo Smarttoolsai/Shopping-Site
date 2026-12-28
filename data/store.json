@@ -36,7 +36,9 @@
       "subcategories": [
         "Linen Wear",
         "Casual Shirts",
-        "Seasonal Layering"
+        "Seasonal Layering",
+        "Winter Collection",
+        "Summer Fashion"
       ],
       "featured": true,
       "bannerSubtitle": "Refined fabrics and versatile silhouettes for daily wear."
@@ -48,6 +50,8 @@
       "description": "Tailored linen shirts, cotton trousers, and sharp smart-casual pieces.",
       "parentGroup": "Apparel",
       "subcategories": [
+        "Polo & T-shirt",
+        "Panjabi",
         "Shirts",
         "Trousers",
         "Smart Casual"
@@ -62,6 +66,8 @@
       "description": "Cotton-silk scarves, tailored tunics, and contemporary wardrobe staples.",
       "parentGroup": "Apparel",
       "subcategories": [
+        "Three Piece",
+        "Saree",
         "Tunics",
         "Scarves & Shawls",
         "Everyday Essentials"
@@ -118,6 +124,7 @@
       "description": "Minimalist oak trays, ceramic vessels, and calm living room accents.",
       "parentGroup": "Home",
       "subcategories": [
+        "Bedsheets",
         "Serving Trays",
         "Ceramics",
         "Desk Organization"
@@ -132,6 +139,7 @@
       "description": "Pour-over coffee sets, insulated steel tumblers, and stoneware pieces.",
       "parentGroup": "Home",
       "subcategories": [
+        "Dining Covers",
         "Coffee & Tea",
         "Drinkware",
         "Serving Pieces"
@@ -166,6 +174,34 @@
       ],
       "featured": false,
       "bannerSubtitle": "Practical objects designed to move cleanly through your day."
+    },
+    {
+      "id": "cat-kids",
+      "slug": "kids-collection",
+      "name": "Kids Collection",
+      "description": "Comfortable everyday outfits, play sets, and essentials for boys and girls.",
+      "parentGroup": "Apparel",
+      "subcategories": [
+        "Girls Sets",
+        "Boys Wear",
+        "Everyday Essentials"
+      ],
+      "featured": true,
+      "bannerSubtitle": "Soft, durable clothing crafted for active kids."
+    },
+    {
+      "id": "cat-ladies-bags",
+      "slug": "ladies-bags",
+      "name": "Ladies Bags",
+      "description": "Everyday handbags, crossbody purses, and structured totes for women.",
+      "parentGroup": "Accessories",
+      "subcategories": [
+        "Handbags",
+        "Crossbody Bags",
+        "Tote Bags"
+      ],
+      "featured": true,
+      "bannerSubtitle": "Clean silhouettes designed for work, errands, and occasions."
     },
     {
       "id": "cat-ebooks",

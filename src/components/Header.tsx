@@ -36,6 +36,7 @@ const MEGA_MENU_GROUPS = [
     links: [
       { label: "Men's Fashion", labelBn: 'পুরুষদের ফ্যাশন', to: '/category/mens-fashion' },
       { label: "Women's Fashion", labelBn: 'মহিলাদের ফ্যাশন', to: '/category/womens-fashion' },
+      { label: 'Kids Collection', labelBn: 'কিডস কালেকশন', to: '/category/kids-collection' },
       { label: 'Clothing & Accessories', labelBn: 'পোশাক ও এক্সেসরিজ', to: '/category/fashion-clothing' },
     ],
   },
@@ -64,6 +65,7 @@ const MEGA_MENU_GROUPS = [
     links: [
       { label: 'Beauty & Personal Care', labelBn: 'বিউটি ও পার্সোনাল কেয়ার', to: '/category/beauty-personal-care' },
       { label: 'Watches & Accessories', labelBn: 'ঘড়ি ও এক্সেসরিজ', to: '/category/watches-accessories' },
+      { label: 'Ladies Bags', labelBn: 'লেডিস ব্যাগ', to: '/category/ladies-bags' },
       { label: 'Lifestyle Products', labelBn: 'লাইফস্টাইল পণ্য', to: '/category/lifestyle-products' },
     ],
   },

@@ -1039,6 +1039,15 @@ export const CATEGORY_EXPANSION_TEMPLATES: CategoryDraftTemplate[] = [
   { key: 'mobile-accessories', name: 'Mobile Accessories', nameBn: 'মোবাইল এক্সেসরিজ', slug: 'mobile-accessories', parentGroup: 'Electronics & Technology', parentSlug: 'electronics', description: 'Cables, chargers, and phone accessories.', isSubcategory: true },
   { key: 'office-essentials', name: 'Office Essentials', nameBn: 'অফিস এসেনশিয়ালস', slug: 'office-essentials', parentGroup: 'Home & Living', parentSlug: 'home-living', description: 'Desk organizers and workspace gear.', isSubcategory: true },
   { key: 'school-essentials', name: 'School Essentials', nameBn: 'স্কুল এসেনশিয়ালস', slug: 'school-essentials', parentGroup: 'Care & Lifestyle', parentSlug: 'lifestyle-products', description: 'Student bags, bottles, and study items.', isSubcategory: true },
+  { key: 'polo-t-shirt', name: 'Polo & T-shirt', nameBn: 'পোলো ও টি-শার্ট', slug: 'polo-t-shirt', parentGroup: 'Fashion & Apparel', parentSlug: 'mens-fashion', description: 'Everyday polo shirts and cotton tees.', isSubcategory: true },
+  { key: 'three-piece', name: 'Three Piece', nameBn: 'থ্রি পিস', slug: 'three-piece', parentGroup: 'Fashion & Apparel', parentSlug: 'womens-fashion', description: 'Stitched and unstitched three-piece sets.', isSubcategory: true },
+  { key: 'saree', name: 'Saree', nameBn: 'শাড়ি', slug: 'saree', parentGroup: 'Fashion & Apparel', parentSlug: 'womens-fashion', description: 'Cotton, silk, and festive sarees.', isSubcategory: true },
+  { key: 'ladies-bags', name: 'Ladies Bags', nameBn: 'লেডিস ব্যাগ', slug: 'ladies-bags', parentGroup: 'Accessories', description: 'Everyday handbags, crossbody purses, and totes.', isSubcategory: false },
+  { key: 'kids-collection', name: 'Kids Collection', nameBn: 'কিডস কালেকশন', slug: 'kids-collection', parentGroup: 'Fashion & Apparel', description: 'Outfits and play sets for boys and girls.', isSubcategory: false },
+  { key: 'bedsheets', name: 'Bedsheets', nameBn: 'বেডশিট', slug: 'bedsheets', parentGroup: 'Home & Living', parentSlug: 'home-living', description: 'Cotton and printed bedsheets with pillow covers.', isSubcategory: true },
+  { key: 'dining-covers', name: 'Dining Covers', nameBn: 'ডাইনিং কভার', slug: 'dining-covers', parentGroup: 'Home & Living', parentSlug: 'kitchen-dining', description: 'Table cloths and dining table covers.', isSubcategory: true },
+  { key: 'winter-collection', name: 'Winter Collection', nameBn: 'উইন্টার কালেকশন', slug: 'winter-collection', parentGroup: 'Seasonal', parentSlug: 'fashion-clothing', description: 'Hoodies, jackets, and warm seasonal apparel.', isSubcategory: true },
+  { key: 'summer-fashion', name: 'Summer Fashion', nameBn: 'সামার ফ্যাশন', slug: 'summer-fashion', parentGroup: 'Seasonal', parentSlug: 'fashion-clothing', description: 'Breathable warm-weather outfits and ethnic wear.', isSubcategory: true },
 ];
 
 export function buildDefaultMerchandisingState(): MerchandisingState {
