@@ -286,7 +286,7 @@ export function getDefaultSuppliers(nowIso: string = new Date().toISOString()): 
       id: 'dropbazarbd',
       name: 'DropbazarBD',
       adapterKey: 'dropbazarbd',
-      active: true,
+      active: false,
       fulfillmentMode: 'api_pending',
       connectionState: 'pending_backend_api',
       supportsCod: true,

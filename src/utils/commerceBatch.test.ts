@@ -121,10 +121,12 @@ describe('supplierHelpers (multi-supplier & product mapping)', () => {
     const defaults = getDefaultSuppliers('2026-01-01T00:00:00.000Z');
     assert.deepEqual(
       defaults.map((s) => s.id),
-      ['manual', 'shopemart', 'dropbazarbd']
+      ['manual', 'dropbazarbd', 'shopemart', 'resellkori', 'amardeal', 'bddropshipping']
     );
     assert.equal(defaults.find((s) => s.id === 'dropbazarbd')?.active, false);
     assert.equal(defaults.find((s) => s.id === 'dropbazarbd')?.connectionState, 'pending_backend_api');
+    assert.equal(defaults.find((s) => s.id === 'bddropshipping')?.active, false);
+    assert.equal(defaults.find((s) => s.id === 'bddropshipping')?.connectionState, 'disabled');
   });
 
   it('blocks secret/credential fields recursively in supplier configs and mappings', () => {
