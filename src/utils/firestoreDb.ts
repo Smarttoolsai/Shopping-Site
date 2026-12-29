@@ -848,6 +848,7 @@ export async function adminUpdateProductQuickFields(
     isArchived?: boolean;
     categorySlug?: string;
     categoryName?: string;
+    subcategory?: string;
     sellingPrice?: number;
     originalPrice?: number;
     stock?: number;
@@ -860,6 +861,7 @@ export async function adminUpdateProductQuickFields(
     isArchived: patch.isArchived,
     categorySlug: patch.categorySlug !== undefined ? clip(patch.categorySlug, 80) : undefined,
     categoryName: patch.categoryName !== undefined ? clip(patch.categoryName, 80) : undefined,
+    subcategory: patch.subcategory !== undefined ? clip(patch.subcategory, 80) : undefined,
     sellingPrice:
       patch.sellingPrice !== undefined
         ? Math.max(1, Math.round(Number(patch.sellingPrice) || 1))

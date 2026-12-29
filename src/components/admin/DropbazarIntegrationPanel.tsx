@@ -15,7 +15,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import type { AdminProduct, ProductSupplierMappingRecord } from '../../types/commerce';
+import type { AdminProduct, Category, ProductSupplierMappingRecord } from '../../types/commerce';
 import {
   dropbazarClient,
   type DropbazarCategoryDto,
@@ -29,9 +29,11 @@ import {
 } from '../../utils/dropbazarClient';
 import { adminSaveProduct, adminSaveProductSupplierMapping } from '../../utils/firestoreDb';
 import { bdtToPaisa } from '../../utils/money';
+import { suggestProductCategory } from '../../utils/autoCategorizer';
 
 interface DropbazarIntegrationPanelProps {
   products: AdminProduct[];
+  categories?: Category[];
   mappings: ProductSupplierMappingRecord[];
   lang: 'en' | 'bn';
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -42,6 +44,7 @@ type InnerView = 'overview' | 'catalog' | 'orders' | 'locations';
 
 export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps> = ({
   products,
+  categories: storeCategories,
   mappings,
   lang,
   showToast,
@@ -253,6 +256,13 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
           ? dp.thumbnail
           : dp.images?.find((u) => typeof u === 'string' && u.startsWith('https://')) || '';
 
+      const autoCat = suggestProductCategory({
+        name: dp.title,
+        description: dp.description,
+        sourceCategoryNames: (dp.categories || []).map((c) => c.name).filter(Boolean),
+        categories: storeCategories,
+      });
+
       const newId = `db-${dp.id}`;
       const nowIso = new Date().toISOString();
       const draftProduct: AdminProduct = {
@@ -260,9 +270,9 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
         sku: `DB-${dp.id}`,
         slug: `${slugBase}-${dp.id}`,
         name: dp.title.slice(0, 180),
-        categorySlug: 'lifestyle-products',
-        categoryName: dp.categories?.[0]?.name || 'Lifestyle Products',
-        subcategory: 'Imported',
+        categorySlug: autoCat.categorySlug,
+        categoryName: autoCat.categoryName,
+        subcategory: autoCat.subcategory || dp.categories?.[0]?.name || 'Imported',
         brand: 'BazarMart BD',
         description: (dp.description || dp.title).slice(0, 1500),
         features: ['Nationwide Cash on Delivery available across Bangladesh'],
@@ -312,8 +322,8 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
 
       showToast(
         lang === 'bn'
-          ? `"${dp.title}" ড্রাফট হিসেবে ইমপোর্ট ও প্রাইভেট কস্ট ম্যাপিং সেভ হয়েছে!`
-          : `Imported "${dp.title}" as draft with private cost mapping.`,
+          ? `"${dp.title}" → "${autoCat.categoryNameBn || autoCat.categoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে ইমপোর্ট হয়েছে!`
+          : `Imported "${dp.title}" into "${autoCat.categoryName}" as draft with private cost mapping.`,
         'success'
       );
       onDataChanged();
@@ -730,6 +740,12 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
               {catalogProducts.map((dp) => {
                 const alreadyMapped = mappedExternalIds.has(String(dp.id));
                 const inStock = Boolean(dp.stock);
+                const predictedCat = suggestProductCategory({
+                  name: dp.title,
+                  description: dp.description,
+                  sourceCategoryNames: (dp.categories || []).map((c) => c.name).filter(Boolean),
+                  categories: storeCategories,
+                });
                 return (
                   <div
                     key={dp.id}
@@ -748,6 +764,12 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-xs font-bold text-[#0F172A] line-clamp-2">{dp.title}</p>
                         <p className="text-[11px] font-mono text-[#64748B]">ID: {dp.id}</p>
+                        <p className="text-[10px] font-semibold text-[#0B5FD7] bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 inline-block max-w-full truncate">
+                          {lang === 'bn' ? 'অটো ক্যাটাগরি: ' : 'Auto → '}
+                          {lang === 'bn' && predictedCat.categoryNameBn
+                            ? predictedCat.categoryNameBn
+                            : predictedCat.categoryName}
+                        </p>
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                           <span className="font-bold text-[#0F172A] tabular-nums">
                             Cost: ৳{dp.price}

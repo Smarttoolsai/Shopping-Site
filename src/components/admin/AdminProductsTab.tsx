@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -33,6 +34,7 @@ import { calculateExpectedProfit, formatBDT } from '../../utils/commerce';
 import { validateProductReadiness } from '../../utils/supplierHelpers';
 import { escapeCsvCell } from '../../utils/validation';
 import { toCustomerSafeError } from '../../utils/authErrors';
+import { suggestProductCategory } from '../../utils/autoCategorizer';
 import type { AdminProduct, Category, PublicProduct } from '../../types/commerce';
 
 export type ProductsInitialIntent =
@@ -618,6 +620,58 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
     showToast(
       isBn ? `${ok}টি পণ্য "${cat.name}" ক্যাটাগরিতে সরানো হয়েছে।` : `Moved ${ok} product(s) to ${cat.name}.`,
       'success'
+    );
+  };
+
+  const handleBulkAutoCategorize = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    let moved = 0;
+    let unchanged = 0;
+    for (const id of ids) {
+      const p = products.find((item) => item.id === id);
+      if (!p) continue;
+      const result = suggestProductCategory({
+        name: p.name,
+        description: p.description,
+        brand: p.brand,
+        tags: p.tags,
+        sourceSubcategory: p.subcategory,
+        categories,
+      });
+      if (result.matchedSource === 'fallback') {
+        unchanged += 1;
+        continue;
+      }
+      const nextSub = result.subcategory || p.subcategory || undefined;
+      if (p.categorySlug === result.categorySlug && (p.subcategory || undefined) === nextSub) {
+        unchanged += 1;
+        continue;
+      }
+      try {
+        await adminUpdateProductQuickFields(id, {
+          categorySlug: result.categorySlug,
+          categoryName: result.categoryName,
+          subcategory: nextSub,
+        });
+        onPatchLocalProduct(id, {
+          categorySlug: result.categorySlug,
+          categoryName: result.categoryName,
+          ...(nextSub !== undefined ? { subcategory: nextSub } : {}),
+        });
+        moved += 1;
+      } catch {
+        unchanged += 1;
+      }
+    }
+    setBulkBusy(false);
+    setSelectedIds(new Set());
+    showToast(
+      isBn
+        ? `${moved}টি পণ্য স্বয়ংক্রিয়ভাবে সঠিক ক্যাটাগরিতে সরানো হয়েছে${unchanged > 0 ? ` (${unchanged}টি অপরিবর্তিত)` : ''}।`
+        : `Auto-categorized ${moved} product(s)${unchanged > 0 ? ` (${unchanged} unchanged)` : ''}.`,
+      moved > 0 ? 'success' : 'info'
     );
   };
 
@@ -1538,6 +1592,15 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
                 </button>
               )}
             </div>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleBulkAutoCategorize()}
+              className="h-7 px-2.5 rounded-md bg-blue-50 border border-blue-200 hover:bg-blue-100 text-[#0B5FD7] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>{isBn ? 'অটো ক্যাটাগরি' : 'Auto-Categorize'}</span>
+            </button>
             {confirmBulkDelete ? (
               <>
                 <button

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type {
   AdminProduct,
+  Category,
   ProductSupplierMappingRecord,
   SupplierConfigRecord,
   SupplierFulfillmentMode,
@@ -37,6 +38,7 @@ import { DropbazarIntegrationPanel } from './DropbazarIntegrationPanel';
 
 interface AdminSuppliersTabProps {
   products: AdminProduct[];
+  categories?: Category[];
   lang: 'en' | 'bn';
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -72,6 +74,7 @@ const CONNECTION_BADGES: Record<
 
 export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
   products,
+  categories,
   lang,
   showToast,
 }) => {
@@ -460,6 +463,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
         {subTab === 'dropbazar' ? (
           <DropbazarIntegrationPanel
             products={products}
+            categories={categories}
             mappings={mappings}
             lang={lang}
             showToast={showToast}

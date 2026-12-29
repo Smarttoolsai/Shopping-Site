@@ -21,6 +21,10 @@ import { formatPaisaAsBDT } from '../../utils/money';
 import { isValidImageUrl } from '../../utils/validation';
 import { toCustomerSafeError } from '../../utils/authErrors';
 import { adminSaveProduct } from '../../utils/firestoreDb';
+import {
+  suggestProductCategory,
+  type AutoCategoryResult,
+} from '../../utils/autoCategorizer';
 import type { AdminProduct, Category, PublicProduct } from '../../types/commerce';
 
 const PRODUCT_TAGS = ['featured', 'bestseller', 'new', 'deal', 'recommended'] as const;
@@ -200,6 +204,10 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     buildInitialForm(product, mode, defaultCategorySlug || categories[0]?.slug || 'lifestyle-products')
   );
   const [busy, setBusy] = useState(false);
+  const [categoryLockedManually, setCategoryLockedManually] = useState(
+    () => mode !== 'create'
+  );
+  const [autoCatSuggestion, setAutoCatSuggestion] = useState<AutoCategoryResult | null>(null);
 
   useEffect(() => {
     setForm(
@@ -209,8 +217,58 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
         defaultCategorySlug || categories[0]?.slug || 'lifestyle-products'
       )
     );
+    setCategoryLockedManually(mode !== 'create');
+    setAutoCatSuggestion(null);
     setSection('basics');
   }, [product, mode, defaultCategorySlug, categories]);
+
+  // Live auto-categorization while typing in create mode (unless user manually picked a category)
+  useEffect(() => {
+    const hasSignal = form.name.trim().length >= 3 || form.description.trim().length >= 10;
+    if (!hasSignal) {
+      setAutoCatSuggestion(null);
+      return;
+    }
+    const result = suggestProductCategory({
+      name: form.name,
+      description: form.description,
+      brand: form.brand,
+      tags: form.tags,
+      sourceSubcategory: form.subcategory,
+      categories,
+      fallbackSlug: defaultCategorySlug || categories[0]?.slug || 'lifestyle-products',
+    });
+    setAutoCatSuggestion(result);
+
+    if (
+      mode === 'create' &&
+      !categoryLockedManually &&
+      result.matchedSource !== 'fallback' &&
+      result.confidence !== 'none'
+    ) {
+      setForm((prev) => {
+        const nextSub = prev.subcategory.trim() ? prev.subcategory : result.subcategory || '';
+        if (prev.categorySlug === result.categorySlug && prev.subcategory === nextSub) {
+          return prev;
+        }
+        return {
+          ...prev,
+          categorySlug: result.categorySlug,
+          subcategory: nextSub,
+        };
+      });
+    }
+  }, [
+    form.name,
+    form.description,
+    form.brand,
+    form.tags,
+    form.subcategory,
+    categories,
+    defaultCategorySlug,
+    mode,
+    categoryLockedManually,
+  ]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -568,12 +626,57 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {isBn ? 'ক্যাটাগরি *' : 'Category *'}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {isBn ? 'ক্যাটাগরি *' : 'Category *'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = suggestProductCategory({
+                        name: form.name,
+                        description: form.description,
+                        brand: form.brand,
+                        tags: form.tags,
+                        sourceSubcategory: form.subcategory,
+                        categories,
+                        fallbackSlug: defaultCategorySlug || categories[0]?.slug || 'lifestyle-products',
+                      });
+                      setAutoCatSuggestion(res);
+                      if (res.matchedSource === 'fallback') {
+                        showToast(
+                          isBn
+                            ? 'নির্দিষ্ট ক্যাটাগরি শনাক্ত করা যায়নি — আরও স্পষ্ট নাম লিখুন বা ম্যানুয়ালি বেছে নিন।'
+                            : 'No confident category match yet — enter a more descriptive title or select manually.',
+                          'info'
+                        );
+                        return;
+                      }
+                      setCategoryLockedManually(false);
+                      setForm((p) => ({
+                        ...p,
+                        categorySlug: res.categorySlug,
+                        subcategory: res.subcategory || p.subcategory,
+                      }));
+                      showToast(
+                        isBn
+                          ? `অটো ক্যাটাগরি: ${res.categoryNameBn || res.categoryName}${res.subcategory ? ` → ${res.subcategory}` : ''}`
+                          : `Auto-selected: ${res.categoryName}${res.subcategory ? ` → ${res.subcategory}` : ''}`,
+                        'success'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B5FD7] hover:text-[#084BB0] cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{isBn ? 'অটো নির্ধারণ' : 'Auto Detect'}</span>
+                  </button>
+                </div>
                 <select
                   value={form.categorySlug}
-                  onChange={(e) => setForm((p) => ({ ...p, categorySlug: e.target.value }))}
+                  onChange={(e) => {
+                    setCategoryLockedManually(true);
+                    setForm((p) => ({ ...p, categorySlug: e.target.value }));
+                  }}
                   className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white focus:border-[#0B5FD7] focus:outline-none"
                 >
                   {categories.map((c) => (
@@ -592,10 +695,82 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                 <input
                   value={form.subcategory}
                   onChange={(e) => setForm((p) => ({ ...p, subcategory: e.target.value }))}
-                  placeholder={isBn ? 'ঐচ্ছিক' : 'Optional'}
+                  placeholder={isBn ? 'ঐচ্ছিক (অটো বসতে পারে)' : 'Optional (auto-filled when matched)'}
                   className="w-full h-10 px-3 rounded-lg border border-slate-300 focus:border-[#0B5FD7] focus:outline-none"
                 />
               </div>
+
+              {autoCatSuggestion && autoCatSuggestion.matchedSource !== 'fallback' && (
+                <div className="sm:col-span-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-slate-800 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F3A]">
+                      <Sparkles className="w-3.5 h-3.5 text-[#0B5FD7]" />
+                      {isBn ? 'অটো ক্যাটাগরি সাজেশন:' : 'Auto-Category Suggestion:'}{' '}
+                      <span className="text-[#0B5FD7]">
+                        {isBn && autoCatSuggestion.categoryNameBn
+                          ? autoCatSuggestion.categoryNameBn
+                          : autoCatSuggestion.categoryName}
+                      </span>
+                      {autoCatSuggestion.subcategory ? ` → ${autoCatSuggestion.subcategory}` : ''}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${
+                        autoCatSuggestion.confidence === 'high'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : autoCatSuggestion.confidence === 'medium'
+                          ? 'bg-amber-100 text-amber-900'
+                          : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {autoCatSuggestion.confidence === 'high'
+                        ? isBn ? 'উচ্চ মিল' : 'High match'
+                        : autoCatSuggestion.confidence === 'medium'
+                        ? isBn ? 'মাঝারি মিল' : 'Medium match'
+                        : isBn ? 'কম মিল' : 'Low match'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {form.categorySlug !== autoCatSuggestion.categorySlug && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategoryLockedManually(false);
+                          setForm((p) => ({
+                            ...p,
+                            categorySlug: autoCatSuggestion.categorySlug,
+                            subcategory: autoCatSuggestion.subcategory || p.subcategory,
+                          }));
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-[#0B5FD7] text-white font-semibold hover:bg-[#084BB0] cursor-pointer"
+                      >
+                        {isBn ? 'এটি ব্যবহার করুন' : 'Apply suggestion'}
+                      </button>
+                    )}
+                    {autoCatSuggestion.alternatives.slice(0, 2).map((alt) => (
+                      <button
+                        key={alt.slug}
+                        type="button"
+                        onClick={() => {
+                          setCategoryLockedManually(true);
+                          setForm((p) => ({
+                            ...p,
+                            categorySlug: alt.slug,
+                            subcategory: alt.suggestedSubcategory || p.subcategory,
+                          }));
+                        }}
+                        className="px-2 py-0.5 rounded-md border border-blue-200 bg-white text-slate-700 hover:bg-blue-100/60 cursor-pointer"
+                      >
+                        {isBn && alt.nameBn ? alt.nameBn : alt.name}
+                      </button>
+                    ))}
+                    {autoCatSuggestion.matchedTerms.length > 0 && (
+                      <span className="text-[11px] text-slate-500">
+                        {isBn ? 'মিল:' : 'Matched:'} {autoCatSuggestion.matchedTerms.slice(0, 3).join(', ')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">

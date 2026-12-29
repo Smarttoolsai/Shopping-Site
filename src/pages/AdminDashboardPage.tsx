@@ -2415,7 +2415,12 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'supplier' && (
-            <AdminSuppliersTab products={products} lang={lang} showToast={showToast} />
+            <AdminSuppliersTab
+              products={products}
+              categories={adminMergedCategories}
+              lang={lang}
+              showToast={showToast}
+            />
           )}
 
           {tab === 'settings' && (

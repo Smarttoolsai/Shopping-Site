@@ -12,6 +12,10 @@ import { adminSaveProduct } from '../../utils/firestoreDb';
 import { isValidImageUrl } from '../../utils/validation';
 import { normalizeSku } from '../../utils/productValidation';
 import { formatBDT } from '../../utils/commerce';
+import {
+  isFallbackCategorySlug,
+  suggestProductCategory,
+} from '../../utils/autoCategorizer';
 import type { AdminProduct, Category, PublicProduct } from '../../types/commerce';
 
 interface ParsedImportRow {
@@ -36,6 +40,8 @@ interface ParsedImportRow {
   errors: string[];
   warnings: string[];
   isDuplicateSku: boolean;
+  autoCategorized?: boolean;
+  autoConfidence?: 'high' | 'medium' | 'low' | 'none';
 }
 
 const VALID_TAGS = new Set(['featured', 'bestseller', 'new', 'deal', 'recommended']);
@@ -83,7 +89,8 @@ function normalizeRecordFromObject(
   rowNum: number,
   categories: Category[],
   existingSkuSet: Set<string>,
-  defaultCategorySlug: string
+  defaultCategorySlug: string,
+  autoCategorizeEnabled: boolean
 ): ParsedImportRow {
   const getStr = (...keys: string[]): string => {
     for (const k of keys) {
@@ -98,13 +105,45 @@ function normalizeRecordFromObject(
   const name = getStr('name', 'Name', 'title', 'Title', 'product_name', 'Product Name');
   const sku = getStr('sku', 'SKU', 'code', 'Code').toUpperCase();
   const catInput = getStr('categorySlug', 'category_slug', 'category', 'Category', 'categoryName');
-  const matchedCat =
-    categories.find(
-      (c) =>
-        c.slug.toLowerCase() === catInput.toLowerCase() ||
-        c.name.toLowerCase() === catInput.toLowerCase() ||
-        (c.nameBn && c.nameBn === catInput)
-    ) || categories.find((c) => c.slug === defaultCategorySlug);
+  const description = getStr('description', 'Description', 'desc');
+  const brand = getStr('brand', 'Brand') || 'BazarMart BD';
+  const subcategoryInput = getStr('subcategory', 'Subcategory');
+
+  const exactCat = catInput
+    ? categories.find(
+        (c) =>
+          c.slug.toLowerCase() === catInput.toLowerCase() ||
+          c.name.toLowerCase() === catInput.toLowerCase() ||
+          (c.nameBn && c.nameBn === catInput)
+      )
+    : undefined;
+
+  let matchedCat = exactCat;
+  let subcategory = subcategoryInput;
+  let autoCategorized = false;
+  let autoConfidence: ParsedImportRow['autoConfidence'] = undefined;
+
+  if ((!exactCat || isFallbackCategorySlug(exactCat.slug)) && autoCategorizeEnabled) {
+    const auto = suggestProductCategory({
+      name,
+      description,
+      brand,
+      sourceCategoryNames: catInput ? [catInput] : [],
+      sourceSubcategory: subcategoryInput,
+      categories,
+      fallbackSlug: defaultCategorySlug,
+    });
+    if (auto.matchedSource !== 'fallback') {
+      matchedCat = categories.find((c) => c.slug === auto.categorySlug) || exactCat;
+      if (!subcategory && auto.subcategory) subcategory = auto.subcategory;
+      autoCategorized = true;
+      autoConfidence = auto.confidence;
+    }
+  }
+
+  if (!matchedCat) {
+    matchedCat = categories.find((c) => c.slug === defaultCategorySlug);
+  }
 
   const sellingPrice = Math.round(Number(getStr('sellingPrice', 'selling_price', 'price', 'Price')) || 0);
   const origRaw = Number(getStr('originalPrice', 'original_price', 'mrp', 'compareAtPrice')) || 0;
@@ -119,9 +158,6 @@ function normalizeRecordFromObject(
   );
   const stock = Math.max(0, Math.round(Number(getStr('stock', 'Stock', 'qty', 'quantity')) || 0));
   const imageUrl = getStr('imageUrl', 'image_url', 'image', 'Image', 'thumbnail');
-  const description = getStr('description', 'Description', 'desc');
-  const brand = getStr('brand', 'Brand') || 'BazarMart BD';
-  const subcategory = getStr('subcategory', 'Subcategory');
   const supplierSku = getStr('supplierSku', 'supplier_sku') || undefined;
   const supplierSource = getStr('supplierSource', 'supplier_source') || 'manual';
 
@@ -155,7 +191,7 @@ function normalizeRecordFromObject(
   }
   if (!imageUrl) warnings.push('No image (will save as draft)');
   if (supplierCost <= 0) warnings.push('Supplier cost missing');
-  if (catInput && !categories.some((c) => c.slug.toLowerCase() === catInput.toLowerCase() || c.name.toLowerCase() === catInput.toLowerCase())) {
+  if (catInput && !exactCat && !autoCategorized) {
     warnings.push(`Unknown category "${catInput}" → fallback "${matchedCat?.name || defaultCategorySlug}"`);
   }
 
@@ -184,6 +220,8 @@ function normalizeRecordFromObject(
     errors,
     warnings,
     isDuplicateSku,
+    autoCategorized,
+    autoConfidence,
   };
 }
 
@@ -208,6 +246,7 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [rawText, setRawText] = useState('');
   const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [autoCategorize, setAutoCategorize] = useState(true);
   const [defaultStatus, setDefaultStatus] = useState<'draft' | 'keep'>('draft');
   const [defaultCategorySlug, setDefaultCategorySlug] = useState(
     categories[0]?.slug || 'lifestyle-products'
@@ -248,7 +287,14 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
           .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
           .slice(0, 100)
           .map((item, idx) =>
-            normalizeRecordFromObject(item, idx + 1, categories, existingSkuSet, defaultCategorySlug)
+            normalizeRecordFromObject(
+              item,
+              idx + 1,
+              categories,
+              existingSkuSet,
+              defaultCategorySlug,
+              autoCategorize
+            )
           );
         return { rows: normalized, parseError: null };
       } catch (err) {
@@ -274,10 +320,17 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
       headers.forEach((h, colIdx) => {
         obj[h] = cols[colIdx] ?? '';
       });
-      return normalizeRecordFromObject(obj, idx + 2, categories, existingSkuSet, defaultCategorySlug);
+      return normalizeRecordFromObject(
+        obj,
+        idx + 2,
+        categories,
+        existingSkuSet,
+        defaultCategorySlug,
+        autoCategorize
+      );
     });
     return { rows: dataRows, parseError: null };
-  }, [rawText, categories, existingSkuSet, defaultCategorySlug, isBn]);
+  }, [rawText, categories, existingSkuSet, defaultCategorySlug, autoCategorize, isBn]);
 
   const importableRows = useMemo(
     () =>
@@ -484,6 +537,19 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
 
           {/* Options */}
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+            <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-[#0B5FD7]">
+              <input
+                type="checkbox"
+                checked={autoCategorize}
+                onChange={(e) => setAutoCategorize(e.target.checked)}
+                className="accent-[#0B5FD7]"
+              />
+              <span>
+                {isBn
+                  ? 'স্বয়ংক্রিয়ভাবে সঠিক ক্যাটাগরিতে বসান'
+                  : 'Auto-assign matching categories'}
+              </span>
+            </label>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -558,7 +624,17 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
                             <p className="font-medium text-slate-900 truncate max-w-[200px]">{r.name || '—'}</p>
                             <p className="font-mono text-[11px] text-slate-500">{r.sku || 'Auto SKU'}</p>
                           </td>
-                          <td className="py-2 px-3 text-slate-700">{r.categoryName}</td>
+                          <td className="py-2 px-3 text-slate-700">
+                            <span className="font-medium">{r.categoryName}</span>
+                            {r.subcategory && (
+                              <span className="block text-[10px] text-slate-500">{r.subcategory}</span>
+                            )}
+                            {r.autoCategorized && (
+                              <span className="mt-0.5 inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-[#0B5FD7] border border-blue-200">
+                                {isBn ? 'অটো' : 'Auto'}
+                              </span>
+                            )}
+                          </td>
                           <td className="py-2 px-3 text-right tabular-nums font-semibold">
                             {r.sellingPrice > 0 ? formatBDT(r.sellingPrice) : '—'}
                           </td>
