@@ -14,7 +14,34 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// vercel-stub:firebase-admin-vercel-stub
+var firebase_admin_vercel_stub_exports = {};
+__export(firebase_admin_vercel_stub_exports, {
+  initializeFirebaseAdmin: () => initializeFirebaseAdmin
+});
+function initializeFirebaseAdmin() {
+  throw new Error("firebase-admin is disabled in the Vercel stateless bundle.");
+}
+var init_firebase_admin_vercel_stub = __esm({
+  "vercel-stub:firebase-admin-vercel-stub"() {
+  }
+});
+
+// server/backend/config.ts
+import fs from "node:fs";
+import path from "node:path";
+
 // src/config/featureFlags.ts
+var DEFAULT_FEATURE_FLAGS = Object.freeze({
+  secureCheckoutEnabled: false,
+  inventoryReservationEnabled: false,
+  supplierIntegrationEnabled: false,
+  autoSupplierSubmissionEnabled: false,
+  onlinePaymentEnabled: false,
+  advanceDeliveryEnabled: false,
+  manualFulfillmentEnabled: true,
+  legacyCheckoutEnabled: true
+});
 function parseBoolEnv(value, fallback) {
   if (value === void 0 || value.trim() === "") return fallback;
   const normalized = value.trim().toLowerCase();
@@ -52,25 +79,8 @@ function resolveFeatureFlags(env = {}) {
     )
   };
 }
-var DEFAULT_FEATURE_FLAGS;
-var init_featureFlags = __esm({
-  "src/config/featureFlags.ts"() {
-    DEFAULT_FEATURE_FLAGS = Object.freeze({
-      secureCheckoutEnabled: false,
-      inventoryReservationEnabled: false,
-      supplierIntegrationEnabled: false,
-      autoSupplierSubmissionEnabled: false,
-      onlinePaymentEnabled: false,
-      advanceDeliveryEnabled: false,
-      manualFulfillmentEnabled: true,
-      legacyCheckoutEnabled: true
-    });
-  }
-});
 
 // server/backend/config.ts
-import fs from "node:fs";
-import path from "node:path";
 function readAppletFirebaseConfig() {
   try {
     const cfgPath = path.resolve(process.cwd(), "firebase-applet-config.json");
@@ -104,157 +114,6 @@ function loadServerBackendConfig(env = process.env) {
     allowedOrigins
   };
 }
-var init_config = __esm({
-  "server/backend/config.ts"() {
-    init_featureFlags();
-  }
-});
-
-// server/backend/errors.ts
-var AppError, UnauthorizedError, ForbiddenError;
-var init_errors = __esm({
-  "server/backend/errors.ts"() {
-    AppError = class extends Error {
-      constructor(statusCode, code, message, exposeMessage = true) {
-        super(message);
-        this.name = this.constructor.name;
-        this.statusCode = statusCode;
-        this.code = code;
-        this.exposeMessage = exposeMessage;
-      }
-    };
-    UnauthorizedError = class extends AppError {
-      constructor(message = "Authentication required.") {
-        super(401, "UNAUTHORIZED", message, true);
-      }
-    };
-    ForbiddenError = class extends AppError {
-      constructor(message = "You do not have permission to perform this action.") {
-        super(403, "FORBIDDEN", message, true);
-      }
-    };
-  }
-});
-
-// server/backend/firebaseAdmin.ts
-var firebaseAdmin_exports = {};
-__export(firebaseAdmin_exports, {
-  createLiveAuthDeps: () => createLiveAuthDeps,
-  extractBearerFromHeader: () => extractBearerFromHeader,
-  initializeFirebaseAdmin: () => initializeFirebaseAdmin,
-  requireEnabledAdmin: () => requireEnabledAdmin,
-  resetFirebaseAdminCacheForTests: () => resetFirebaseAdminCacheForTests,
-  verifyCallerIdentity: () => verifyCallerIdentity
-});
-import { getApp, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
-function resetFirebaseAdminCacheForTests() {
-  cachedHandle = null;
-}
-function initializeFirebaseAdmin(config2 = loadServerBackendConfig()) {
-  if (cachedHandle) return cachedHandle;
-  if (!config2.firebaseProjectId || config2.firebaseProjectId === "remixed-project-id") {
-    throw new Error("Firebase project ID is missing or unconfigured.");
-  }
-  const databaseId = (config2.firestoreDatabaseId || "").trim();
-  if (!databaseId && !config2.allowDefaultDatabase) {
-    throw new Error(
-      "Named Firestore database ID is required (set FIREBASE_FIRESTORE_DATABASE_ID). Refusing silent fallback to (default)."
-    );
-  }
-  if (databaseId === "(default)" && !config2.allowDefaultDatabase) {
-    throw new Error(
-      "Silent fallback to (default) Firestore database is disabled. Configure the explicit named database ID."
-    );
-  }
-  const app = getApps().length > 0 ? getApp() : initializeApp({
-    projectId: config2.firebaseProjectId
-  });
-  const auth = getAuth(app);
-  const resolvedDbId = databaseId || "(default)";
-  const db = resolvedDbId !== "(default)" ? getFirestore(app, resolvedDbId) : getFirestore(app);
-  cachedHandle = {
-    app,
-    auth,
-    db,
-    databaseId: resolvedDbId,
-    projectId: config2.firebaseProjectId
-  };
-  return cachedHandle;
-}
-function createLiveAuthDeps(handle) {
-  return {
-    verifyIdToken: async (token) => {
-      const decoded = await handle.auth.verifyIdToken(token);
-      return {
-        uid: decoded.uid,
-        email: decoded.email,
-        email_verified: decoded.email_verified,
-        firebase: decoded.firebase
-      };
-    },
-    getAdminDoc: async (uid) => {
-      const snap = await handle.db.doc(`admins/${uid}`).get();
-      return {
-        exists: snap.exists,
-        data: snap.exists ? snap.data() : void 0
-      };
-    }
-  };
-}
-function extractBearerFromHeader(headerValue) {
-  if (!headerValue) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
-  const token = match?.[1]?.trim();
-  return token && token.length >= 20 ? token : null;
-}
-async function verifyCallerIdentity(authHeader, deps, options = {}) {
-  const token = extractBearerFromHeader(authHeader);
-  if (!token) {
-    throw new UnauthorizedError("Missing or malformed Authorization Bearer token.");
-  }
-  let decoded;
-  try {
-    decoded = await deps.verifyIdToken(token);
-  } catch {
-    throw new UnauthorizedError("Invalid or expired Firebase ID token.");
-  }
-  if (!decoded.uid || typeof decoded.uid !== "string") {
-    throw new UnauthorizedError("Invalid caller identity token.");
-  }
-  const emailVerified = decoded.email_verified === true;
-  if (options.requireVerifiedEmail && !emailVerified) {
-    throw new ForbiddenError("Please verify your email address before continuing.");
-  }
-  const adminDoc = await deps.getAdminDoc(decoded.uid).catch(() => ({ exists: false, data: void 0 }));
-  const isAdmin = adminDoc.exists && adminDoc.data?.enabled === true;
-  return {
-    uid: decoded.uid,
-    email: decoded.email,
-    emailVerified,
-    signInProvider: decoded.firebase?.sign_in_provider,
-    isAdmin
-  };
-}
-async function requireEnabledAdmin(authHeader, deps) {
-  const caller = await verifyCallerIdentity(authHeader, deps, { requireVerifiedEmail: false });
-  if (!caller.isAdmin) {
-    throw new ForbiddenError("Administrator access requires an enabled admin account.");
-  }
-  return caller;
-}
-var cachedHandle;
-var init_firebaseAdmin = __esm({
-  "server/backend/firebaseAdmin.ts"() {
-    init_errors();
-    init_config();
-    cachedHandle = null;
-  }
-});
-
-// server/services/supplier/dropbazarApiHandlers.ts
-init_config();
 
 // server/services/supplier/DropbazarBdAdapter.ts
 import crypto from "node:crypto";
@@ -891,7 +750,7 @@ function hasFirebaseAdminIam() {
 async function tryGetAdminFirestore() {
   if (!hasFirebaseAdminIam()) return null;
   try {
-    const { initializeFirebaseAdmin: initializeFirebaseAdmin2 } = await Promise.resolve().then(() => (init_firebaseAdmin(), firebaseAdmin_exports));
+    const { initializeFirebaseAdmin: initializeFirebaseAdmin2 } = await Promise.resolve().then(() => (init_firebase_admin_vercel_stub(), firebase_admin_vercel_stub_exports));
     return initializeFirebaseAdmin2(loadServerBackendConfig());
   } catch {
     return null;
