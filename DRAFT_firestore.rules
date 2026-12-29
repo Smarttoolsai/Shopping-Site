@@ -815,6 +815,98 @@ service cloud.firestore {
     }
 
     // -----------------------------------------------------------------------
+    // 12. MULTI-SUPPLIER REGISTRY (/suppliers/{supplierId}) — admin-only, zero secrets
+    // -----------------------------------------------------------------------
+    function isValidSupplierId(id) {
+      return id is string && id.matches('^[a-z0-9_\\-]{1,48}$');
+    }
+
+    function hasNoForbiddenSecretFields(data) {
+      return !data.keys().hasAny([
+        'apiKey', 'api_key', 'apiSecret', 'api_secret',
+        'accessToken', 'access_token', 'refreshToken', 'refresh_token',
+        'clientSecret', 'client_secret', 'webhookSecret', 'webhook_secret',
+        'privateKey', 'private_key', 'password', 'passcode',
+        'bearer', 'authorization', 'credentials', 'credential', 'secret'
+      ]);
+    }
+
+    function isValidSupplierConfig(data, supplierId) {
+      return isValidSupplierId(supplierId) &&
+        hasNoForbiddenSecretFields(data) &&
+        data.keys().hasAll(['id', 'name', 'adapterKey', 'active', 'fulfillmentMode', 'connectionState', 'supportsCod']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'adapterKey', 'active', 'fulfillmentMode', 'connectionState',
+          'supportsCod', 'leadTimeDaysMin', 'leadTimeDaysMax', 'website', 'notes',
+          'isBuiltIn', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.id == supplierId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        isValidSupplierId(data.adapterKey) &&
+        data.active is bool &&
+        data.fulfillmentMode in ['manual', 'assisted_manual', 'api_pending', 'api_disabled'] &&
+        data.connectionState in ['manual_ready', 'not_configured', 'pending_backend_api', 'disabled'] &&
+        data.supportsCod is bool &&
+        (!('leadTimeDaysMin' in data) || isNonNegNumber(data.leadTimeDaysMin, 60)) &&
+        (!('leadTimeDaysMax' in data) || isNonNegNumber(data.leadTimeDaysMax, 90)) &&
+        (!('website' in data) || (data.website is string && data.website.size() <= 300 && (data.website.size() == 0 || data.website.matches('^https://.*')))) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 600)) &&
+        (!('isBuiltIn' in data) || data.isBuiltIn is bool) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    function isValidProductSupplierMapping(data, productId) {
+      return isValidId(productId) &&
+        hasNoForbiddenSecretFields(data) &&
+        data.keys().hasAll([
+          'localProductId', 'primarySupplierId', 'supplierCostPaisa',
+          'supplierActive', 'autoSyncStock', 'autoSyncPrice', 'syncStatus'
+        ]) &&
+        data.keys().hasOnly([
+          'localProductId', 'primarySupplierId', 'externalProductId', 'externalSku',
+          'supplierCostPaisa', 'costOverridePaisa', 'applicableExpensesPaisa',
+          'supplierStock', 'lastStockCheckedAt',
+          'variantMappings', 'supplierActive', 'autoSyncStock', 'autoSyncPrice',
+          'syncStatus', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.localProductId == productId &&
+        isValidSupplierId(data.primarySupplierId) &&
+        (!('externalProductId' in data) || (data.externalProductId is string && data.externalProductId.size() <= 100)) &&
+        (!('externalSku' in data) || (data.externalSku is string && data.externalSku.size() <= 100)) &&
+        isNonNegNumber(data.supplierCostPaisa, 1000000000) &&
+        (!('costOverridePaisa' in data) || isNonNegNumber(data.costOverridePaisa, 1000000000)) &&
+        (!('applicableExpensesPaisa' in data) || isNonNegNumber(data.applicableExpensesPaisa, 100000000)) &&
+        (!('supplierStock' in data) || isNonNegNumber(data.supplierStock, 1000000)) &&
+        (!('lastStockCheckedAt' in data) || (data.lastStockCheckedAt is string && data.lastStockCheckedAt.size() <= 40)) &&
+        (!('variantMappings' in data) || (data.variantMappings is list && data.variantMappings.size() <= 24)) &&
+        data.supplierActive is bool &&
+        data.autoSyncStock == false &&
+        data.autoSyncPrice == false &&
+        data.syncStatus in ['manual', 'unmapped', 'pending_api', 'disabled'] &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isAdmin() && isValidSupplierId(supplierId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidSupplierConfig(incoming(), supplierId);
+      allow delete: if isAdmin() && isValidSupplierId(supplierId) &&
+        !(supplierId in ['manual', 'dropbazarbd', 'shopemart', 'resellkori', 'amardeal', 'bddropshipping']);
+    }
+
+    // -----------------------------------------------------------------------
+    // 13. PRODUCT-TO-SUPPLIER MAPPINGS (/productSupplierMappings/{productId}) — admin-only
+    // -----------------------------------------------------------------------
+    match /productSupplierMappings/{productId} {
+      allow get: if isAdmin() && isValidId(productId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidProductSupplierMapping(incoming(), productId);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // -----------------------------------------------------------------------
     // OPTIONAL FUTURE PROPOSAL (COMMENTED OUT): /orderPrivateNotes/{orderId}
     // Keep internal staff/supplier notes isolated from customer-readable orders.
     //

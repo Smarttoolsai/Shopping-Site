@@ -30,6 +30,7 @@ import {
 import { adminSaveProduct, adminSaveProductSupplierMapping } from '../../utils/firestoreDb';
 import { bdtToPaisa } from '../../utils/money';
 import { suggestProductCategory } from '../../utils/autoCategorizer';
+import { toCustomerSafeError } from '../../utils/authErrors';
 
 interface DropbazarIntegrationPanelProps {
   products: AdminProduct[];
@@ -304,31 +305,49 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
       };
 
       await adminSaveProduct(draftProduct);
-      await adminSaveProductSupplierMapping({
-        localProductId: newId,
-        primarySupplierId: 'dropbazarbd',
-        externalProductId: String(dp.id),
-        externalSku: `DB-${dp.id}`,
-        supplierCostPaisa: bdtToPaisa(Math.round(dp.price)),
-        supplierStock: typeof dp.stock === 'number' ? dp.stock : dp.stock ? 1 : 0,
-        supplierActive: true,
-        variantMappings: draftProduct.variants.map((lv, idx) => ({
-          localVariantId: lv.id,
-          localVariantLabel: lv.label,
-          externalVariantId: String(dp.variants?.[idx]?.id ?? ''),
-          externalSku: String(dp.variants?.[idx]?.size || dp.variants?.[idx]?.label || ''),
-        })),
-      });
+      let mappingSaved = true;
+      try {
+        await adminSaveProductSupplierMapping({
+          localProductId: newId,
+          primarySupplierId: 'dropbazarbd',
+          externalProductId: String(dp.id),
+          externalSku: `DB-${dp.id}`,
+          supplierCostPaisa: bdtToPaisa(Math.round(dp.price)),
+          supplierStock: typeof dp.stock === 'number' ? dp.stock : dp.stock ? 1 : 0,
+          supplierActive: true,
+          variantMappings: draftProduct.variants.map((lv, idx) => ({
+            localVariantId: lv.id,
+            localVariantLabel: lv.label,
+            externalVariantId: String(dp.variants?.[idx]?.id ?? ''),
+            externalSku: String(dp.variants?.[idx]?.size || dp.variants?.[idx]?.label || ''),
+          })),
+        });
+      } catch (mapErr) {
+        console.warn('Supplier mapping save deferred:', mapErr);
+        mappingSaved = false;
+      }
 
       showToast(
         lang === 'bn'
-          ? `"${dp.title}" → "${autoCat.categoryNameBn || autoCat.categoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে ইমপোর্ট হয়েছে!`
-          : `Imported "${dp.title}" into "${autoCat.categoryName}" as draft with private cost mapping.`,
+          ? mappingSaved
+            ? `"${dp.title}" → "${autoCat.categoryNameBn || autoCat.categoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে সেভ হয়েছে! Products → Archived থেকে রিভিউ করে Active করুন।`
+            : `"${dp.title}" → "${autoCat.categoryNameBn || autoCat.categoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে সেভ হয়েছে (Products → Archived)। আলাদা ম্যাপিং টেবিলে সেভ করতে আপডেটেড Firestore rules ডিপ্লয় প্রয়োজন।`
+          : mappingSaved
+            ? `Imported "${dp.title}" into "${autoCat.categoryName}" as Draft! Open Products → Archived to review & publish.`
+            : `Imported "${dp.title}" into "${autoCat.categoryName}" as Draft (Products → Archived). Supplier cost & SKU were saved; separate mapping requires updated Firestore rules.`,
         'success'
       );
       onDataChanged();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Import failed.', 'error');
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'পণ্যটি ইমপোর্ট করা যায়নি। আপনার অ্যাডমিন অ্যাকাউন্ট ও ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।',
+          'Could not import product. Verify your admin permissions and connection, then try again.'
+        ),
+        'error'
+      );
     } finally {
       setBusyProductId(null);
     }
@@ -369,7 +388,22 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
       setLinkTargetLocalId('');
       onDataChanged();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to link product.', 'error');
+      const raw = err instanceof Error ? err.message.toLowerCase() : '';
+      const isPerm =
+        raw.includes('permission') || raw.includes('insufficient') || raw.includes('missing or');
+      showToast(
+        isPerm
+          ? lang === 'bn'
+            ? 'লিংক সেভ করার জন্য Firestore-এর আপডেটেড Security Rules ডিপ্লয় করা প্রয়োজন। এখন নতুন পণ্য আনতে "Import Draft" ব্যবহার করুন।'
+            : 'Saving separate product links requires deploying the updated Firestore rules. Use "Import Draft" to add the product right now.'
+          : toCustomerSafeError(
+              err,
+              lang,
+              'লিংক করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+              'Failed to link product. Please try again.'
+            ),
+        'error'
+      );
     } finally {
       setBusyProductId(null);
     }
@@ -384,11 +418,14 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
     }
   };
 
-  const mappedExternalIds = new Set(
-    mappings
+  const mappedExternalIds = new Set([
+    ...mappings
       .filter((m) => m.primarySupplierId === 'dropbazarbd' && m.externalProductId)
-      .map((m) => String(m.externalProductId))
-  );
+      .map((m) => String(m.externalProductId)),
+    ...products
+      .filter((p) => p.supplierSource === 'dropbazarbd' && p.supplierSku)
+      .map((p) => String(p.supplierSku)),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -612,6 +649,33 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
         </div>
       ) : innerView === 'catalog' ? (
         <div className="space-y-4">
+          <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-[#0B1F3A] space-y-1">
+            <p className="font-bold">
+              {lang === 'bn'
+                ? 'কোন বাটনে ক্লিক করলে কী হবে?'
+                : 'How Import Draft vs Link works:'}
+            </p>
+            <p className="text-[11px] text-[#334155] leading-relaxed">
+              {lang === 'bn' ? (
+                <>
+                  <strong>Import Draft:</strong> DropbazarBD থেকে নতুন পণ্য অটো-ক্যাটাগরিসহ{' '}
+                  <strong>Products → Archived (Draft)</strong>-এ সেভ করে। দাম/ছবি রিভিউ করে{' '}
+                  <strong>Active</strong> করলেই ওয়েবসাইটে দেখাবে। · <strong>Link:</strong> আপনার
+                  আগে থেকে থাকা কোনো পণ্যের সাথে DropbazarBD ID ও পাইকারি খরচ যুক্ত করে (নতুন পণ্য
+                  তৈরি করে না)।
+                </>
+              ) : (
+                <>
+                  <strong>Import Draft:</strong> Saves a new product (auto-categorized) into{' '}
+                  <strong>Products → Archived (Draft)</strong>. Review price/details and set it to{' '}
+                  <strong>Active</strong> to publish. · <strong>Link:</strong> Connects a
+                  DropbazarBD item ID/cost to an already existing product without creating a
+                  duplicate.
+                </>
+              )}
+            </p>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-[#CBD5E1] overflow-hidden text-xs">
               <button
