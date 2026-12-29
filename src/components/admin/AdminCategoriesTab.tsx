@@ -212,7 +212,9 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
       const parsedOrder = Number(form.displayOrder);
       await adminSaveCategory({
         id: form.id,
-        slug: (form.slug || slugifyText(form.name, 'category')).trim(),
+        slug: form.slug.trim()
+          ? slugifyText(form.slug, 'category')
+          : slugifyText(form.name, 'category'),
         name: form.name.trim(),
         nameBn: form.nameBn.trim(),
         description: form.description.trim(),
@@ -795,7 +797,9 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                       <span aria-hidden="true">·</span>
                       <span>/{cat.slug}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{productCount} items</span>
+                      <span className="tabular-nums">
+                        {productCount} {lang === 'bn' ? 'টি পণ্য' : 'items'}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span className={cat.season === 'winter' || cat.season === 'new-year' ? 'text-[#1D4ED8] font-semibold' : ''}>
                         {getSeasonLabel(cat.season, lang)}

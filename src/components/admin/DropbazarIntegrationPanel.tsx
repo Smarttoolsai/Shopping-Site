@@ -141,6 +141,11 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
           const res = await dropbazarClient.getPosts({ boost: boostOnly, page: targetPage, per_page: 30 });
           setPosts((prev) => (isAppend ? [...prev, ...res.posts] : res.posts));
           setCatalogPage(targetPage);
+          setCatalogMeta({
+            current_page: targetPage,
+            per_page: 30,
+            has_more: res.posts.length >= 30,
+          });
         } else {
           const [prodRes, catRes] = await Promise.all([
             dropbazarClient.getProducts({
@@ -797,20 +802,24 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
             </div>
           )}
 
-          {!showPostsMode && !catalogLoading && catalogProducts.length > 0 && (
+          {!catalogLoading && (showPostsMode ? posts.length > 0 : catalogProducts.length > 0) && (
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#E2E8F0]">
               <p className="text-xs text-[#475569] tabular-nums">
-                {lang === 'bn'
-                  ? `দেখাচ্ছে ${catalogProducts.length}টি প্রোডাক্ট${
-                      typeof catalogMeta?.total === 'number' ? ` (মোট ${catalogMeta.total}টি)` : ''
-                    } · পেজ ${catalogPage}${
-                      typeof catalogMeta?.last_page === 'number' ? ` / ${catalogMeta.last_page}` : ''
-                    }`
-                  : `Showing ${catalogProducts.length} products${
-                      typeof catalogMeta?.total === 'number' ? ` of ${catalogMeta.total}` : ''
-                    } · Page ${catalogPage}${
-                      typeof catalogMeta?.last_page === 'number' ? ` / ${catalogMeta.last_page}` : ''
-                    }`}
+                {showPostsMode
+                  ? lang === 'bn'
+                    ? `দেখাচ্ছে ${posts.length}টি পোস্ট · পেজ ${catalogPage}`
+                    : `Showing ${posts.length} posts · Page ${catalogPage}`
+                  : lang === 'bn'
+                    ? `দেখাচ্ছে ${catalogProducts.length}টি প্রোডাক্ট${
+                        typeof catalogMeta?.total === 'number' ? ` (মোট ${catalogMeta.total}টি)` : ''
+                      } · পেজ ${catalogPage}${
+                        typeof catalogMeta?.last_page === 'number' ? ` / ${catalogMeta.last_page}` : ''
+                      }`
+                    : `Showing ${catalogProducts.length} products${
+                        typeof catalogMeta?.total === 'number' ? ` of ${catalogMeta.total}` : ''
+                      } · Page ${catalogPage}${
+                        typeof catalogMeta?.last_page === 'number' ? ` / ${catalogMeta.last_page}` : ''
+                      }`}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-2">

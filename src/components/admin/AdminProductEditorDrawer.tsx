@@ -1,0 +1,1295 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ExternalLink,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { ImageUploadButton } from './ImageUploadButton';
+import { AdminProductSeoFields } from '../AdminProductSeoFields';
+import { isValidCanonicalOverride, validateSeoSlug } from '../../utils/seo';
+import {
+  calculateProductProfitPreviewPaisa,
+  findDuplicateSkus,
+  validateProductForPublish,
+} from '../../utils/productValidation';
+import { formatPaisaAsBDT } from '../../utils/money';
+import { isValidImageUrl } from '../../utils/validation';
+import { toCustomerSafeError } from '../../utils/authErrors';
+import { adminSaveProduct } from '../../utils/firestoreDb';
+import type { AdminProduct, Category, PublicProduct } from '../../types/commerce';
+
+const PRODUCT_TAGS = ['featured', 'bestseller', 'new', 'deal', 'recommended'] as const;
+
+type EditorSection = 'basics' | 'images' | 'details' | 'seo';
+
+type ProductVariantDraft = {
+  id: string;
+  type: 'color' | 'size' | 'edition';
+  label: string;
+  value: string;
+  hex?: string;
+};
+
+type ProductImageDraft = {
+  url: string;
+  alt: string;
+};
+
+type ProductSpecDraft = {
+  label: string;
+  value: string;
+};
+
+interface ProductFormState {
+  id: string;
+  name: string;
+  sku: string;
+  brand: string;
+  subcategory: string;
+  categorySlug: string;
+  sellingPrice: string;
+  originalPrice: string;
+  supplierCost: string;
+  applicableExpenses: string;
+  supplierSku: string;
+  supplierSource: string;
+  stock: string;
+  description: string;
+  images: ProductImageDraft[];
+  features: string[];
+  specs: ProductSpecDraft[];
+  variants: ProductVariantDraft[];
+  deliveryEstimateDhaka: string;
+  deliveryEstimateOutside: string;
+  returnWindowDays: string;
+  tags: string[];
+  status: 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived';
+  isArchived: boolean;
+  slug: string;
+  seoTitle: string;
+  seoDescription: string;
+  primaryImageAlt: string;
+  canonicalUrlOverride: string;
+}
+
+function buildInitialForm(
+  product: AdminProduct | null,
+  mode: 'create' | 'edit' | 'duplicate',
+  defaultCategorySlug: string
+): ProductFormState {
+  if (!product || mode === 'create') {
+    return {
+      id: '',
+      name: '',
+      sku: '',
+      brand: '',
+      subcategory: '',
+      categorySlug: defaultCategorySlug || 'lifestyle-products',
+      sellingPrice: '',
+      originalPrice: '',
+      supplierCost: '',
+      applicableExpenses: '0',
+      supplierSku: '',
+      supplierSource: 'manual',
+      stock: '10',
+      description: '',
+      images: [{ url: '', alt: '' }],
+      features: [],
+      specs: [],
+      variants: [],
+      deliveryEstimateDhaka: '1-2 working days',
+      deliveryEstimateOutside: '3-5 working days',
+      returnWindowDays: '7',
+      tags: ['new'],
+      status: 'active',
+      isArchived: false,
+      slug: '',
+      seoTitle: '',
+      seoDescription: '',
+      primaryImageAlt: '',
+      canonicalUrlOverride: '',
+    };
+  }
+
+  const gallery: ProductImageDraft[] =
+    product.images && product.images.length > 0
+      ? product.images.slice(0, 6).map((img) => ({ url: img.url || '', alt: img.alt || product.name }))
+      : [{ url: '', alt: '' }];
+
+  const isDup = mode === 'duplicate';
+  return {
+    id: isDup ? '' : product.id,
+    name: isDup ? `${product.name} (Copy)` : product.name,
+    sku: isDup ? (product.sku ? `${product.sku}-COPY` : '') : product.sku,
+    brand: product.brand || '',
+    subcategory: product.subcategory || '',
+    categorySlug: product.categorySlug || defaultCategorySlug || 'lifestyle-products',
+    sellingPrice: String(product.sellingPrice || ''),
+    originalPrice: product.originalPrice ? String(product.originalPrice) : '',
+    supplierCost: String(product.supplierCost || ''),
+    applicableExpenses: String(product.applicableExpenses || 0),
+    supplierSku: isDup ? '' : product.supplierSku || '',
+    supplierSource: String(product.supplierSource || 'manual'),
+    stock: String(product.stock ?? 0),
+    description: product.description || '',
+    images: gallery,
+    features: Array.isArray(product.features) ? [...product.features] : [],
+    specs: Array.isArray(product.specs)
+      ? product.specs.map((s) => ({ label: s.label, value: s.value }))
+      : [],
+    variants: Array.isArray(product.variants)
+      ? product.variants.map((v, idx) => ({
+          id: v.id || `var-${idx + 1}`,
+          type: v.type === 'size' || v.type === 'edition' ? v.type : 'color',
+          label: v.label,
+          value: v.value || v.label,
+          hex: v.hex || '',
+        }))
+      : [],
+    deliveryEstimateDhaka: product.deliveryEstimateDhaka || '',
+    deliveryEstimateOutside: product.deliveryEstimateOutside || '',
+    returnWindowDays: String(product.returnWindowDays ?? 7),
+    tags: [...(product.tags || [])],
+    status: isDup
+      ? 'draft'
+      : product.isArchived
+      ? 'archived'
+      : product.status || (product.stock <= 0 ? 'out_of_stock' : 'active'),
+    isArchived: isDup ? false : Boolean(product.isArchived),
+    slug: isDup ? '' : product.slug || '',
+    seoTitle: isDup ? '' : product.seoTitle || '',
+    seoDescription: isDup ? '' : product.seoDescription || '',
+    primaryImageAlt: product.primaryImageAlt || '',
+    canonicalUrlOverride: isDup ? '' : product.canonicalUrlOverride || '',
+  };
+}
+
+interface AdminProductEditorDrawerProps {
+  mode: 'create' | 'edit' | 'duplicate';
+  product: AdminProduct | null;
+  defaultCategorySlug?: string;
+  categories: Category[];
+  existingProducts: AdminProduct[];
+  lang: 'en' | 'bn';
+  onClose: () => void;
+  onSaved: (savedId: string, created: boolean) => Promise<void>;
+  onOpenLivePage?: (product: AdminProduct) => void;
+  showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
+}
+
+export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> = ({
+  mode,
+  product,
+  defaultCategorySlug,
+  categories,
+  existingProducts,
+  lang,
+  onClose,
+  onSaved,
+  onOpenLivePage,
+  showToast,
+}) => {
+  const isBn = lang === 'bn';
+  const [section, setSection] = useState<EditorSection>('basics');
+  const [form, setForm] = useState<ProductFormState>(() =>
+    buildInitialForm(product, mode, defaultCategorySlug || categories[0]?.slug || 'lifestyle-products')
+  );
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setForm(
+      buildInitialForm(
+        product,
+        mode,
+        defaultCategorySlug || categories[0]?.slug || 'lifestyle-products'
+      )
+    );
+    setSection('basics');
+  }, [product, mode, defaultCategorySlug, categories]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const invalidGalleryUrls = form.images.some(
+    (img) => img.url.trim() !== '' && !isValidImageUrl(img.url)
+  );
+  const prodImageUrlValid = !invalidGalleryUrls;
+
+  const profitPreview = calculateProductProfitPreviewPaisa({
+    sellingPriceBdt: Number(form.sellingPrice || 0),
+    originalPriceBdt: form.originalPrice ? Number(form.originalPrice) : null,
+    supplierCostBdt: form.supplierCost ? Number(form.supplierCost) : null,
+    applicableExpensesBdt: form.applicableExpenses ? Number(form.applicableExpenses) : 0,
+  });
+
+  const publishCheck = validateProductForPublish(
+    {
+      id: form.id || undefined,
+      name: form.name,
+      sku: form.sku || undefined,
+      categorySlug: form.categorySlug,
+      sellingPrice: Number(form.sellingPrice || 0),
+      originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
+      supplierCost: Number(form.supplierCost || 0),
+      applicableExpenses: Number(form.applicableExpenses || 0),
+      stock: Number(form.stock || 0),
+      description: form.description,
+      images: form.images.filter((i) => i.url.trim()),
+      variants: form.variants,
+      status: form.isArchived ? 'archived' : form.status,
+      isArchived: form.isArchived,
+    },
+    existingProducts,
+    { excludeProductId: form.id || undefined, requireImageForPublish: true }
+  );
+
+  const duplicateSkus = findDuplicateSkus(existingProducts);
+  const selectedCategory = categories.find((c) => c.slug === form.categorySlug);
+
+  const handleGenerateSku = () => {
+    const prefix = (form.categorySlug || 'BM')
+      .split('-')
+      .map((part) => part[0] || '')
+      .join('')
+      .toUpperCase()
+      .slice(0, 3) || 'BM';
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    setForm((p) => ({ ...p, sku: `BM-${prefix}-${rand}` }));
+  };
+
+  const handleSave = async (overrideStatus?: 'draft' | 'active') => {
+    if (!form.name.trim()) {
+      setSection('basics');
+      showToast(isBn ? 'পণ্যের নাম লিখুন।' : 'Product name is required.', 'error');
+      return;
+    }
+    if (!Number(form.sellingPrice) || Number(form.sellingPrice) <= 0) {
+      setSection('basics');
+      showToast(isBn ? 'সঠিক বিক্রয় মূল্য দিন।' : 'Selling price must be greater than zero.', 'error');
+      return;
+    }
+    if (!prodImageUrlValid) {
+      setSection('images');
+      showToast(
+        isBn
+          ? 'ছবির লিংক অবশ্যই https:// অথবা /assets/ হতে হবে। Base64/data URL গ্রহণযোগ্য নয়।'
+          : 'Product images must be https:// URLs or bundled /assets/ paths. Base64/data URLs are blocked.',
+        'error'
+      );
+      return;
+    }
+
+    const nextStatus = overrideStatus || (form.isArchived ? 'archived' : form.status);
+    const nextArchived = nextStatus === 'archived';
+
+    const cleanedImages = form.images
+      .map((img) => ({
+        url: img.url.trim(),
+        alt: img.alt.trim() || form.name.trim(),
+      }))
+      .filter((img) => Boolean(img.url))
+      .slice(0, 6);
+    const cleanedFeatures = form.features.map((f) => f.trim()).filter(Boolean).slice(0, 12);
+    const cleanedSpecs = form.specs
+      .map((s) => ({ label: s.label.trim(), value: s.value.trim() }))
+      .filter((s) => s.label && s.value)
+      .slice(0, 20);
+    const cleanedVariants = form.variants
+      .map((v, idx) => ({
+        id: v.id || `var-${idx + 1}`,
+        type: v.type,
+        label: v.label.trim(),
+        value: (v.value || v.label).trim(),
+        hex: v.hex?.trim() || undefined,
+      }))
+      .filter((v) => v.label)
+      .slice(0, 16);
+    const parsedReturnDays =
+      form.returnWindowDays.trim() === ''
+        ? undefined
+        : Math.min(365, Math.max(0, Math.round(Number(form.returnWindowDays) || 0)));
+
+    const wantsPublic = !nextArchived && (nextStatus === 'active' || nextStatus === 'out_of_stock');
+    if (wantsPublic) {
+      const check = validateProductForPublish(
+        {
+          id: form.id || undefined,
+          name: form.name,
+          sku: form.sku || undefined,
+          categorySlug: form.categorySlug,
+          sellingPrice: Number(form.sellingPrice),
+          originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
+          supplierCost: Number(form.supplierCost || 0),
+          applicableExpenses: Number(form.applicableExpenses || 0),
+          stock: Number(form.stock || 0),
+          description: form.description,
+          images: cleanedImages,
+          variants: cleanedVariants,
+          status: nextStatus,
+          isArchived: nextArchived,
+        },
+        existingProducts,
+        { excludeProductId: form.id || undefined, requireImageForPublish: true }
+      );
+      if (!check.canPublish) {
+        showToast(
+          check.blockingErrors[0] ||
+            (isBn ? 'পাবলিশ করার আগে প্রয়োজনীয় তথ্য পূরণ করুন বা ড্রাফট হিসেবে সেভ করুন।' : 'Resolve publish errors or Save as Draft.'),
+          'error'
+        );
+        return;
+      }
+    }
+
+    if (form.slug.trim()) {
+      const slugCheck = validateSeoSlug(
+        form.slug,
+        existingProducts.map((item) => ({ id: item.id, slug: item.slug })),
+        form.id || undefined
+      );
+      if (!slugCheck.valid) {
+        setSection('seo');
+        showToast(slugCheck.error || 'Invalid product slug.', 'error');
+        return;
+      }
+    }
+    if (!isValidCanonicalOverride(form.canonicalUrlOverride)) {
+      setSection('seo');
+      showToast('Canonical URL override must start with https:// or be left empty.', 'error');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const savedId = await adminSaveProduct({
+        id: form.id || undefined,
+        name: form.name.trim(),
+        sku: form.sku.trim() || undefined,
+        brand: form.brand.trim() || undefined,
+        subcategory: form.subcategory.trim() || undefined,
+        categorySlug: form.categorySlug,
+        categoryName: selectedCategory?.name || form.categorySlug,
+        sellingPrice: Number(form.sellingPrice),
+        originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
+        supplierCost: Number(form.supplierCost || 0),
+        applicableExpenses: Number(form.applicableExpenses || 0),
+        supplierSku: form.supplierSku.trim() || undefined,
+        supplierSource: form.supplierSource || 'manual',
+        stock: Number(form.stock || 0),
+        description: form.description,
+        imageUrl: cleanedImages[0]?.url || '',
+        images: cleanedImages,
+        features: cleanedFeatures,
+        specs: cleanedSpecs,
+        variants: cleanedVariants,
+        deliveryEstimateDhaka: form.deliveryEstimateDhaka.trim() || undefined,
+        deliveryEstimateOutside: form.deliveryEstimateOutside.trim() || undefined,
+        returnWindowDays: parsedReturnDays,
+        tags: form.tags as PublicProduct['tags'],
+        status: nextStatus,
+        isArchived: nextArchived,
+        slug: form.slug.trim() || undefined,
+        seoTitle: form.seoTitle.trim() || undefined,
+        seoDescription: form.seoDescription.trim() || undefined,
+        primaryImageAlt: form.primaryImageAlt.trim() || undefined,
+        canonicalUrlOverride: form.canonicalUrlOverride.trim() || undefined,
+      });
+
+      const isCreate = !form.id;
+      showToast(
+        isCreate
+          ? isBn
+            ? 'নতুন পণ্য সফলভাবে যুক্ত হয়েছে।'
+            : 'New product created successfully.'
+          : isBn
+          ? 'পণ্যের তথ্য আপডেট হয়েছে।'
+          : 'Product updated successfully.',
+        'success'
+      );
+      await onSaved(savedId, isCreate);
+      onClose();
+    } catch (err) {
+      showToast(
+        toCustomerSafeError(
+          err,
+          lang,
+          'পণ্য সংরক্ষণ করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করুন।',
+          'Failed to save product.'
+        ),
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sections: Array<{ id: EditorSection; label: string }> = [
+    { id: 'basics', label: isBn ? 'মূল তথ্য ও দাম' : 'Basics & Price' },
+    { id: 'images', label: isBn ? `ছবি (${form.images.filter((i) => i.url.trim()).length}/6)` : `Images (${form.images.filter((i) => i.url.trim()).length}/6)` },
+    { id: 'details', label: isBn ? 'বিবরণ ও ভ্যারিয়েন্ট' : 'Details & Variants' },
+    { id: 'seo', label: isBn ? 'SEO ও ট্যাগ' : 'SEO & Tags' },
+  ];
+
+  const title =
+    mode === 'edit'
+      ? isBn ? 'পণ্য কাস্টমাইজ / এডিট করুন' : 'Edit Product'
+      : mode === 'duplicate'
+      ? isBn ? 'ডুপ্লিকেট পণ্য তৈরি করুন' : 'Duplicate Product'
+      : isBn ? 'নতুন পণ্য যোগ করুন' : 'Add New Product';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        className="w-full max-w-3xl bg-white h-full shadow-2xl flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-bold text-slate-900 truncate">{title}</h2>
+            <p className="text-xs text-slate-500">
+              {selectedCategory?.name || form.categorySlug}
+              {form.sku ? ` · ${form.sku}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {mode === 'edit' && product && onOpenLivePage && (
+              <button
+                type="button"
+                onClick={() => onOpenLivePage(product)}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{isBn ? 'মূল পেজ' : 'Live Page'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+              aria-label="Close editor"
+              className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Section Tabs */}
+        <div className="px-5 py-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          {sections.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setSection(s.id)}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                section === s.id
+                  ? 'bg-[#0F172A] text-white'
+                  : 'text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Form Body */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* Live Profit Summary Strip */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
+            <div>
+              <span className="text-slate-500 block">{isBn ? 'বিক্রয় মূল্য' : 'Selling'}</span>
+              <span className="font-bold text-slate-900">
+                {formatPaisaAsBDT(profitPreview.sellingPricePaisa)}
+                {profitPreview.discountPercent !== null ? ` (-${profitPreview.discountPercent}%)` : ''}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">{isBn ? 'কস্ট + খরচ' : 'Cost + Exp'}</span>
+              <span className="font-bold text-slate-800">
+                {profitPreview.totalKnownCostPaisa !== null
+                  ? formatPaisaAsBDT(profitPreview.totalKnownCostPaisa)
+                  : isBn ? 'কস্ট নেই' : 'Missing'}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">{isBn ? 'একক লাভ' : 'Est. Profit'}</span>
+              <span
+                className={`font-bold ${
+                  profitPreview.estimatedProfitPaisa === null
+                    ? 'text-amber-700'
+                    : profitPreview.estimatedProfitPaisa >= 0
+                    ? 'text-emerald-700'
+                    : 'text-red-700'
+                }`}
+              >
+                {profitPreview.estimatedProfitPaisa !== null
+                  ? formatPaisaAsBDT(profitPreview.estimatedProfitPaisa)
+                  : '—'}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">{isBn ? 'মার্জিন' : 'Margin'}</span>
+              <span className="font-bold text-slate-900">
+                {profitPreview.marginPercent !== null ? `${profitPreview.marginPercent}%` : '—'}
+              </span>
+            </div>
+          </div>
+
+          {section === 'basics' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'পণ্যের নাম *' : 'Product Name *'}
+                </label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder={isBn ? 'যেমন: প্রিমিয়াম লেদার ওয়ালেট' : 'e.g. Premium Leather Wallet'}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'ক্যাটাগরি *' : 'Category *'}
+                </label>
+                <select
+                  value={form.categorySlug}
+                  onChange={(e) => setForm((p) => ({ ...p, categorySlug: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white focus:border-[#0B5FD7] focus:outline-none"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.slug}>
+                      {isBn && c.nameBn ? `${c.nameBn} (${c.name})` : c.name}
+                      {c.isArchived ? ' [Archived]' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'সাবক্যাটাগরি' : 'Subcategory'}
+                </label>
+                <input
+                  value={form.subcategory}
+                  onChange={(e) => setForm((p) => ({ ...p, subcategory: e.target.value }))}
+                  placeholder={isBn ? 'ঐচ্ছিক' : 'Optional'}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'SKU কোড' : 'SKU'}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    value={form.sku}
+                    onChange={(e) => setForm((p) => ({ ...p, sku: e.target.value }))}
+                    placeholder="BM-LP-1024"
+                    className="flex-1 h-10 px-3 rounded-lg border border-slate-300 font-mono text-xs focus:border-[#0B5FD7] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleGenerateSku}
+                    className="h-10 px-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    title={isBn ? 'অটো SKU তৈরি করুন' : 'Auto-generate SKU'}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Auto</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'ব্র্যান্ড / প্রস্তুতকারক' : 'Brand / Author'}
+                </label>
+                <input
+                  value={form.brand}
+                  onChange={(e) => setForm((p) => ({ ...p, brand: e.target.value }))}
+                  placeholder="BazarMart Studio"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'বিক্রয় মূল্য (৳) *' : 'Selling Price (৳) *'}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={form.sellingPrice}
+                  onChange={(e) => setForm((p) => ({ ...p, sellingPrice: e.target.value }))}
+                  placeholder="990"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 tabular-nums focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'আগের / আসল মূল্য (৳)' : 'Original / Compare-at Price (৳)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.originalPrice}
+                  onChange={(e) => setForm((p) => ({ ...p, originalPrice: e.target.value }))}
+                  placeholder="1290"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 tabular-nums focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'সাপ্লায়ার খরচ (৳ · প্রাইভেট)' : 'Supplier Cost (৳ · admin-only)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.supplierCost}
+                  onChange={(e) => setForm((p) => ({ ...p, supplierCost: e.target.value }))}
+                  placeholder="650"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 tabular-nums focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'অন্যান্য খরচ (৳ · প্রাইভেট)' : 'Applicable Expenses (৳ · admin-only)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.applicableExpenses}
+                  onChange={(e) => setForm((p) => ({ ...p, applicableExpenses: e.target.value }))}
+                  placeholder="0"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 tabular-nums focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'স্টক পরিমাণ' : 'Stock Quantity'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.stock}
+                  onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 tabular-nums focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'স্ট্যাটাস' : 'Visibility Status'}
+                </label>
+                <select
+                  value={form.isArchived ? 'archived' : form.status}
+                  onChange={(e) => {
+                    const next = e.target.value as ProductFormState['status'];
+                    setForm((p) => ({ ...p, status: next, isArchived: next === 'archived' }));
+                  }}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white focus:border-[#0B5FD7] focus:outline-none"
+                >
+                  <option value="active">{isBn ? 'সক্রিয় (পাবলিক)' : 'Active (Public)'}</option>
+                  <option value="draft">{isBn ? 'ড্রাফট (লুকানো)' : 'Draft (Hidden)'}</option>
+                  <option value="inactive">{isBn ? 'নিষ্ক্রিয় (লুকানো)' : 'Inactive (Hidden)'}</option>
+                  <option value="out_of_stock">{isBn ? 'স্টক শেষ (দেখাবে)' : 'Out of Stock'}</option>
+                  <option value="archived">{isBn ? 'আর্কাইভড (লুকানো)' : 'Archived (Hidden)'}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'সাপ্লায়ার সোর্স' : 'Supplier Source'}
+                </label>
+                <select
+                  value={form.supplierSource}
+                  onChange={(e) => setForm((p) => ({ ...p, supplierSource: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white focus:border-[#0B5FD7] focus:outline-none"
+                >
+                  <option value="manual">manual (In-house)</option>
+                  <option value="dropbazarbd-pending">dropbazarbd-pending</option>
+                  <option value="shopemart-pending">shopemart-pending</option>
+                  <option value="sample-local">sample-local</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'সাপ্লায়ার SKU (প্রাইভেট)' : 'Supplier SKU (admin-only)'}
+                </label>
+                <input
+                  value={form.supplierSku}
+                  onChange={(e) => setForm((p) => ({ ...p, supplierSku: e.target.value }))}
+                  placeholder={isBn ? 'ঐচ্ছিক' : 'Optional'}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 font-mono text-xs focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {isBn ? 'ঢাকায় ডেলিভারি' : 'Dhaka Delivery'}
+                  </label>
+                  <input
+                    value={form.deliveryEstimateDhaka}
+                    onChange={(e) => setForm((p) => ({ ...p, deliveryEstimateDhaka: e.target.value }))}
+                    placeholder="1-2 working days"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {isBn ? 'ঢাকার বাইরে ডেলিভারি' : 'Outside Dhaka'}
+                  </label>
+                  <input
+                    value={form.deliveryEstimateOutside}
+                    onChange={(e) => setForm((p) => ({ ...p, deliveryEstimateOutside: e.target.value }))}
+                    placeholder="3-5 working days"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {isBn ? 'রিটার্ন সময়সীমা (দিন)' : 'Return Days'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={form.returnWindowDays}
+                    onChange={(e) => setForm((p) => ({ ...p, returnWindowDays: e.target.value }))}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'images' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {isBn ? 'প্রোডাক্ট গ্যালারি (সর্বোচ্চ ৬টি ছবি)' : 'Product Gallery (Up to 6 Images)'}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isBn
+                      ? 'সরাসরি আপলোড বা https:// লিংক দিন। ১ম ছবিটি মূল থাম্বনেইল হবে।'
+                      : 'Upload directly or paste an https:// URL. Image #1 is the primary thumbnail.'}
+                  </p>
+                </div>
+                {form.images.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((p) => ({
+                        ...p,
+                        images: [...p.images, { url: '', alt: p.name || '' }],
+                      }))
+                    }
+                    className="h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'ছবি যোগ করুন' : 'Add Image'}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                {form.images.map((img, idx) => {
+                  const rowValid = !img.url.trim() || isValidImageUrl(img.url);
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap sm:flex-nowrap items-center gap-3"
+                    >
+                      <div className="w-16 h-16 rounded-lg border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-slate-400">
+                        {img.url.trim() && rowValid ? (
+                          <img
+                            src={img.url.trim()}
+                            alt={img.alt || `Preview ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>#{idx + 1}</span>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-[200px] space-y-1.5">
+                        <input
+                          placeholder={
+                            idx === 0
+                              ? isBn ? 'মূল ছবির URL (https://...)' : 'Primary Image URL (https://...)'
+                              : isBn ? `ছবি #${idx + 1} URL` : `Image #${idx + 1} URL`
+                          }
+                          value={img.url}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setForm((p) => {
+                              const next = [...p.images];
+                              next[idx] = { ...next[idx], url: val };
+                              return { ...p, images: next };
+                            });
+                          }}
+                          className={`w-full h-9 px-3 rounded-lg border text-xs bg-white ${
+                            rowValid ? 'border-slate-300' : 'border-red-400 bg-red-50'
+                          }`}
+                        />
+                        <input
+                          placeholder={isBn ? 'ছবির বর্ণনা / Alt টেক্সট (SEO)' : 'Image alt text (SEO)'}
+                          value={img.alt}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setForm((p) => {
+                              const next = [...p.images];
+                              next[idx] = { ...next[idx], alt: val };
+                              return { ...p, images: next };
+                            });
+                          }}
+                          className="w-full h-8 px-3 rounded-lg border border-slate-200 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <ImageUploadButton
+                          compact
+                          onUploaded={(url) =>
+                            setForm((p) => {
+                              const next = [...p.images];
+                              next[idx] = { ...next[idx], url };
+                              return { ...p, images: next };
+                            })
+                          }
+                          onError={(msg) => showToast(msg, 'error')}
+                        />
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            aria-label="Move image up"
+                            onClick={() =>
+                              setForm((p) => {
+                                const next = [...p.images];
+                                [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                return { ...p, images: next };
+                              })
+                            }
+                            className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {idx < form.images.length - 1 && (
+                          <button
+                            type="button"
+                            aria-label="Move image down"
+                            onClick={() =>
+                              setForm((p) => {
+                                const next = [...p.images];
+                                [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                return { ...p, images: next };
+                              })
+                            }
+                            className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {form.images.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label="Remove image"
+                            onClick={() =>
+                              setForm((p) => ({
+                                ...p,
+                                images: p.images.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {!prodImageUrlValid && (
+                <p className="text-xs font-semibold text-red-600">
+                  {isBn
+                    ? 'শুধুমাত্র https:// URL অথবা /assets/ ও /src/assets/ পাথ ব্যবহার করা যাবে।'
+                    : 'Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed.'}
+                </p>
+              )}
+            </div>
+          )}
+
+          {section === 'details' && (
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="drawer-prod-desc" className="font-semibold text-slate-700">
+                    {isBn ? 'বিস্তারিত বিবরণ' : 'Full Description'}
+                  </label>
+                  <span className="text-slate-500 tabular-nums">{form.description.length}/1500</span>
+                </div>
+                <textarea
+                  id="drawer-prod-desc"
+                  rows={5}
+                  maxLength={1500}
+                  value={form.description}
+                  onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                  placeholder={isBn ? 'পণ্যের মান, ব্যবহারবিধি ও গুরুত্বপূর্ণ তথ্য লিখুন...' : 'Write product quality, usage details, and key info...'}
+                  className="w-full p-3 rounded-lg border border-slate-300 text-sm focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
+              {/* Variants */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-900">
+                    {isBn ? `ভ্যারিয়েন্ট (${form.variants.length}/16)` : `Variants (${form.variants.length}/16)`}
+                  </p>
+                  {form.variants.length < 16 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          variants: [
+                            ...p.variants,
+                            { id: `var-${Date.now()}`, type: 'size', label: '', value: '', hex: '' },
+                          ],
+                        }))
+                      }
+                      className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{isBn ? 'যোগ করুন' : 'Add'}</span>
+                    </button>
+                  )}
+                </div>
+                {form.variants.length === 0 ? (
+                  <p className="text-xs text-slate-500">{isBn ? 'সাইজ বা কালার অপশন যোগ করতে ক্লিক করুন।' : 'No variants added yet.'}</p>
+                ) : (
+                  form.variants.map((v, idx) => (
+                    <div key={v.id} className="grid grid-cols-12 gap-2 items-center">
+                      <select
+                        value={v.type}
+                        onChange={(e) =>
+                          setForm((p) => {
+                            const next = [...p.variants];
+                            next[idx] = { ...next[idx], type: e.target.value as 'color' | 'size' | 'edition' };
+                            return { ...p, variants: next };
+                          })
+                        }
+                        className="col-span-4 sm:col-span-3 h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs"
+                      >
+                        <option value="size">Size</option>
+                        <option value="color">Color</option>
+                        <option value="edition">Edition</option>
+                      </select>
+                      <input
+                        placeholder={isBn ? 'লেবেল (XL / Black)' : 'Label (XL / Black)'}
+                        value={v.label}
+                        onChange={(e) =>
+                          setForm((p) => {
+                            const next = [...p.variants];
+                            next[idx] = { ...next[idx], label: e.target.value, value: e.target.value };
+                            return { ...p, variants: next };
+                          })
+                        }
+                        className="col-span-6 sm:col-span-5 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs"
+                      />
+                      {v.type === 'color' ? (
+                        <input
+                          placeholder="#000000"
+                          value={v.hex || ''}
+                          onChange={(e) =>
+                            setForm((p) => {
+                              const next = [...p.variants];
+                              next[idx] = { ...next[idx], hex: e.target.value };
+                              return { ...p, variants: next };
+                            })
+                          }
+                          className="col-span-10 sm:col-span-3 h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                        />
+                      ) : (
+                        <span className="hidden sm:block sm:col-span-3" />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((p) => ({
+                            ...p,
+                            variants: p.variants.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="col-span-2 sm:col-span-1 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Features */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-900">
+                    {isBn ? `হাইলাইট / ফিচার (${form.features.length}/12)` : `Highlights / Features (${form.features.length}/12)`}
+                  </p>
+                  {form.features.length < 12 && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, features: [...p.features, ''] }))}
+                      className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{isBn ? 'যোগ করুন' : 'Add'}</span>
+                    </button>
+                  )}
+                </div>
+                {form.features.map((feat, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      maxLength={160}
+                      placeholder={isBn ? 'মূল বৈশিষ্ট্য লিখুন...' : 'Enter key bullet point...'}
+                      value={feat}
+                      onChange={(e) =>
+                        setForm((p) => {
+                          const next = [...p.features];
+                          next[idx] = e.target.value;
+                          return { ...p, features: next };
+                        })
+                      }
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          features: p.features.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Specs */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-900">
+                    {isBn ? `স্পেসিফিকেশন (${form.specs.length}/20)` : `Specifications (${form.specs.length}/20)`}
+                  </p>
+                  {form.specs.length < 20 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          specs: [...p.specs, { label: '', value: '' }],
+                        }))
+                      }
+                      className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{isBn ? 'যোগ করুন' : 'Add'}</span>
+                    </button>
+                  )}
+                </div>
+                {form.specs.map((spec, idx) => (
+                  <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <input
+                      maxLength={60}
+                      placeholder={isBn ? 'নাম (যেমন: ম্যাটেরিয়াল)' : 'Label (e.g. Material)'}
+                      value={spec.label}
+                      onChange={(e) =>
+                        setForm((p) => {
+                          const next = [...p.specs];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          return { ...p, specs: next };
+                        })
+                      }
+                      className="w-full sm:w-44 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                    <input
+                      maxLength={140}
+                      placeholder={isBn ? 'মান (যেমন: ১০০% কটন)' : 'Value (e.g. 100% Cotton)'}
+                      value={spec.value}
+                      onChange={(e) =>
+                        setForm((p) => {
+                          const next = [...p.specs];
+                          next[idx] = { ...next[idx], value: e.target.value };
+                          return { ...p, specs: next };
+                        })
+                      }
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          specs: p.specs.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {section === 'seo' && (
+            <div className="space-y-5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                <p className="text-xs font-bold text-slate-900">
+                  {isBn ? 'পণ্য ট্যাগ (হোমপেজ ও ফিল্টারে ব্যবহার হয়)' : 'Product Tags'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {PRODUCT_TAGS.map((tag) => {
+                    const active = form.tags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() =>
+                          setForm((p) => ({
+                            ...p,
+                            tags: active ? p.tags.filter((t) => t !== tag) : [...p.tags, tag],
+                          }))
+                        }
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold capitalize border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0B5FD7] text-white border-[#0B5FD7]'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <AdminProductSeoFields
+                  value={{
+                    slug: form.slug,
+                    seoTitle: form.seoTitle,
+                    seoDescription: form.seoDescription,
+                    primaryImageAlt: form.primaryImageAlt,
+                    canonicalUrlOverride: form.canonicalUrlOverride,
+                  }}
+                  onChange={(patch) => setForm((p) => ({ ...p, ...patch }))}
+                  productName={form.name}
+                  productDescription={form.description}
+                  categoryName={selectedCategory?.name || form.categorySlug}
+                  sellingPrice={Number(form.sellingPrice || 0)}
+                  primaryImageUrl={form.images[0]?.url || ''}
+                  productId={form.id || undefined}
+                  existingSlugs={existingProducts.map((item) => ({ id: item.id, slug: item.slug }))}
+                  lang={lang}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Readiness Checklist */}
+          {(publishCheck.blockingErrors.length > 0 ||
+            publishCheck.warnings.length > 0 ||
+            duplicateSkus.size > 0) && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs space-y-1">
+              <p className="font-bold text-amber-900">
+                {isBn ? 'পাবলিশ চেকলিস্ট' : 'Publish Readiness Checklist'}
+              </p>
+              {publishCheck.blockingErrors.map((err, i) => (
+                <p key={`err-${i}`} className="text-red-700 font-medium">· {err}</p>
+              ))}
+              {publishCheck.warnings.map((w, i) => (
+                <p key={`warn-${i}`} className="text-amber-800">· {w}</p>
+              ))}
+              {duplicateSkus.size > 0 && (
+                <p className="text-red-700">
+                  · {isBn ? 'বিদ্যমান ডুপ্লিকেট SKU:' : 'Existing duplicate SKU(s):'} {[...duplicateSkus.keys()].join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Footer */}
+        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="h-9 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            {isBn ? 'বাতিল' : 'Cancel'}
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || !prodImageUrlValid}
+              onClick={() => void handleSave('draft')}
+              className="h-9 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 disabled:opacity-50 cursor-pointer"
+            >
+              {isBn ? 'ড্রাফট হিসেবে সেভ' : 'Save as Draft'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || !prodImageUrlValid}
+              onClick={() => void handleSave()}
+              className="h-9 px-5 rounded-lg bg-[#0B5FD7] hover:bg-[#084BB0] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {busy
+                  ? isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'
+                  : form.id
+                  ? isBn ? 'আপডেট সেভ করুন' : 'Save Changes'
+                  : isBn ? 'পণ্য সেভ করুন' : 'Save Product'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

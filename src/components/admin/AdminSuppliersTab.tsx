@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
+  ExternalLink,
   Link2,
   Loader2,
   Pencil,
@@ -26,7 +28,11 @@ import {
   adminSaveSupplier,
 } from '../../utils/firestoreDb';
 import { bdtToPaisa, formatPaisaAsBDT, paisaToBdt } from '../../utils/money';
-import { getDefaultSuppliers, validateSupplierId } from '../../utils/supplierHelpers';
+import {
+  getDefaultSuppliers,
+  RESELLER_PLATFORM_RULES,
+  validateSupplierId,
+} from '../../utils/supplierHelpers';
 import { DropbazarIntegrationPanel } from './DropbazarIntegrationPanel';
 
 interface AdminSuppliersTabProps {
@@ -69,7 +75,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
   lang,
   showToast,
 }) => {
-  const [subTab, setSubTab] = useState<'registry' | 'mapping' | 'dropbazar'>('dropbazar');
+  const [subTab, setSubTab] = useState<'registry' | 'rules' | 'mapping' | 'dropbazar'>('registry');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [rulesPending, setRulesPending] = useState(false);
@@ -328,8 +334,9 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
               </span>
             </h2>
             <p className="text-xs text-[#64748B] mt-1 max-w-2xl leading-relaxed">
-              Manage Manual/In-House fulfillment, ShopeMart Bangladesh, DropbazarBD, and future providers.
-              No API keys or secrets are accepted or stored in browser code or Firestore documents.
+              {lang === 'bn'
+                ? 'একই স্টোরে ৫–৬টি রিসেলার/ড্রপশিপিং প্ল্যাটফর্ম (DropbazarBD, ShopeMart, ResellKori, AmarDeal, BD Dropshipping ও নিজস্ব স্টক) পরিচালনা করুন। কোনো API key বা পাসওয়ার্ড ব্রাউজারে সংরক্ষণ করা হয় না।'
+                : 'Manage 5–6 reseller/dropshipping platforms (DropbazarBD, ShopeMart, ResellKori, AmarDeal, BD Dropshipping, and In-House Stock) from one hub. No API keys or secrets are stored in browser code or Firestore.'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -339,7 +346,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
               className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
+              <span>{lang === 'bn' ? 'রিফ্রেশ' : 'Refresh'}</span>
             </button>
             <button
               type="button"
@@ -347,7 +354,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
               className="h-9 px-3.5 rounded-lg bg-[#131921] text-white text-xs font-bold hover:bg-[#232F3E] inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Supplier</span>
+              <span>{lang === 'bn' ? 'নতুন সাপ্লায়ার' : 'Add Supplier'}</span>
             </button>
           </div>
         </div>
@@ -355,11 +362,15 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
         <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
           <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
           <div className="space-y-0.5 leading-relaxed">
-            <p className="font-bold">Zero Live External API Calls Active</p>
+            <p className="font-bold">
+              {lang === 'bn'
+                ? 'নিরাপদ মাল্টি-রিসেলার ফুলফিলমেন্ট মোড'
+                : 'Safe Multi-Reseller Fulfillment Mode'}
+            </p>
             <p>
-              External suppliers remain strictly marked <strong>Pending Backend API</strong> until official
-              API eligibility, documentation, and server-side credentials are verified. Stock sync, price sync,
-              and automated order submission are disabled by default.
+              {lang === 'bn'
+                ? 'যেসব প্ল্যাটফর্মের অফিসিয়াল সার্ভার-সাইড API নেই, সেগুলো ম্যানুয়াল/অ্যাসিস্টেড মোডে কাজ করবে। অর্ডার ট্যাব থেকে এক ক্লিকে কপি করে সংশ্লিষ্ট রিসেলার প্যানেলে সাবমিট করা যাবে।'
+                : 'Platforms without verified server-side API credentials stay in Assisted Manual mode. Use one-click Copy Supplier Order in the Orders tab to paste orders into any reseller panel.'}
             </p>
           </div>
         </div>
@@ -368,28 +379,27 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
           <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#0B1F3A]">
             <AlertTriangle className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              Showing default local supplier definitions because Firestore rules for{' '}
-              <code className="font-mono">suppliers</code> /{' '}
-              <code className="font-mono">productSupplierMappings</code> have not been published yet.
-              Review and publish <code className="font-mono">PROPOSED_commerce_batch01_firestore.rules</code>{' '}
-              when ready to persist changes live.
+              {lang === 'bn' ? (
+                <>
+                  এখন ডিফল্ট লোকাল সাপ্লায়ার প্রোফাইল দেখানো হচ্ছে কারণ{' '}
+                  <code className="font-mono">suppliers</code> /{' '}
+                  <code className="font-mono">productSupplierMappings</code> কালেকশনের{' '}
+                  <code className="font-mono">firestore.rules</code> এখনো পাবলিশ হয়নি।
+                </>
+              ) : (
+                <>
+                  Showing default local supplier definitions because Firestore rules for{' '}
+                  <code className="font-mono">suppliers</code> /{' '}
+                  <code className="font-mono">productSupplierMappings</code> have not been published yet.
+                  Review and publish <code className="font-mono">PROPOSED_commerce_batch01_firestore.rules</code>{' '}
+                  when ready to persist changes live.
+                </>
+              )}
             </p>
           </div>
         )}
 
         <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
-          <button
-            type="button"
-            onClick={() => setSubTab('dropbazar')}
-            className={`h-9 px-4 rounded-lg text-xs font-bold border transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'dropbazar'
-                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
-            }`}
-          >
-            <Plug className="w-3.5 h-3.5" />
-            <span>DropbazarBD Live</span>
-          </button>
           <button
             type="button"
             onClick={() => setSubTab('registry')}
@@ -399,7 +409,23 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                 : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
             }`}
           >
-            Suppliers ({suppliers.length})
+            {lang === 'bn' ? `সাপ্লায়ার তালিকা (${suppliers.length})` : `Suppliers (${suppliers.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('rules')}
+            className={`h-9 px-4 rounded-lg text-xs font-bold border transition-colors inline-flex items-center gap-1.5 ${
+              subTab === 'rules'
+                ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>
+              {lang === 'bn'
+                ? `প্ল্যাটফর্মের নিয়ম ও তুলনা (${RESELLER_PLATFORM_RULES.length})`
+                : `Platform Rules (${RESELLER_PLATFORM_RULES.length})`}
+            </span>
           </button>
           <button
             type="button"
@@ -411,7 +437,23 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
             }`}
           >
             <Link2 className="w-3.5 h-3.5" />
-            <span>Product Mapping ({mappings.length}/{products.length})</span>
+            <span>
+              {lang === 'bn'
+                ? `প্রোডাক্ট ম্যাপিং (${mappings.length}/${products.length})`
+                : `Product Mapping (${mappings.length}/${products.length})`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('dropbazar')}
+            className={`h-9 px-4 rounded-lg text-xs font-bold border transition-colors inline-flex items-center gap-1.5 ${
+              subTab === 'dropbazar'
+                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Plug className="w-3.5 h-3.5" />
+            <span>{lang === 'bn' ? 'DropbazarBD API প্যানেল' : 'DropbazarBD API'}</span>
           </button>
         </div>
 
@@ -423,10 +465,142 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
             showToast={showToast}
             onDataChanged={() => void loadData()}
           />
+        ) : subTab === 'rules' ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[#CCFBF1] bg-[#F0FDFA] p-4 space-y-2 text-xs text-[#134E4A]">
+              <p className="font-bold text-sm">
+                {lang === 'bn'
+                  ? 'একাধিক রিসেলার প্ল্যাটফর্ম চালানোর সেরা নিয়ম (ইউনিফাইড পলিসি)'
+                  : 'Recommended Unified Policy for Multi-Reseller Operations'}
+              </p>
+              <ul className="list-disc pl-5 space-y-1 leading-relaxed">
+                <li>
+                  {lang === 'bn'
+                    ? 'সর্বোচ্চ কুরিয়ার রেট বিবেচনায় কাস্টমার-ফেসিং ডেলিভারি চার্জ নির্ধারণ করুন (ঢাকা ৳70–80, ঢাকার বাইরে ৳130–150), যাতে কোনো প্ল্যাটফর্ম থেকেই লস না হয়।'
+                    : 'Set customer delivery rates to cover your highest active source (Dhaka ৳70–80, Outside ৳130–150) to avoid negative shipping margin.'}
+                </li>
+                <li>
+                  {lang === 'bn'
+                    ? 'ঢাকার ভেতরে পূর্ণ ক্যাশ অন ডেলিভারি (৳0 অগ্রিম) এবং ঢাকার বাইরে বা ৳2,500+ অর্ডারে অপশনাল অগ্রিম ডেলিভারি চার্জ অফার করুন।'
+                    : 'Offer Full COD (৳0 now) by default and optional Advance Delivery Charge payment especially for Outside Dhaka or high-value orders (৳2,500+).'}
+                </li>
+                <li>
+                  {lang === 'bn'
+                    ? 'প্রতিটি প্রোডাক্টে সঠিক সাপ্লায়ার সোর্স ও পাইকারি খরচ (supplierCost) সেট রাখুন এবং কাস্টমারকে আনবক্সিং ভিডিও রাখার নিয়ম জানান।'
+                    : 'Always map each product to its source supplier with accurate supplierCost, and clearly ask buyers to keep an unboxing video for 24–72h defect claims.'}
+                </li>
+              </ul>
+              <p className="text-[11px] text-[#0F766E] pt-1">
+                {lang === 'bn'
+                  ? 'নোট: নিচের তথ্যগুলো বাংলাদেশের প্রচলিত রিসেলার/ড্রপশিপিং গাইডলাইন অনুযায়ী প্রস্তুত। চূড়ান্ত ফি, মেম্বারশিপ ও রিটার্ন শর্ত নিজ নিজ প্ল্যাটফর্মের অ্যাকাউন্ট থেকে যাচাই করে নিন।'
+                  : 'Note: Figures below reflect typical Bangladesh reseller platform guidelines. Always confirm current fees, payout cycles, and T&C inside each platform panel.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {RESELLER_PLATFORM_RULES.map((rule) => (
+                <div
+                  key={rule.id}
+                  className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                        <span>{rule.name}</span>
+                        {rule.website && (
+                          <a
+                            href={rule.website}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[#1D4ED8] hover:underline"
+                            title={rule.website}
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </h3>
+                      <p className="text-[11px] text-[#64748B] mt-0.5">{rule.deliveryTime}</p>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
+                        rule.integrationMode === 'api_assisted'
+                          ? 'bg-blue-50 text-blue-800 border-blue-200'
+                          : rule.integrationMode === 'in_house'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {rule.integrationMode === 'api_assisted'
+                        ? lang === 'bn'
+                          ? 'API + ম্যানুয়াল'
+                          : 'API + Manual'
+                        : rule.integrationMode === 'in_house'
+                          ? lang === 'bn'
+                            ? 'নিজস্ব স্টক'
+                            : 'In-House'
+                          : lang === 'bn'
+                            ? 'ম্যানুয়াল অ্যাসিস্টেড'
+                            : 'Assisted Manual'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2">
+                      <span className="text-[#64748B] block">
+                        {lang === 'bn' ? 'ঢাকার ভেতরে' : 'Inside Dhaka'}
+                      </span>
+                      <span className="font-bold text-[#0F172A] tabular-nums">{rule.insideDhakaFee}</span>
+                    </div>
+                    <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2">
+                      <span className="text-[#64748B] block">
+                        {lang === 'bn' ? 'ঢাকার বাইরে' : 'Outside Dhaka'}
+                      </span>
+                      <span className="font-bold text-[#0F172A] tabular-nums">{rule.outsideDhakaFee}</span>
+                    </div>
+                    <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2">
+                      <span className="text-[#64748B] block">COD Fee</span>
+                      <span className="font-bold text-[#0F172A]">{rule.codFeeRule}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs text-[#334155] leading-relaxed">
+                    <p>
+                      <strong className="text-[#0F172A]">
+                        {lang === 'bn' ? 'অগ্রিম ডেলিভারি:' : 'Advance Delivery:'}
+                      </strong>{' '}
+                      {lang === 'bn' ? rule.advanceDeliveryRuleBn : rule.advanceDeliveryRuleEn}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F172A]">
+                        {lang === 'bn' ? 'রিটার্ন / RTO:' : 'Return / RTO:'}
+                      </strong>{' '}
+                      {lang === 'bn' ? rule.returnRtoRuleBn : rule.returnRtoRuleEn}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F172A]">
+                        {lang === 'bn' ? 'আনবক্সিং প্রমাণ:' : 'Unboxing Proof:'}
+                      </strong>{' '}
+                      {lang === 'bn' ? rule.unboxingRuleBn : rule.unboxingRuleEn}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F172A]">
+                        {lang === 'bn' ? 'পেআউট নিয়ম:' : 'Payout:'}
+                      </strong>{' '}
+                      {lang === 'bn' ? rule.payoutRuleBn : rule.payoutRuleEn}
+                    </p>
+                  </div>
+
+                  <p className="text-[11px] text-[#64748B] pt-2 border-t border-[#F1F5F9]">
+                    {lang === 'bn' ? rule.notesBn : rule.notesEn}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : loading ? (
           <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#64748B]">
             <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Loading supplier registry...</span>
+            <span>{lang === 'bn' ? 'সাপ্লায়ার তালিকা লোড হচ্ছে...' : 'Loading supplier registry...'}</span>
           </div>
         ) : subTab === 'registry' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -650,8 +824,12 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                   className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white"
                 >
                   <option value="manual">manual</option>
-                  <option value="shopemart">shopemart</option>
                   <option value="dropbazarbd">dropbazarbd</option>
+                  <option value="shopemart">shopemart</option>
+                  <option value="resellkori">resellkori</option>
+                  <option value="amardeal">amardeal</option>
+                  <option value="bddropshipping">bddropshipping</option>
+                  <option value="custom">custom</option>
                 </select>
               </div>
               <div className="sm:col-span-2">

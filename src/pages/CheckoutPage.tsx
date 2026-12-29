@@ -5,10 +5,12 @@ import {
   Banknote,
   Check,
   CheckCircle2,
+  Copy,
   Lock,
   MapPin,
   ShieldCheck,
   Tag,
+  Wallet,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -37,6 +39,15 @@ import {
   isSecureCheckoutClientEnabled,
   submitSecureCodOrderRequest,
 } from '../utils/secureCheckoutClient';
+import {
+  buildAdvanceDeliveryTag,
+  getConfiguredAdvanceMethods,
+  isAdvanceDeliveryRecommended,
+  loadAdvanceDeliveryConfig,
+  mergeAdvanceTagIntoInstructions,
+  type AdvanceDeliveryConfig,
+  type AdvanceMfsProvider,
+} from '../utils/advanceDelivery';
 
 const IDEMPOTENCY_STORAGE_KEY = 'bazarmart_pending_order_key_v1';
 
@@ -153,6 +164,29 @@ export const CheckoutPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const [advCfg, setAdvCfg] = useState<AdvanceDeliveryConfig>(() => loadAdvanceDeliveryConfig());
+  const [paymentChoice, setPaymentChoice] = useState<'full_cod' | 'advance_delivery'>('full_cod');
+  const [advProvider, setAdvProvider] = useState<AdvanceMfsProvider>('bKash');
+  const [advSenderPhone, setAdvSenderPhone] = useState('');
+  const [advTrxId, setAdvTrxId] = useState('');
+  const [advError, setAdvError] = useState('');
+
+  useEffect(() => {
+    const syncAdv = () => setAdvCfg(loadAdvanceDeliveryConfig());
+    window.addEventListener('bazarmart:advance-delivery-updated', syncAdv);
+    return () => window.removeEventListener('bazarmart:advance-delivery-updated', syncAdv);
+  }, []);
+
+  const configuredMfsMethods = useMemo(() => getConfiguredAdvanceMethods(advCfg), [advCfg]);
+  useEffect(() => {
+    if (
+      configuredMfsMethods.length > 0 &&
+      !configuredMfsMethods.some((m) => m.provider === advProvider)
+    ) {
+      setAdvProvider(configuredMfsMethods[0].provider);
+    }
+  }, [configuredMfsMethods, advProvider]);
+
   const districts = useMemo(() => {
     const found = BANGLADESH_DIVISIONS.find((d) => d.name === form.division);
     return found?.districts || [];
@@ -210,6 +244,13 @@ export const CheckoutPage: React.FC = () => {
       : couponEval.error || ''
     : couponError;
   const payableTotal = Math.max(0, totals.total - (activeCoupon?.discountAmount || 0));
+  const showAdvanceOption = advCfg.enabled && totals.deliveryCharge > 0;
+  const isAdvanceSelected = showAdvanceOption && paymentChoice === 'advance_delivery';
+  const advRecommended = isAdvanceDeliveryRecommended(advCfg, zone, totals.subtotal);
+  const payNowDisplay = isAdvanceSelected ? totals.deliveryCharge : 0;
+  const payOnDeliveryDisplay = Math.max(0, payableTotal - payNowDisplay);
+  const activeSelectedMfs =
+    configuredMfsMethods.find((m) => m.provider === advProvider) || configuredMfsMethods[0] || null;
 
   // Stable idempotency key persisted in sessionStorage per cart signature so reloads/double-clicks reuse the same orderId.
   const cartSignature = useMemo(
@@ -367,6 +408,27 @@ export const CheckoutPage: React.FC = () => {
       );
       return;
     }
+    if (isAdvanceSelected && configuredMfsMethods.length > 0) {
+      const cleanSender = advSenderPhone.replace(/\D/g, '');
+      const cleanTrx = advTrxId.trim().replace(/[^A-Za-z0-9_-]/g, '');
+      if (cleanSender.length < 11) {
+        setAdvError(
+          lang === 'bn'
+            ? 'যে নম্বর থেকে ডেলিভারি চার্জ পাঠিয়েছেন সেই ১১ সংখ্যার মোবাইল নম্বর লিখুন।'
+            : 'Enter the 11-digit mobile number you sent the delivery charge from.'
+        );
+        return;
+      }
+      if (cleanTrx.length < 5) {
+        setAdvError(
+          lang === 'bn'
+            ? 'সঠিক ট্রানজেকশন আইডি (TrxID) লিখুন।'
+            : 'Enter a valid transaction ID (TrxID).'
+        );
+        return;
+      }
+    }
+    setAdvError('');
     setReviewing(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -389,12 +451,30 @@ export const CheckoutPage: React.FC = () => {
     setSubmitting(true);
     setSubmitError(null);
 
-    const { fullAddress, instructions } = composeDeliveryAddress({
+    const baseComposed = composeDeliveryAddress({
       areaOrVillage: form.areaVillage,
       fullAddress: form.fullAddress,
       landmark: form.landmark,
       instructions: form.instructions,
     });
+    const advanceTag = isAdvanceSelected
+      ? configuredMfsMethods.length > 0
+        ? buildAdvanceDeliveryTag({
+            mode: 'trx',
+            amount: totals.deliveryCharge,
+            provider: activeSelectedMfs?.provider || advProvider,
+            senderPhone: advSenderPhone,
+            trxId: advTrxId,
+          })
+        : buildAdvanceDeliveryTag({
+            mode: 'callback',
+            amount: totals.deliveryCharge,
+          })
+      : '';
+    const fullAddress = baseComposed.fullAddress;
+    const instructions = advanceTag
+      ? mergeAdvanceTagIntoInstructions(advanceTag, baseComposed.instructions)
+      : baseComposed.instructions;
 
     const idempotencyKey = getOrCreateIdempotencyKey();
 
@@ -499,12 +579,32 @@ export const CheckoutPage: React.FC = () => {
     .map((i) => `- ${i.name} × ${i.quantity} (${formatBDT(i.sellingPrice * i.quantity)})`)
     .join('\n')}\nEstimated Total: ${formatBDT(payableTotal)}`;
 
-  const composedPreview = composeDeliveryAddress({
+  const baseComposedPreview = composeDeliveryAddress({
     areaOrVillage: form.areaVillage,
     fullAddress: form.fullAddress,
     landmark: form.landmark,
     instructions: form.instructions,
   });
+  const previewAdvTag = isAdvanceSelected
+    ? configuredMfsMethods.length > 0
+      ? buildAdvanceDeliveryTag({
+          mode: 'trx',
+          amount: totals.deliveryCharge,
+          provider: activeSelectedMfs?.provider || advProvider,
+          senderPhone: advSenderPhone,
+          trxId: advTrxId,
+        })
+      : buildAdvanceDeliveryTag({
+          mode: 'callback',
+          amount: totals.deliveryCharge,
+        })
+    : '';
+  const composedPreview = {
+    fullAddress: baseComposedPreview.fullAddress,
+    instructions: previewAdvTag
+      ? mergeAdvanceTagIntoInstructions(previewAdvTag, baseComposedPreview.instructions)
+      : baseComposedPreview.instructions,
+  };
 
   return (
     <main className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8">
@@ -970,17 +1070,190 @@ export const CheckoutPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-5 border-t border-[#E5E7EB]">
-                <h2 className="font-display text-lg font-extrabold text-[#0F1111] mb-3">
-                  {t.checkout.paymentHeading}
-                </h2>
-                <div className="p-4 rounded-xl border-2 border-[#FA8900] bg-[#FFFBEB] flex items-start gap-3">
+              <div className="pt-5 border-t border-[#E5E7EB] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-extrabold text-[#0F1111]">
+                    {t.checkout.paymentHeading}
+                  </h2>
+                  {advRecommended && showAdvanceOption && (
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1D4ED8] border border-blue-200">
+                      {lang === 'bn'
+                        ? 'ঢাকার বাইরে/বড় অর্ডারে অগ্রিম ডেলিভারি সুপারিশকৃত'
+                        : 'Advance delivery recommended for this order'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Option 1: Full COD (default) */}
+                <label
+                  className={`p-4 rounded-xl border-2 flex items-start gap-3 cursor-pointer transition-colors ${
+                    !isAdvanceSelected
+                      ? 'border-[#FA8900] bg-[#FFFBEB]'
+                      : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentChoice"
+                    checked={!isAdvanceSelected}
+                    onChange={() => {
+                      setPaymentChoice('full_cod');
+                      setAdvError('');
+                    }}
+                    className="w-4 h-4 mt-1 accent-[#FA8900] shrink-0"
+                  />
                   <Banknote className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-bold text-[#0F1111]">{t.checkout.codLabel}</p>
+                  <div className="flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#0F1111]">{t.checkout.codLabel}</p>
+                      <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                        {lang === 'bn' ? 'এখন ৳০' : 'Pay ৳0 now'}
+                      </span>
+                    </div>
                     <p className="text-xs text-[#78350F] mt-0.5">{t.checkout.codDesc}</p>
                   </div>
-                </div>
+                </label>
+
+                {/* Option 2: Optional Advance Delivery Charge */}
+                {showAdvanceOption && (
+                  <div
+                    className={`rounded-xl border-2 transition-colors ${
+                      isAdvanceSelected
+                        ? 'border-[#1D4ED8] bg-[#EFF6FF]/60'
+                        : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
+                    }`}
+                  >
+                    <label className="p-4 flex items-start gap-3 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="paymentChoice"
+                        checked={isAdvanceSelected}
+                        onChange={() => {
+                          setPaymentChoice('advance_delivery');
+                          setAdvError('');
+                        }}
+                        className="w-4 h-4 mt-1 accent-[#1D4ED8] shrink-0"
+                      />
+                      <Wallet className="w-5 h-5 text-[#1D4ED8] shrink-0 mt-0.5" />
+                      <div className="flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-bold text-[#0F1111]">
+                            {lang === 'bn'
+                              ? 'শুধু ডেলিভারি চার্জ অগ্রিম পরিশোধ (ঐচ্ছিক)'
+                              : 'Pay Delivery Charge in Advance (Optional)'}
+                          </p>
+                          <span className="text-xs font-extrabold text-[#1D4ED8] tabular-nums">
+                            {lang === 'bn'
+                              ? `এখন ${formatBDT(totals.deliveryCharge)}`
+                              : `Now ${formatBDT(totals.deliveryCharge)}`}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#334155] mt-0.5 leading-relaxed">
+                          {lang === 'bn' ? advCfg.noteBn : advCfg.noteEn}
+                        </p>
+                      </div>
+                    </label>
+
+                    {isAdvanceSelected && (
+                      <div className="px-4 pb-4 pt-1 border-t border-blue-200/70 space-y-3 text-xs">
+                        {configuredMfsMethods.length > 0 ? (
+                          <>
+                            <div className="flex flex-wrap gap-2 pt-2">
+                              {configuredMfsMethods.map((m) => (
+                                <button
+                                  key={m.provider}
+                                  type="button"
+                                  onClick={() => setAdvProvider(m.provider)}
+                                  className={`h-8 px-3.5 rounded-lg font-bold border transition-colors cursor-pointer ${
+                                    activeSelectedMfs?.provider === m.provider
+                                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                                      : 'bg-white border-[#CBD5E1] text-[#0F172A] hover:border-[#93C5FD]'
+                                  }`}
+                                >
+                                  {m.provider} ({m.accountType})
+                                </button>
+                              ))}
+                            </div>
+
+                            {activeSelectedMfs && (
+                              <div className="rounded-lg bg-white border border-blue-200 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <span className="text-[#475569] block">
+                                    {lang === 'bn'
+                                      ? `${activeSelectedMfs.provider} (${activeSelectedMfs.accountType}) নম্বরে ${formatBDT(totals.deliveryCharge)} পাঠান:`
+                                      : `Send ${formatBDT(totals.deliveryCharge)} to ${activeSelectedMfs.provider} (${activeSelectedMfs.accountType}):`}
+                                  </span>
+                                  <span className="font-mono text-sm font-extrabold text-[#0F172A]">
+                                    {activeSelectedMfs.number}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(activeSelectedMfs.number).catch(() => undefined);
+                                    showToast(
+                                      lang === 'bn'
+                                        ? `${activeSelectedMfs.provider} নম্বর কপি হয়েছে।`
+                                        : `Copied ${activeSelectedMfs.provider} number.`,
+                                      'success'
+                                    );
+                                  }}
+                                  className="h-8 px-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#E2E8F0] font-bold text-[#0F172A] inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>{lang === 'bn' ? 'কপি' : 'Copy'}</span>
+                                </button>
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block font-bold text-[#0F1111] mb-1">
+                                  {lang === 'bn' ? 'প্রেরক মোবাইল নম্বর *' : 'Sender Mobile Number *'}
+                                </label>
+                                <input
+                                  type="tel"
+                                  value={advSenderPhone}
+                                  onChange={(e) => {
+                                    setAdvSenderPhone(e.target.value);
+                                    setAdvError('');
+                                  }}
+                                  placeholder="01XXXXXXXXX"
+                                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-bold text-[#0F1111] mb-1">
+                                  {lang === 'bn' ? 'ট্রানজেকশন আইডি (TrxID) *' : 'Transaction ID (TrxID) *'}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={advTrxId}
+                                  onChange={(e) => {
+                                    setAdvTrxId(e.target.value.toUpperCase());
+                                    setAdvError('');
+                                  }}
+                                  placeholder="e.g. BL74K92X1Q"
+                                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs uppercase"
+                                />
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="rounded-lg bg-white border border-blue-200 p-3 text-[#334155] leading-relaxed">
+                            {lang === 'bn'
+                              ? `অর্ডার সাবমিট করার পর আমাদের টিম কল/WhatsApp-এ যোগাযোগ করে ডেলিভারি চার্জ (${formatBDT(totals.deliveryCharge)}) পরিশোধের bKash/Nagad নম্বর জানাবে। বাকি ${formatBDT(payOnDeliveryDisplay)} পণ্য হাতে পেয়ে পরিশোধ করবেন।`
+                              : `After you submit this order, our team will contact you via Call/WhatsApp to share our verified bKash/Nagad number for the ${formatBDT(totals.deliveryCharge)} delivery fee. Pay the remaining ${formatBDT(payOnDeliveryDisplay)} on delivery.`}
+                          </div>
+                        )}
+
+                        {advError && (
+                          <p className="text-[11px] font-bold text-red-600">{advError}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <button
@@ -1029,17 +1302,23 @@ export const CheckoutPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-3 text-sm text-[#065F46]">
-                <CheckCircle2 className="w-5 h-5 text-[#007600] shrink-0" />
+              <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-start gap-3 text-sm text-[#065F46]">
+                <CheckCircle2 className="w-5 h-5 text-[#007600] shrink-0 mt-0.5" />
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                  <span className="font-semibold">{t.checkout.codLabel}</span>
+                  <span className="font-semibold">
+                    {isAdvanceSelected
+                      ? lang === 'bn'
+                        ? 'অগ্রিম ডেলিভারি চার্জ (ম্যানুয়াল যাচাই)'
+                        : 'Advance Delivery Charge (Manual Verification)'
+                      : t.checkout.codLabel}
+                  </span>
                   <span>
                     {lang === 'bn' ? 'এখন পরিশোধ:' : 'Pay now:'}{' '}
-                    <strong className="tabular-nums">{formatBDT(0)}</strong>
+                    <strong className="tabular-nums">{formatBDT(payNowDisplay)}</strong>
                   </span>
                   <span>
                     {lang === 'bn' ? 'ডেলিভারিতে পরিশোধ:' : 'Pay on delivery:'}{' '}
-                    <strong className="tabular-nums">{formatBDT(payableTotal)}</strong>
+                    <strong className="tabular-nums">{formatBDT(payOnDeliveryDisplay)}</strong>
                   </span>
                 </div>
               </div>
@@ -1188,16 +1467,29 @@ export const CheckoutPage: React.FC = () => {
             >
               <div className="flex justify-between items-center text-[#166534]">
                 <span className="font-semibold">
-                  {lang === 'bn' ? 'এখন পরিশোধ করতে হবে' : 'Pay now'}
+                  {isAdvanceSelected
+                    ? lang === 'bn'
+                      ? 'অগ্রিম ডেলিভারি চার্জ'
+                      : 'Advance delivery fee'
+                    : lang === 'bn'
+                      ? 'এখন পরিশোধ করতে হবে'
+                      : 'Pay now'}
                 </span>
-                <span className="font-extrabold tabular-nums">{formatBDT(0)}</span>
+                <span className="font-extrabold tabular-nums">{formatBDT(payNowDisplay)}</span>
               </div>
               <div className="flex justify-between items-center text-[#0F172A]">
                 <span className="font-semibold">
                   {lang === 'bn' ? 'পণ্য হাতে পেয়ে পরিশোধ করবেন' : 'Pay on delivery (COD)'}
                 </span>
-                <span className="font-extrabold tabular-nums">{formatBDT(payableTotal)}</span>
+                <span className="font-extrabold tabular-nums">{formatBDT(payOnDeliveryDisplay)}</span>
               </div>
+              {isAdvanceSelected && (
+                <p className="text-[11px] text-[#1D4ED8] pt-0.5">
+                  {lang === 'bn'
+                    ? 'TrxID যাচাই হওয়ার পর ডেলিভারিতে বাকি টাকা পরিশোধ করবেন।'
+                    : 'Remaining COD applies after manual verification of delivery charge.'}
+                </p>
+              )}
             </div>
           </div>
 

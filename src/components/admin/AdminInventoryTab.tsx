@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Boxes, History, Search } from 'lucide-react';
+import { AlertTriangle, Boxes, Download, History, Search } from 'lucide-react';
 import type { AdminProduct, InventoryMovementRecord } from '../../types/commerce';
 import {
   applyManualInventoryDelta,
   buildInventoryRecord,
   DEFAULT_LOW_STOCK_THRESHOLD,
 } from '../../utils/inventoryEngine';
+import { PaginationBar } from '../PaginationBar';
 
 interface AdminInventoryTabProps {
   products: AdminProduct[];
@@ -40,6 +41,8 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
   const [reasonInput, setReasonInput] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [sessionMovements, setSessionMovements] = useState<InventoryMovementRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(24);
 
   const records = useMemo(
     () =>
@@ -98,6 +101,39 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
       );
     });
   }, [records, search, filter]);
+
+  const totalPages = pageSize <= 0 ? 1 : Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(() => {
+    if (pageSize <= 0) return filtered;
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
+  const handleExportCsv = () => {
+    const header = ['Product ID', 'Name', 'SKU', 'Category', 'On Hand', 'Reserved', 'Available', 'Status', 'Archived'];
+    const escapeCell = (val: string | number | boolean) => `"${String(val).replace(/"/g, '""')}"`;
+    const rows = filtered.map(({ product, inv }) => [
+      product.id,
+      product.name,
+      product.sku,
+      product.categoryName,
+      inv.onHandQty,
+      inv.reservedQty,
+      inv.availableQty,
+      inv.availability,
+      product.isArchived ? 'Yes' : 'No',
+    ]);
+    const csv = [header, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bazarmart-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(lang === 'bn' ? 'ইনভেন্টরি CSV ডাউনলোড হয়েছে।' : 'Inventory CSV downloaded.', 'success');
+  };
 
   const handleQuickAdjust = async (product: AdminProduct, delta: number) => {
     const nextStock = product.stock + delta;
@@ -161,35 +197,57 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4">
-        <div>
-          <h2 className="font-display text-lg font-bold text-[#0F172A] flex items-center gap-2">
-            <Boxes className="w-5 h-5 text-[#1D4ED8]" />
-            <span>{lang === 'bn' ? 'ইনভেন্টরি ও স্টক ম্যানেজমেন্ট' : 'Inventory & Stock Management'}</span>
-          </h2>
-          <p className="text-xs text-[#64748B] mt-1">
-            Monitor available, reserved, low-stock, and out-of-stock SKUs. Server-side atomic reservations remain disabled until proposed rules and secure checkout are enabled.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0F172A] flex items-center gap-2">
+              <Boxes className="w-5 h-5 text-[#1D4ED8]" />
+              <span>{lang === 'bn' ? 'ইনভেন্টরি ও স্টক ম্যানেজমেন্ট' : 'Inventory & Stock Management'}</span>
+            </h2>
+            <p className="text-xs text-[#64748B] mt-1">
+              {lang === 'bn'
+                ? 'চলমান, রিজার্ভড, কম-স্টক ও স্টক-আউট SKU পর্যবেক্ষণ এবং দ্রুত স্টক সমন্বয় করুন।'
+                : 'Monitor available, reserved, low-stock, and out-of-stock SKUs. Server-side atomic reservations remain disabled until proposed rules and secure checkout are enabled.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-[#1D4ED8]" />
+            <span>{lang === 'bn' ? 'CSV ডাউনলোড' : 'Export CSV'}</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B]">Active SKUs</p>
+            <p className="text-[11px] font-semibold text-[#64748B]">
+              {lang === 'bn' ? 'সক্রিয় SKU' : 'Active SKUs'}
+            </p>
             <p className="text-xl font-extrabold text-[#0F172A] tabular-nums">{summary.totalSkus}</p>
           </div>
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B]">Available Units</p>
+            <p className="text-[11px] font-semibold text-[#64748B]">
+              {lang === 'bn' ? 'বিক্রয়যোগ্য ইউনিট' : 'Available Units'}
+            </p>
             <p className="text-xl font-extrabold text-emerald-700 tabular-nums">{summary.availableUnits}</p>
           </div>
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B]">Reserved Units</p>
+            <p className="text-[11px] font-semibold text-[#64748B]">
+              {lang === 'bn' ? 'রিজার্ভড ইউনিট' : 'Reserved Units'}
+            </p>
             <p className="text-xl font-extrabold text-[#334155] tabular-nums">{summary.reservedUnits}</p>
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-            <p className="text-[11px] font-semibold text-amber-800">Low Stock (&le;5)</p>
+            <p className="text-[11px] font-semibold text-amber-800">
+              {lang === 'bn' ? 'কম স্টক (≤৫)' : 'Low Stock (≤5)'}
+            </p>
             <p className="text-xl font-extrabold text-amber-900 tabular-nums">{summary.lowCount}</p>
           </div>
           <div className="rounded-xl border border-red-200 bg-red-50 p-3">
-            <p className="text-[11px] font-semibold text-red-700">Out of Stock</p>
+            <p className="text-[11px] font-semibold text-red-700">
+              {lang === 'bn' ? 'স্টক শেষ' : 'Out of Stock'}
+            </p>
             <p className="text-xl font-extrabold text-red-800 tabular-nums">{summary.outCount}</p>
           </div>
         </div>
@@ -197,10 +255,18 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
         <div className="flex items-start gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3 text-xs text-[#0B1F3A]">
           <AlertTriangle className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            Stock updates save directly to <code className="font-mono">products.stock</code>. Persistent{' '}
-            <code className="font-mono">/inventoryMovements</code> &amp;{' '}
-            <code className="font-mono">/stockReservations</code> collections await publishing{' '}
-            <code className="font-mono">PROPOSED_commerce_batch01_firestore.rules</code>. Movement entries below record changes made during this admin session.
+            {lang === 'bn' ? (
+              <>
+                স্টক আপডেট সরাসরি <code className="font-mono">products.stock</code>-এ সংরক্ষিত হয়। নিচের মুভমেন্ট হিস্ট্রি কেবল এই সেশনের পরিবর্তনগুলো দেখায়।
+              </>
+            ) : (
+              <>
+                Stock updates save directly to <code className="font-mono">products.stock</code>. Persistent{' '}
+                <code className="font-mono">/inventoryMovements</code> &amp;{' '}
+                <code className="font-mono">/stockReservations</code> collections await publishing{' '}
+                <code className="font-mono">PROPOSED_commerce_batch01_firestore.rules</code>. Movement entries below record changes made during this admin session.
+              </>
+            )}
           </p>
         </div>
 
@@ -209,20 +275,30 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
             <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search product name, SKU, or category..."
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={
+                lang === 'bn'
+                  ? 'পণ্যের নাম, SKU বা ক্যাটাগরি দিয়ে খুঁজুন...'
+                  : 'Search product name, SKU, or category...'
+              }
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-xs"
             />
           </div>
           <select
             value={filter}
-            onChange={(e) => setFilter(e.target.value as 'all' | 'low' | 'out' | 'archived')}
+            onChange={(e) => {
+              setFilter(e.target.value as 'all' | 'low' | 'out' | 'archived');
+              setPage(1);
+            }}
             className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white"
           >
-            <option value="all">All Products ({records.length})</option>
-            <option value="low">Low Stock ({summary.lowCount})</option>
-            <option value="out">Out of Stock ({summary.outCount})</option>
-            <option value="archived">Archived</option>
+            <option value="all">{lang === 'bn' ? `সব পণ্য (${records.length})` : `All Products (${records.length})`}</option>
+            <option value="low">{lang === 'bn' ? `কম স্টক (${summary.lowCount})` : `Low Stock (${summary.lowCount})`}</option>
+            <option value="out">{lang === 'bn' ? `স্টক শেষ (${summary.outCount})` : `Out of Stock (${summary.outCount})`}</option>
+            <option value="archived">{lang === 'bn' ? 'আর্কাইভড' : 'Archived'}</option>
           </select>
         </div>
 
@@ -230,23 +306,25 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
           <table className="w-full text-xs text-left min-w-[640px]">
             <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
               <tr>
-                <th className="px-3.5 py-2.5 font-semibold">Product / SKU</th>
-                <th className="px-3 py-2.5 text-center font-semibold">On Hand</th>
-                <th className="px-3 py-2.5 text-center font-semibold">Reserved</th>
-                <th className="px-3 py-2.5 text-center font-semibold">Available</th>
-                <th className="px-3 py-2.5 text-center font-semibold">State</th>
-                <th className="px-3.5 py-2.5 text-right font-semibold">Adjust</th>
+                <th className="px-3.5 py-2.5 font-semibold">{lang === 'bn' ? 'পণ্য / SKU' : 'Product / SKU'}</th>
+                <th className="px-3 py-2.5 text-center font-semibold">{lang === 'bn' ? 'মোট স্টক' : 'On Hand'}</th>
+                <th className="px-3 py-2.5 text-center font-semibold">{lang === 'bn' ? 'রিজার্ভড' : 'Reserved'}</th>
+                <th className="px-3 py-2.5 text-center font-semibold">{lang === 'bn' ? 'পাওয়া যাবে' : 'Available'}</th>
+                <th className="px-3 py-2.5 text-center font-semibold">{lang === 'bn' ? 'অবস্থা' : 'State'}</th>
+                <th className="px-3.5 py-2.5 text-right font-semibold">{lang === 'bn' ? 'সমন্বয়' : 'Adjust'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
-              {filtered.length === 0 ? (
+              {paginatedRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-[#64748B]">
-                    No products match this inventory filter.
+                    {lang === 'bn'
+                      ? 'এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।'
+                      : 'No products match this inventory filter.'}
                   </td>
                 </tr>
               ) : (
-                filtered.map(({ product, inv }) => (
+                paginatedRows.map(({ product, inv }) => (
                   <tr key={product.id} className={product.isArchived ? 'bg-slate-50/70' : ''}>
                     <td className="px-3.5 py-3">
                       <p className="font-semibold text-[#0F172A]">{product.name}</p>
@@ -305,6 +383,21 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
             </tbody>
           </table>
         </div>
+
+        {filtered.length > 0 && (
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            pageSizeOptions={[12, 24, 48, 96]}
+            lang={lang}
+          />
+        )}
       </div>
 
       {/* Session Movement History */}
@@ -366,6 +459,18 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
                   onChange={(e) => setDeltaInput(e.target.value)}
                   className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
                 />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {[-10, -5, 5, 10, 25, 50].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDeltaInput(String(preset))}
+                      className="h-7 px-2.5 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#E2E8F0] text-[11px] font-bold tabular-nums"
+                    >
+                      {preset > 0 ? `+${preset}` : preset}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label className="block font-semibold text-[#334155] mb-1">

@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Clock, Copy, Flame, Tag } from 'lucide-react';
 import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
+import { PaginationBar } from '../components/PaginationBar';
 import { useMerchandisingState } from '../utils/merchandisingStore';
 import {
   computeGenuineDiscount,
@@ -69,16 +70,30 @@ export const DealsPage: React.FC<DealsPageProps> = ({ mode, slug }) => {
       });
   }, [merchandising.campaigns, merchandising.collections, products, now]);
 
-  // Honest fallback on /deals index: show genuinely discounted live products (originalPrice > sellingPrice).
+  const dealsGridRef = useRef<HTMLElement | null>(null);
+  const [dealsPageSize, setDealsPageSize] = useState(12);
+  const [dealsPage, setDealsPage] = useState(1);
+  const [dealsLoadedUntil, setDealsLoadedUntil] = useState(1);
+
+  // Honest fallback on /deals index: show ALL genuinely discounted live products (originalPrice > sellingPrice).
   const genuinelyDiscountedProducts = useMemo(() => {
     return products
       .filter((p) => computeGenuineDiscount(p).hasDiscount)
       .sort(
         (a, b) =>
           computeGenuineDiscount(b).discountPercent - computeGenuineDiscount(a).discountPercent
-      )
-      .slice(0, 16);
+      );
   }, [products]);
+
+  const dealsShowAll = dealsPageSize <= 0;
+  const dealsTotalPages = dealsShowAll
+    ? 1
+    : Math.max(1, Math.ceil(genuinelyDiscountedProducts.length / dealsPageSize));
+  const safeDealsPage = Math.min(dealsPage, dealsTotalPages);
+  const safeDealsEnd = Math.min(Math.max(dealsLoadedUntil, safeDealsPage), dealsTotalPages);
+  const visibleDiscountedProducts = dealsShowAll
+    ? genuinelyDiscountedProducts
+    : genuinelyDiscountedProducts.slice((safeDealsPage - 1) * dealsPageSize, safeDealsEnd * dealsPageSize);
 
   const activeDetail = useMemo(() => {
     if (mode !== 'detail' || !slug) return null;
@@ -220,7 +235,7 @@ export const DealsPage: React.FC<DealsPageProps> = ({ mode, slug }) => {
         )}
 
         {/* Currently Discounted Live Products */}
-        <section className="space-y-4">
+        <section ref={dealsGridRef} className="space-y-4 scroll-mt-24">
           <div>
             <h2 className="font-display text-xl font-extrabold text-[#0F1111]">
               {lang === 'bn' ? 'বর্তমানে ছাড়প্রাপ্ত পণ্যসমূহ' : 'Discounted Products'}
@@ -238,11 +253,41 @@ export const DealsPage: React.FC<DealsPageProps> = ({ mode, slug }) => {
                 : 'No discounted products are currently active. Check back soon or browse our collections.'}
             </div>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {genuinelyDiscountedProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {visibleDiscountedProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+              <PaginationBar
+                currentPage={safeDealsPage}
+                totalItems={genuinelyDiscountedProducts.length}
+                pageSize={dealsPageSize}
+                loadedCount={
+                  dealsShowAll
+                    ? genuinelyDiscountedProducts.length
+                    : Math.min(genuinelyDiscountedProducts.length, safeDealsEnd * dealsPageSize)
+                }
+                onPageChange={(next) => {
+                  const clamped = Math.min(Math.max(1, next), dealsTotalPages);
+                  setDealsPage(clamped);
+                  setDealsLoadedUntil(clamped);
+                  dealsGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                onPageSizeChange={(nextSize) => {
+                  setDealsPageSize(nextSize);
+                  setDealsPage(1);
+                  setDealsLoadedUntil(1);
+                }}
+                onLoadMore={() =>
+                  setDealsLoadedUntil((prev) =>
+                    Math.min(dealsTotalPages, Math.max(prev, safeDealsPage) + 1)
+                  )
+                }
+                pageSizeOptions={[12, 24, 48]}
+                lang={lang}
+              />
+            </>
           )}
         </section>
       </main>

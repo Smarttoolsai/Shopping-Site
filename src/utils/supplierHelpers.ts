@@ -73,6 +73,198 @@ export function resolveHonestConnectionState(params: {
   return params.backendVerified === true ? 'not_configured' : 'pending_backend_api';
 }
 
+export interface ResellerPlatformRuleProfile {
+  id: string;
+  name: string;
+  website?: string;
+  integrationMode: 'api_assisted' | 'assisted_manual' | 'in_house';
+  insideDhakaFee: string;
+  outsideDhakaFee: string;
+  deliveryTime: string;
+  codFeeRule: string;
+  advanceDeliveryRuleBn: string;
+  advanceDeliveryRuleEn: string;
+  returnRtoRuleBn: string;
+  returnRtoRuleEn: string;
+  unboxingRuleBn: string;
+  unboxingRuleEn: string;
+  payoutRuleBn: string;
+  payoutRuleEn: string;
+  notesBn: string;
+  notesEn: string;
+}
+
+/**
+ * Industry & public guideline reference profiles for running a multi-reseller
+ * Bangladesh store safely. Always confirm final terms inside each platform's own panel.
+ */
+export const RESELLER_PLATFORM_RULES: ResellerPlatformRuleProfile[] = [
+  {
+    id: 'dropbazarbd',
+    name: 'DropbazarBD',
+    website: 'https://dropbazarbd.com/',
+    integrationMode: 'api_assisted',
+    insideDhakaFee: '৳70 – ৳80',
+    outsideDhakaFee: '৳130 – ৳150',
+    deliveryTime: 'Dhaka 1–2d · Outside 2–4d',
+    codFeeRule: '~1% courier cash handling fee',
+    advanceDeliveryRuleBn:
+      'ঢাকার বাইরে ও হাই-ভ্যালু অর্ডারে ডেলিভারি চার্জ অগ্রিম নিলে ফেক অর্ডার/RTO কমে; সাপ্লায়ার ওয়ালেটেও অগ্রিম কুরিয়ার চার্জ লাগতে পারে।',
+    advanceDeliveryRuleEn:
+      'Taking delivery fee in advance for Outside Dhaka / high-value orders cuts fake orders & RTO deductions.',
+    returnRtoRuleBn:
+      'গ্রাহক পার্সেল রিসিভ না করলে (RTO) অর্ধেক বা পূর্ণ ডেলিভারি চার্জ রিসেলার ওয়ালেট থেকে কাটা হতে পারে।',
+    returnRtoRuleEn:
+      'Refused COD parcels (RTO) may incur partial or full return shipping deductions from wallet.',
+    unboxingRuleBn:
+      'ভুল বা নষ্ট পণ্যের অভিযোগ ডেলিভারির ২৪–৭২ ঘণ্টার মধ্যে আনবক্সিং ভিডিও ও ছবিসহ জমা দিতে হয়।',
+    unboxingRuleEn:
+      'Report damaged/wrong items within 24–72h with clear unboxing video and photo proof.',
+    payoutRuleBn:
+      'ডেলিভারি সম্পন্ন ও কুরিয়ার সেটেলমেন্টের পর লাভ (প্রফিট) bKash/Nagad/ব্যাংকে উত্তোলন করা যায় (প্ল্যাটফর্মের নির্ধারিত সময়ে)।',
+    payoutRuleEn:
+      'Reseller margin unlocks after Delivered status and courier settlement via bKash/Nagad/Bank.',
+    notesBn: 'প্রোডাক্ট ব্রাউজ ও ম্যানুয়াল অর্ডার ড্রাফট প্রস্তুত আছে; লাইভ API ক্রিডেনশিয়াল সার্ভারে সেট থাকলে তবেই অটো-সিঙ্ক চালু হয়।',
+    notesEn: 'Assisted panel available; live API calls require verified server-side credentials.',
+  },
+  {
+    id: 'shopemart',
+    name: 'ShopeMart Bangladesh',
+    website: 'https://shopemart.com.bd/',
+    integrationMode: 'assisted_manual',
+    insideDhakaFee: '৳70 – ৳90',
+    outsideDhakaFee: '৳130 – ৳160',
+    deliveryTime: 'Dhaka 1–2d · Outside 2–5d',
+    codFeeRule: 'Included or ~1% COD handling',
+    advanceDeliveryRuleBn:
+      'প্ল্যাটফর্মের প্রোডাক্ট পলিসি অনুযায়ী অনেক সময় ঢাকার বাইরে অগ্রিম ডেলিভারি চার্জ রাখা নিরাপদ।',
+    advanceDeliveryRuleEn:
+      'Recommended to offer optional advance delivery fee for Outside Dhaka and heavy parcels.',
+    returnRtoRuleBn:
+      'ডেলিভারি ম্যান চলে যাওয়ার পর “মতামত পরিবর্তন” রিটার্ন সাধারণত গ্রহণযোগ্য নয়; রিটার্ন চার্জ প্রযোজ্য।',
+    returnRtoRuleEn:
+      'No “change of mind” after rider leaves; return shipping charges apply on rejected parcels.',
+    unboxingRuleBn:
+      'রিসিভ করার সময় অবশ্যই ডেলিভারি ম্যানের সামনে চেক করুন বা আনবক্সিং ভিডিও সংরক্ষণ করুন।',
+    unboxingRuleEn:
+      'Check in front of delivery rider or keep unboxing video for replacement claims.',
+    payoutRuleBn:
+      'ডেলিভারড হওয়ার পর রিসেলার অ্যাকাউন্ট ব্যালেন্সে লাভ যোগ হয় এবং MFS/ব্যাংকে পেআউট নেওয়া যায়।',
+    payoutRuleEn:
+      'Profit credited to reseller balance post-delivery for withdrawal via MFS/Bank.',
+    notesBn: 'অর্ডার ডিটেইলস থেকে এক-ক্লিকে কপি করে ShopeMart প্যানেলে ম্যানুয়ালি সাবমিট করুন।',
+    notesEn: 'Use one-click Copy Supplier Order from Orders tab to submit manually.',
+  },
+  {
+    id: 'resellkori',
+    name: 'ResellKori',
+    integrationMode: 'assisted_manual',
+    insideDhakaFee: '৳70 – ৳80',
+    outsideDhakaFee: '৳120 – ৳150',
+    deliveryTime: 'Dhaka 1–2d · Outside 2–4d',
+    codFeeRule: '~1% courier COD fee',
+    advanceDeliveryRuleBn:
+      'অগ্রিম ডেলিভারি চার্জ বাধ্যতামূলক না হলেও নতুন বা অজানা কাস্টমারের ক্ষেত্রে নেওয়া উত্তম।',
+    advanceDeliveryRuleEn:
+      'Often optional; strongly advised for first-time buyers or risky delivery zones.',
+    returnRtoRuleBn:
+      'ফেইক অর্ডার বা রিসিভ রিজেকশনে ডেলিভারি চার্জ রিসেলারের অ্যাকাউন্ট থেকে কাটা যায়।',
+    returnRtoRuleEn:
+      'Rejected/fake COD orders deduct courier delivery & return fees from reseller account.',
+    unboxingRuleBn:
+      'ক্ষতিগ্রস্ত বা ভুল পণ্য হলে ২৪–৪৮ ঘণ্টার মধ্যে ছবি/ভিডিও প্রমাণসহ সাপোর্টে জানাতে হবে।',
+    unboxingRuleEn:
+      'Report defective/wrong product within 24–48h with photo/video evidence.',
+    payoutRuleBn:
+      'বিকাশ/নগদ/ব্যাংকের মাধ্যমে নির্ধারিত সাপ্তাহিক বা রিকোয়েস্ট পেআউট চক্রে লাভ তোলা যায়।',
+    payoutRuleEn:
+      'Withdraw profit via bKash/Nagad/Bank following the platform payout schedule.',
+    notesBn: 'সর্বশেষ সাবস্ক্রিপশন ফি, প্যাকেজিং চার্জ ও পেআউট সময়সীমা ResellKori অ্যাকাউন্টে যাচাই করে নিন।',
+    notesEn: 'Verify current membership/packaging fee and payout timeline in ResellKori T&C.',
+  },
+  {
+    id: 'amardeal',
+    name: 'AmarDeal',
+    integrationMode: 'assisted_manual',
+    insideDhakaFee: '৳70 – ৳90',
+    outsideDhakaFee: '৳130 – ৳150',
+    deliveryTime: 'Dhaka 1–2d · Outside 3–5d',
+    codFeeRule: 'COD ~1% – 1.2% (courier)',
+    advanceDeliveryRuleBn:
+      'বড় অঙ্কের বা কাস্টম পণ্যে ডেলিভারি চার্জ + আংশিক অগ্রিম নেওয়া ঝুঁকি কমায়।',
+    advanceDeliveryRuleEn:
+      'Take advance delivery charge (and optional partial advance) on high-value/bulk items.',
+    returnRtoRuleBn:
+      'পণ্য ত্রুটিপূর্ণ না হলে রিটার্ন বা এক্সচেঞ্জ শিপিং চার্জ গ্রাহক/রিসেলারকে বহন করতে হয়।',
+    returnRtoRuleEn:
+      'Non-defective returns or exchanges require sender/buyer to bear courier cost.',
+    unboxingRuleBn:
+      'অবশ্যই প্যাকেট খোলার আনবক্সিং ভিডিও ও ইনভয়েস ছবি সংরক্ষণ করতে বলুন।',
+    unboxingRuleEn:
+      'Always request customers to record an unboxing video with invoice visible.',
+    payoutRuleBn:
+      'সফল ডেলিভারির ৩–১০ কার্যদিবসের মধ্যে (কুরিয়ার সেটেলমেন্ট অনুযায়ী) পেআউট নিষ্পত্তি হয়।',
+    payoutRuleEn:
+      'Typically settled within 3–10 business days after successful delivery confirmation.',
+    notesBn: 'একক অ্যাকাউন্ট নীতি ও নিজস্ব ব্র্যান্ড ইনভয়েস সুবিধা প্ল্যাটফর্ম থেকে যাচাই করুন।',
+    notesEn: 'Confirm single-account policy and custom invoice branding options.',
+  },
+  {
+    id: 'bddropshipping',
+    name: 'BD Dropshipping / Local Wholesale',
+    integrationMode: 'assisted_manual',
+    insideDhakaFee: '৳70 – ৳85',
+    outsideDhakaFee: '৳120 – ৳150',
+    deliveryTime: 'Dhaka 24–48h · Outside 2–4d',
+    codFeeRule: 'Steadfast/Pathao/RedX ~1%',
+    advanceDeliveryRuleBn:
+      'অনেক হোলসেলার ডেলিভারি চার্জ আগে চায়; তাই চেকআউটে অপশনাল অগ্রিম ডেলিভারি চার্জ চালু রাখা কার্যকর।',
+    advanceDeliveryRuleEn:
+      'Many local wholesalers require shipping fee upfront; optional advance payment covers it.',
+    returnRtoRuleBn:
+      'রিটার্ন হলে কুরিয়ার ফিরতি চার্জ (৫০%–১০০%) প্রযোজ্য এবং প্যাকেজিং ফি ফেরতযোগ্য নয়।',
+    returnRtoRuleEn:
+      'Returned parcels incur 50%–100% courier return fee; packaging fees are non-refundable.',
+    unboxingRuleBn:
+      'রিসিভের ২৪ ঘণ্টার মধ্যে আনবক্সিং ভিডিও ছাড়া রিফান্ড/রিপ্লেসমেন্ট ক্লেইম অনুমোদন হয় না।',
+    unboxingRuleEn:
+      'Replacement/refund claims require unboxing video submitted within 24 hours.',
+    payoutRuleBn:
+      'কুরিয়ার মার্চেন্ট অ্যাকাউন্ট বা হোলসেলারের নিয়ম অনুযায়ী বিকাশ/নগদ/ব্যাংকে নিষ্পত্তি।',
+    payoutRuleEn:
+      'Settled directly via courier merchant payout or wholesaler bKash/Nagad/Bank cycle.',
+    notesBn: 'চকবাজার/নিউমার্কেট/মিরপুর হোলসেলার বা ৫ম–৬ষ্ঠ রিসেলার সাইটের জন্য আদর্শ টেমপ্লেট।',
+    notesEn: 'Ideal template for local wholesalers or adding your 5th–6th reseller source.',
+  },
+  {
+    id: 'manual',
+    name: 'Manual / In-House Stock',
+    integrationMode: 'in_house',
+    insideDhakaFee: '৳60 – ৳80',
+    outsideDhakaFee: '৳120 – ৳130',
+    deliveryTime: 'Dhaka 24h · Outside 2–3d',
+    codFeeRule: 'Direct courier fee (~1%)',
+    advanceDeliveryRuleBn:
+      'নিজস্ব স্টক হলেও ঢাকার বাইরে বা ৳২,৫০০+ অর্ডারে অপশনাল অগ্রিম ডেলিভারি চার্জ অফার করুন।',
+    advanceDeliveryRuleEn:
+      'Even for in-house stock, recommending advance shipping on ৳2,500+ orders prevents loss.',
+    returnRtoRuleBn:
+      'ডেলিভারি ম্যানের সামনে চেক করিয়ে নিলে রিটার্ন ও বিরোধ কমে।',
+    returnRtoRuleEn:
+      'Open-box check before delivery rider leaves minimizes disputes.',
+    unboxingRuleBn:
+      'চেক না করে রিসিভ করলে ২৪ ঘণ্টার মধ্যে আনবক্সিং ভিডিওসহ যোগাযোগের নিয়ম রাখুন।',
+    unboxingRuleEn:
+      'Require 24h unboxing video if not inspected in front of the delivery rider.',
+    payoutRuleBn:
+      'সরাসরি নিজের কুরিয়ার (Steadfast/Pathao/RedX) মার্চেন্ট ব্যালেন্সে জমা হয়।',
+    payoutRuleEn:
+      'Direct settlement into your own courier merchant account (Steadfast/Pathao/RedX).',
+    notesBn: 'নিজস্ব গুদাম বা যেকোনো কাস্টম সাপ্লায়ারের জন্য ডিফল্ট নিরাপদ ফুলফিলমেন্ট মোড।',
+    notesEn: 'Default safe fulfillment queue for in-house stock or direct courier dispatch.',
+  },
+];
+
 export function getDefaultSuppliers(nowIso: string = new Date().toISOString()): SupplierConfigRecord[] {
   return [
     {
@@ -84,8 +276,24 @@ export function getDefaultSuppliers(nowIso: string = new Date().toISOString()): 
       connectionState: 'manual_ready',
       supportsCod: true,
       leadTimeDaysMin: 1,
+      leadTimeDaysMax: 3,
+      notes: 'Default safe fulfillment queue. Staff confirm stock and dispatch directly via Steadfast/Pathao/RedX.',
+      isBuiltIn: true,
+      updatedAt: nowIso,
+      createdAt: nowIso,
+    },
+    {
+      id: 'dropbazarbd',
+      name: 'DropbazarBD',
+      adapterKey: 'dropbazarbd',
+      active: true,
+      fulfillmentMode: 'api_pending',
+      connectionState: 'pending_backend_api',
+      supportsCod: true,
+      leadTimeDaysMin: 2,
       leadTimeDaysMax: 5,
-      notes: 'Default safe fulfillment queue. Staff confirm stock and place orders manually.',
+      website: 'https://dropbazarbd.com/',
+      notes: 'Primary reseller panel. Verify server-side API credentials before enabling live auto-sync.',
       isBuiltIn: true,
       updatedAt: nowIso,
       createdAt: nowIso,
@@ -96,27 +304,57 @@ export function getDefaultSuppliers(nowIso: string = new Date().toISOString()): 
       adapterKey: 'shopemart',
       active: true,
       fulfillmentMode: 'assisted_manual',
-      connectionState: 'pending_backend_api',
+      connectionState: 'manual_ready',
       supportsCod: true,
       leadTimeDaysMin: 2,
       leadTimeDaysMax: 5,
       website: 'https://shopemart.com.bd/',
-      notes: 'Manual placement active. Live API integration requires verified backend & credentials.',
+      notes: 'Manual placement active. Copy formatted order from Orders tab to submit in ShopeMart panel.',
       isBuiltIn: true,
       updatedAt: nowIso,
       createdAt: nowIso,
     },
     {
-      id: 'dropbazarbd',
-      name: 'DropbazarBD',
-      adapterKey: 'dropbazarbd',
-      active: false,
-      fulfillmentMode: 'api_pending',
-      connectionState: 'pending_backend_api',
+      id: 'resellkori',
+      name: 'ResellKori',
+      adapterKey: 'resellkori',
+      active: true,
+      fulfillmentMode: 'assisted_manual',
+      connectionState: 'manual_ready',
       supportsCod: true,
       leadTimeDaysMin: 2,
-      leadTimeDaysMax: 6,
-      notes: 'Free API eligibility and endpoint specifications are not yet confirmed. No API calls active.',
+      leadTimeDaysMax: 4,
+      notes: 'Assisted manual reseller platform. Confirm current packaging/membership fees & return rules before dispatching.',
+      isBuiltIn: true,
+      updatedAt: nowIso,
+      createdAt: nowIso,
+    },
+    {
+      id: 'amardeal',
+      name: 'AmarDeal',
+      adapterKey: 'amardeal',
+      active: true,
+      fulfillmentMode: 'assisted_manual',
+      connectionState: 'manual_ready',
+      supportsCod: true,
+      leadTimeDaysMin: 2,
+      leadTimeDaysMax: 5,
+      notes: 'Assisted manual reseller platform. Use unboxing proof policy and verify high-value orders via phone.',
+      isBuiltIn: true,
+      updatedAt: nowIso,
+      createdAt: nowIso,
+    },
+    {
+      id: 'bddropshipping',
+      name: 'BD Dropshipping / Wholesale',
+      adapterKey: 'bddropshipping',
+      active: false,
+      fulfillmentMode: 'assisted_manual',
+      connectionState: 'disabled',
+      supportsCod: true,
+      leadTimeDaysMin: 2,
+      leadTimeDaysMax: 5,
+      notes: 'Optional backup wholesale source. Enable when mapping products from your 5th/6th supplier.',
       isBuiltIn: true,
       updatedAt: nowIso,
       createdAt: nowIso,

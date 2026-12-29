@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Eye, EyeOff, Plus, Tag, Trash2 } from 'lucide-react';
+import { Copy, Eye, EyeOff, Plus, Search, Tag, Trash2 } from 'lucide-react';
 import {
   adminDeleteCoupon,
   adminSaveCoupon,
@@ -40,6 +40,8 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
   });
   const [busy, setBusy] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [couponSearch, setCouponSearch] = useState('');
+  const [couponFilter, setCouponFilter] = useState<'all' | 'active' | 'paused' | 'expired'>('all');
 
   const handleToggleHomepage = async () => {
     setBusy(true);
@@ -111,6 +113,16 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
       );
       return;
     }
+    const numericUsageLimit = form.usageLimit !== '' ? Math.round(Number(form.usageLimit)) : undefined;
+    if (numericUsageLimit !== undefined && (!Number.isFinite(numericUsageLimit) || numericUsageLimit < 1)) {
+      showToast(
+        lang === 'bn'
+          ? 'ব্যবহারের সীমা অন্তত ১ হতে হবে।'
+          : 'Usage limit must be at least 1.',
+        'error'
+      );
+      return;
+    }
     setBusy(true);
     try {
       await adminSaveCoupon({
@@ -124,7 +136,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
         isActive: true,
         publicOnHomepage: showOnHomepage,
         expiresAt: form.expiresAt.trim() || undefined,
-        usageLimit: form.usageLimit !== '' ? Number(form.usageLimit) : undefined,
+        usageLimit: numericUsageLimit,
       });
       setForm({
         code: '',
@@ -302,7 +314,7 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
               required
               type="number"
               min={1}
-              max={form.type === 'percent' ? 95 : 100000}
+              max={form.type === 'percent' ? 100 : 100000}
               value={form.value}
               onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))}
               className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
@@ -385,19 +397,64 @@ export const AdminCouponsTab: React.FC<AdminCouponsTabProps> = ({
       </form>
 
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-        <h3 className="font-display text-base font-bold text-[#0F172A]">
-          {lang === 'bn' ? `সকল কুপন (${coupons.length})` : `All Coupons (${coupons.length})`}
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-display text-base font-bold text-[#0F172A]">
+            {lang === 'bn' ? `সকল কুপন (${coupons.length})` : `All Coupons (${coupons.length})`}
+          </h3>
+          {coupons.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={couponSearch}
+                  onChange={(e) => setCouponSearch(e.target.value)}
+                  placeholder={lang === 'bn' ? 'কুপন খুঁজুন...' : 'Search code...'}
+                  className="h-8 pl-8 pr-3 rounded-lg border border-[#CBD5E1] text-xs w-44"
+                />
+              </div>
+              <select
+                value={couponFilter}
+                onChange={(e) =>
+                  setCouponFilter(e.target.value as 'all' | 'active' | 'paused' | 'expired')
+                }
+                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+              >
+                <option value="all">{lang === 'bn' ? 'সবগুলো' : 'All'}</option>
+                <option value="active">{lang === 'bn' ? 'সক্রিয়' : 'Active'}</option>
+                <option value="paused">{lang === 'bn' ? 'বন্ধ' : 'Paused'}</option>
+                <option value="expired">{lang === 'bn' ? 'মেয়াদ শেষ' : 'Expired'}</option>
+              </select>
+            </div>
+          )}
+        </div>
         {coupons.length === 0 ? (
           <p className="text-sm text-[#64748B]">
             {lang === 'bn' ? 'ফায়ারস্টোরে এখনও কোনো কুপন নেই।' : 'No coupons in Firestore yet.'}
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {coupons.map((coupon) => {
+            {coupons
+              .filter((coupon) => {
+                const isExpired = Boolean(
+                  coupon.expiresAt &&
+                    new Date(`${coupon.expiresAt}T23:59:59`).getTime() < Date.now()
+                );
+                if (couponFilter === 'active' && (!coupon.isActive || isExpired)) return false;
+                if (couponFilter === 'paused' && (coupon.isActive || isExpired)) return false;
+                if (couponFilter === 'expired' && !isExpired) return false;
+                const q = couponSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  coupon.code.toLowerCase().includes(q) ||
+                  (coupon.description || '').toLowerCase().includes(q) ||
+                  (coupon.badgeText || '').toLowerCase().includes(q)
+                );
+              })
+              .map((coupon) => {
               const usedCount = orders.filter(
                 (o) =>
                   o.status !== 'Cancelled' &&
+                  o.status !== 'Returned' &&
                   (o.couponCode || '').toUpperCase() === coupon.code.toUpperCase()
               ).length;
               const isExpired = Boolean(

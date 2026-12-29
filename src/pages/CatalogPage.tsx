@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Filter, Search, SlidersHorizontal, Snowflake, Sparkles, Tag, X } from 'lucide-react';
 import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { buildCanonicalUrl, buildCategorySeo, DEFAULT_OG_IMAGE_PATH, toAbsoluteUrl } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
 import { CategoryVisual } from '../components/CategoryVisual';
+import { PaginationBar } from '../components/PaginationBar';
 import {
   getCategoryBannerSubtitle,
   getCategoryDescription,
@@ -26,11 +27,12 @@ interface CatalogPageProps {
   categorySlug?: string;
 }
 
-const ITEMS_PER_PAGE = 8;
+const DEFAULT_ITEMS_PER_PAGE = 12;
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) => {
   const { products, categories, catalogLoading, searchParams, wishlistIds, navigate, recordSearch } = useStore();
   const { t, lang } = useLanguage();
+  const gridTopRef = useRef<HTMLElement | null>(null);
 
   const initialQuery = searchParams.get('q') || '';
   const initialTag = searchParams.get('tag') || '';
@@ -43,7 +45,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
   const [maxPrice, setMaxPrice] = useState<string>(initialMaxPrice);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<ProductSortOption>('featured');
+  const [pageSize, setPageSize] = useState(DEFAULT_ITEMS_PER_PAGE);
   const [page, setPage] = useState(1);
+  const [loadedUntilPage, setLoadedUntilPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [dirQuery, setDirQuery] = useState('');
   const [dirFilter, setDirFilter] = useState<
@@ -55,6 +59,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
     setMinPrice(initialMinPrice);
     setMaxPrice(initialMaxPrice);
     setPage(1);
+    setLoadedUntilPage(1);
   }, [initialQuery, initialTag, initialMinPrice, initialMaxPrice, mode, categorySlug, queryParamCat]);
 
   const effectiveCatSlug =
@@ -219,12 +224,36 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
     return `/search${params.toString() ? `?${params.toString()}` : ''}`;
   };
 
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const isShowAll = pageSize <= 0;
+  const totalPages = isShowAll
+    ? 1
+    : Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const visibleProducts = filteredProducts.slice(
-    (safePage - 1) * ITEMS_PER_PAGE,
-    safePage * ITEMS_PER_PAGE
-  );
+  const safeEndPage = Math.min(Math.max(loadedUntilPage, safePage), totalPages);
+  const visibleProducts = isShowAll
+    ? filteredProducts
+    : filteredProducts.slice((safePage - 1) * pageSize, safeEndPage * pageSize);
+
+  const handleGoToPage = (nextPage: number) => {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages);
+    setPage(clamped);
+    setLoadedUntilPage(clamped);
+    if (gridTopRef.current) {
+      gridTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleLoadMore = () => {
+    setLoadedUntilPage((prev) => Math.min(totalPages, Math.max(prev, safePage) + 1));
+  };
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setPageSize(nextSize);
+    setPage(1);
+    setLoadedUntilPage(1);
+  };
 
   const hasActiveFilters = Boolean(
     activeQuery.trim() || minPrice || maxPrice || inStockOnly || effectiveCatSlug || initialTag
@@ -237,6 +266,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
     setInStockOnly(false);
     setSortBy('featured');
     setPage(1);
+    setLoadedUntilPage(1);
     if (mode === 'search') navigate('/search');
   };
 
@@ -898,7 +928,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
         </aside>
 
         {/* Product Grid */}
-        <section className="lg:col-span-3">
+        <section ref={gridTopRef} className="lg:col-span-3 scroll-mt-24">
           {catalogLoading ? (
             <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5" aria-busy="true" aria-label="Loading catalog">
               {Array.from({ length: 6 }).map((_, idx) => (
@@ -1063,29 +1093,17 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                 ))}
               </div>
 
-              {totalPages > 1 && (
-                <div className="mt-8 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F172A] disabled:opacity-40"
-                  >
-                    {lang === 'bn' ? 'পূর্ববর্তী' : 'Previous'}
-                  </button>
-                  <span className="text-sm text-[#475569] px-3 tabular-nums">
-                    {lang === 'bn' ? `পৃষ্ঠা ${safePage} / ${totalPages}` : `Page ${safePage} of ${totalPages}`}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F1111] disabled:opacity-40"
-                  >
-                    {lang === 'bn' ? 'পরবর্তী' : 'Next'}
-                  </button>
-                </div>
-              )}
+              <PaginationBar
+                currentPage={safePage}
+                totalItems={filteredProducts.length}
+                pageSize={pageSize}
+                loadedCount={isShowAll ? filteredProducts.length : Math.min(filteredProducts.length, safeEndPage * pageSize)}
+                onPageChange={handleGoToPage}
+                onPageSizeChange={handlePageSizeChange}
+                onLoadMore={handleLoadMore}
+                pageSizeOptions={[12, 24, 48]}
+                lang={lang}
+              />
             </>
           )}
         </section>

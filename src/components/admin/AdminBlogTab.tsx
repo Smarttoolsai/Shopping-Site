@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExternalLink, Newspaper, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, Newspaper, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { adminDeleteBlogPost, adminSaveBlogPost } from '../../utils/firestoreDb';
 import { isValidImageUrl } from '../../utils/validation';
 import { toCustomerSafeError } from '../../utils/authErrors';
@@ -36,6 +36,8 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
   const [form, setForm] = useState(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [postSearch, setPostSearch] = useState('');
+  const [postFilter, setPostFilter] = useState<'all' | 'published' | 'draft'>('all');
 
   const coverUrlValid = isValidImageUrl(form.coverImageUrl);
 
@@ -213,7 +215,12 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
             </p>
             {form.coverImageUrl && coverUrlValid && (
               <div className="w-48 aspect-[16/9] rounded-xl overflow-hidden border border-[#E2E8F0] bg-[#F1F5F9]">
-                <img src={form.coverImageUrl} alt="Cover preview" className="w-full h-full object-cover" />
+                <img
+                  src={form.coverImageUrl}
+                  alt="Cover preview"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
               </div>
             )}
           </div>
@@ -280,21 +287,62 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
       </form>
 
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-        <h3 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
-          <Newspaper className="w-4 h-4 text-[#1D4ED8]" />
-          <span>{lang === 'bn' ? `সকল পোস্ট (${posts.length})` : `All Posts (${posts.length})`}</span>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
+            <Newspaper className="w-4 h-4 text-[#1D4ED8]" />
+            <span>{lang === 'bn' ? `সকল পোস্ট (${posts.length})` : `All Posts (${posts.length})`}</span>
+          </h3>
+          {posts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={postSearch}
+                  onChange={(e) => setPostSearch(e.target.value)}
+                  placeholder={lang === 'bn' ? 'পোস্ট খুঁজুন...' : 'Search posts...'}
+                  className="h-8 pl-8 pr-3 rounded-lg border border-[#CBD5E1] text-xs w-44"
+                />
+              </div>
+              <select
+                value={postFilter}
+                onChange={(e) => setPostFilter(e.target.value as 'all' | 'published' | 'draft')}
+                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+              >
+                <option value="all">{lang === 'bn' ? 'সবগুলো' : 'All'}</option>
+                <option value="published">{lang === 'bn' ? 'প্রকাশিত' : 'Published'}</option>
+                <option value="draft">{lang === 'bn' ? 'ড্রাফট' : 'Draft'}</option>
+              </select>
+            </div>
+          )}
+        </div>
         {posts.length === 0 ? (
           <p className="text-sm text-[#64748B]">
             {lang === 'bn' ? 'ফায়ারস্টোরে এখনও কোনো ব্লগ পোস্ট নেই।' : 'No blog posts in Firestore yet.'}
           </p>
         ) : (
           <div className="divide-y divide-[#F1F5F9]">
-            {posts.map((post) => (
+            {posts
+              .filter((post) => {
+                if (postFilter === 'published' && !post.published) return false;
+                if (postFilter === 'draft' && post.published) return false;
+                const q = postSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  post.title.toLowerCase().includes(q) ||
+                  post.category.toLowerCase().includes(q) ||
+                  post.author.toLowerCase().includes(q)
+                );
+              })
+              .map((post) => (
               <div key={post.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="w-24 aspect-[16/10] rounded-lg overflow-hidden bg-[#F1F5F9] shrink-0">
                   {post.coverImageUrl ? (
-                    <img src={post.coverImageUrl} alt={post.title} className="w-full h-full object-cover" />
+                    <img
+                      src={post.coverImageUrl}
+                      alt={post.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-[#94A3B8]">
                       <Newspaper className="w-5 h-5" />
@@ -309,7 +357,13 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
                         post.published ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
                       }`}
                     >
-                      {post.published ? 'Published' : 'Draft'}
+                      {post.published
+                        ? lang === 'bn'
+                          ? 'প্রকাশিত'
+                          : 'Published'
+                        : lang === 'bn'
+                          ? 'ড্রাফট'
+                          : 'Draft'}
                     </span>
                     {post.featured && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">

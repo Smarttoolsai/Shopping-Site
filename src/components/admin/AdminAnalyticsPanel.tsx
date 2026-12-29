@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, TrendingUp } from 'lucide-react';
+import { AlertTriangle, BarChart3, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatBDT } from '../../utils/commerce';
 import type { AdminProduct, Order } from '../../types/commerce';
@@ -95,37 +95,66 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
   }, [orders, isBn]);
 
   const topProducts = useMemo(() => {
-    const agg = new Map<string, { name: string; qty: number; revenue: number; estProfit: number }>();
+    const agg = new Map<
+      string,
+      { name: string; qty: number; revenue: number; estProfit: number; missingCostQty: number }
+    >();
     const costMap = new Map(
-      products.map((p) => [p.id, (p.supplierCost || 0) + (p.applicableExpenses || 0)])
+      products.map((p) => [
+        p.id,
+        typeof p.supplierCost === 'number' && p.supplierCost > 0
+          ? p.supplierCost + (p.applicableExpenses || 0)
+          : null,
+      ])
     );
     for (const o of orders) {
       if (o.status === 'Cancelled' || o.status === 'Returned') continue;
       for (const it of o.items) {
-        const cur = agg.get(it.productId) || { name: it.name, qty: 0, revenue: 0, estProfit: 0 };
-        const unitCost = costMap.get(it.productId) || 0;
-        cur.qty += it.quantity || 0;
+        const cur = agg.get(it.productId) || {
+          name: it.name,
+          qty: 0,
+          revenue: 0,
+          estProfit: 0,
+          missingCostQty: 0,
+        };
+        const unitCost = costMap.get(it.productId) ?? null;
+        const qty = it.quantity || 0;
+        cur.qty += qty;
         cur.revenue += it.lineTotal || 0;
-        cur.estProfit += Math.max(0, (it.unitPrice - unitCost) * (it.quantity || 0));
+        if (unitCost === null) {
+          cur.missingCostQty += qty;
+        } else {
+          cur.estProfit += (it.unitPrice - unitCost) * qty;
+        }
         agg.set(it.productId, cur);
       }
     }
     return [...agg.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
   }, [orders, products]);
 
-  const estTotalProfit = useMemo(() => {
+  const profitSummary = useMemo(() => {
     const costMap = new Map(
-      products.map((p) => [p.id, (p.supplierCost || 0) + (p.applicableExpenses || 0)])
+      products.map((p) => [
+        p.id,
+        typeof p.supplierCost === 'number' && p.supplierCost > 0
+          ? p.supplierCost + (p.applicableExpenses || 0)
+          : null,
+      ])
     );
     let profit = 0;
+    let missingCostItems = 0;
     for (const o of orders) {
       if (o.status === 'Cancelled' || o.status === 'Returned') continue;
       for (const it of o.items) {
-        const unitCost = costMap.get(it.productId) || 0;
+        const unitCost = costMap.get(it.productId) ?? null;
+        if (unitCost === null) {
+          missingCostItems += 1;
+          continue;
+        }
         profit += (it.unitPrice - unitCost) * (it.quantity || 0);
       }
     }
-    return Math.round(profit);
+    return { estTotalProfit: Math.round(profit), missingCostItems };
   }, [orders, products]);
 
   return (
@@ -226,14 +255,36 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
           </div>
         </div>
 
-        <div className="pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#334155]">
-            <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{isBn ? 'আনুমানিক মোট লাভ' : 'Est. Gross Profit'}</span>
+        <div className="pt-3 border-t border-[#F1F5F9] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#334155]">
+              <TrendingUp
+                className={`w-4 h-4 shrink-0 ${
+                  profitSummary.estTotalProfit < 0 ? 'text-rose-600' : 'text-emerald-600'
+                }`}
+              />
+              <span>
+                {isBn ? 'আনুমানিক মোট লাভ (কস্টসহ)' : 'Est. Gross Profit (Costed)'}
+              </span>
+            </div>
+            <span
+              className={`text-base font-extrabold tabular-nums ${
+                profitSummary.estTotalProfit < 0 ? 'text-rose-700' : 'text-emerald-700'
+              }`}
+            >
+              {formatBDT(profitSummary.estTotalProfit)}
+            </span>
           </div>
-          <span className="text-base font-extrabold text-emerald-700 tabular-nums">
-            {formatBDT(estTotalProfit)}
-          </span>
+          {profitSummary.missingCostItems > 0 && (
+            <div className="flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+              <span>
+                {isBn
+                  ? `${profitSummary.missingCostItems}টি অর্ডার আইটেমের সাপ্লায়ার কস্ট নেই — ভুল ১০০% লাভ না দেখিয়ে বাদ রাখা হয়েছে।`
+                  : `${profitSummary.missingCostItems} order item(s) lack supplier cost and are excluded to avoid inflated profit.`}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -260,8 +311,20 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
                     {p.qty} {isBn ? 'টি বিক্রি' : 'sold'}
                   </span>
                   <span className="font-extrabold text-[#B12704]">{formatBDT(p.revenue)}</span>
-                  <span className="hidden sm:inline font-semibold text-emerald-700">
-                    +{formatBDT(p.estProfit)}
+                  <span
+                    className={`hidden sm:inline font-semibold ${
+                      p.missingCostQty >= p.qty
+                        ? 'text-amber-700'
+                        : p.estProfit < 0
+                          ? 'text-rose-700'
+                          : 'text-emerald-700'
+                    }`}
+                  >
+                    {p.missingCostQty >= p.qty
+                      ? isBn
+                        ? 'কস্ট নেই'
+                        : 'No cost'
+                      : `${p.estProfit >= 0 ? '+' : ''}${formatBDT(p.estProfit)}`}
                   </span>
                 </div>
               </div>

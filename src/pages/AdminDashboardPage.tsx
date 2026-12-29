@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   Boxes,
   CheckCircle2,
   Copy,
   Database,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FolderTree,
@@ -22,9 +21,7 @@ import {
   Mail,
   Newspaper,
   Package,
-  Pencil,
   Plug,
-  Plus,
   RefreshCw,
   Search,
   Settings,
@@ -32,7 +29,9 @@ import {
   ShoppingCart,
   Tag,
   Trash2,
+  Upload,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -49,28 +48,23 @@ import { dropbazarClient } from '../utils/dropbazarClient';
 import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
+import { AdminProductsTab, type ProductsInitialIntent } from '../components/admin/AdminProductsTab';
+import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
-import { ImageUploadButton } from '../components/admin/ImageUploadButton';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
-import { AdminProductSeoFields } from '../components/AdminProductSeoFields';
-import { isValidCanonicalOverride, validateSeoSlug } from '../utils/seo';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
-import { validateProductReadiness } from '../utils/supplierHelpers';
-import {
-  calculateProductProfitPreviewPaisa,
-  findDuplicateSkus,
-  validateProductForPublish,
-} from '../utils/productValidation';
-import { DEFAULT_FEATURE_FLAGS } from '../config/featureFlags';
 import { buildOrderFinancialSnapshot } from '../utils/financialSnapshots';
 import { bdtToPaisa, formatPaisaAsBDT } from '../utils/money';
 import { toCanonicalOrderStatus } from '../utils/orderLifecycle';
 import { adminEnsureReceiptForOrder, adminFetchAllReceiptsMap } from '../utils/receiptDb';
 import { canIssueReceipt } from '../utils/receiptEngine';
 import {
+  buildSupplierOrderCopyText,
+  parseAdvanceDeliveryNote,
+} from '../utils/advanceDelivery';
+import {
   adminDeleteContact,
   adminDeleteOrder,
-  adminDeleteProduct,
   adminFetchAllBlogPosts,
   adminFetchAllCategories,
   adminFetchAllCoupons,
@@ -79,14 +73,13 @@ import {
   adminFetchContacts,
   adminFetchCustomers,
   adminFetchPrivateSettingsNote,
-  adminSaveProduct,
   adminSaveStoreSettings,
   adminUpdateOrderReview,
   adminUpdateProductStock,
   fetchPublicStoreSettings,
 } from '../utils/firestoreDb';
-import { calculateExpectedProfit, formatBDT } from '../utils/commerce';
-import { escapeCsvCell, formatOrderStatusLabel, isValidImageUrl } from '../utils/validation';
+import { formatBDT } from '../utils/commerce';
+import { escapeCsvCell, formatOrderStatusLabel } from '../utils/validation';
 import {
   getAllowedNextOrderStatuses,
   hasVerifiedPriceChange,
@@ -104,7 +97,6 @@ import {
   type Order,
   type OrderPaymentStatus,
   type OrderStatus,
-  type PublicProduct,
   type StoreSettings,
 } from '../types/commerce';
 
@@ -124,8 +116,6 @@ type AdminTab =
   | 'migration'
   | 'settings';
 
-const PRODUCT_TAGS = ['featured', 'bestseller', 'new', 'deal', 'recommended'] as const;
-
 const PAYMENT_STATUSES: Array<{ value: OrderPaymentStatus; label: string }> = [
   { value: 'unpaid_cod_pending', label: 'Unpaid (COD Pending Review)' },
   { value: 'verified_cod', label: 'Verified (COD Confirmed)' },
@@ -134,55 +124,6 @@ const PAYMENT_STATUSES: Array<{ value: OrderPaymentStatus; label: string }> = [
 ];
 
 type CustomerRow = CustomerProfile & { orderCount: number };
-
-type ProductVariantDraft = {
-  id: string;
-  type: 'color' | 'size' | 'edition';
-  label: string;
-  value: string;
-  hex?: string;
-};
-
-type ProductImageDraft = {
-  url: string;
-  alt: string;
-};
-
-type ProductSpecDraft = {
-  label: string;
-  value: string;
-};
-
-const EMPTY_PROD_FORM = {
-  id: '',
-  name: '',
-  sku: '',
-  brand: '',
-  subcategory: '',
-  categorySlug: 'lifestyle-products',
-  sellingPrice: '',
-  originalPrice: '',
-  supplierCost: '',
-  applicableExpenses: '0',
-  stock: '10',
-  description: '',
-  imageUrl: '',
-  images: [{ url: '', alt: '' }] as ProductImageDraft[],
-  features: [] as string[],
-  specs: [] as ProductSpecDraft[],
-  variants: [] as ProductVariantDraft[],
-  deliveryEstimateDhaka: '',
-  deliveryEstimateOutside: '',
-  returnWindowDays: '7',
-  tags: ['new'] as string[],
-  status: 'active' as 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived',
-  isArchived: false,
-  slug: '',
-  seoTitle: '',
-  seoDescription: '',
-  primaryImageAlt: '',
-  canonicalUrlOverride: '',
-};
 
 interface OrderDraft {
   status: OrderStatus;
@@ -255,12 +196,22 @@ export const AdminDashboardPage: React.FC = () => {
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [contacts, setContacts] = useState<ContactSubmission[]>([]);
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(publicSettings);
+  const [baselineSettings, setBaselineSettings] = useState<StoreSettings>(publicSettings);
+  const [productsIntent, setProductsIntent] = useState<ProductsInitialIntent>(null);
 
-  const [prodForm, setProdForm] = useState(EMPTY_PROD_FORM);
-  const [prodSearch, setProdSearch] = useState('');
-  const [prodCatFilter, setProdCatFilter] = useState('all');
-  const [showArchivedProducts, setShowArchivedProducts] = useState(true);
-  const [prodBusy, setProdBusy] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        setProductsIntent('focusSearch');
+        setTab('products');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
@@ -275,9 +226,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [receiptsRulesPending, setReceiptsRulesPending] = useState(false);
 
   const [custSearch, setCustSearch] = useState('');
+  const [msgSearch, setMsgSearch] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{
-    type: 'product' | 'category' | 'order' | 'contact';
+    type: 'category' | 'order' | 'contact';
     id: string;
   } | null>(null);
 
@@ -313,10 +265,12 @@ export const AdminDashboardPage: React.FC = () => {
       setPersistedReceiptIds(receiptsRes.persistedReceiptIds);
       setReceiptsRulesPending(receiptsRes.rulesPending);
       const baseCfg = cfg || publicSettingsRef.current;
-      setSettingsForm({
+      const mergedCfg = {
         ...baseCfg,
         deliveryRatesNote: privateNote || baseCfg.deliveryRatesNote || '',
-      });
+      };
+      setSettingsForm(mergedCfg);
+      setBaselineSettings(mergedCfg);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load admin records from Firestore.';
       setLoadError(msg);
@@ -490,234 +444,42 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const invalidGalleryUrls = prodForm.images.some(
-    (img) => img.url.trim() !== '' && !isValidImageUrl(img.url)
+  const handlePatchLocalProduct = useCallback(
+    (productId: string, patch: Partial<AdminProduct>) => {
+      setProducts((prev) =>
+        prev.map((item) => (item.id === productId ? { ...item, ...patch } : item))
+      );
+    },
+    []
   );
-  const prodImageUrlValid = !invalidGalleryUrls;
 
-  const handleSaveProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prodImageUrlValid) {
-      showToast(
-        lang === 'bn'
-          ? 'ছবির লিংক অবশ্যই https:// অথবা /assets/ হতে হবে। Base64/data URL গ্রহণযোগ্য নয়।'
-          : 'Product images must be https:// URLs or bundled /assets/ or /src/assets/ paths. Base64/data URLs are blocked.',
-        'error'
-      );
-      return;
-    }
-    setProdBusy(true);
-    try {
-      const cat = adminMergedCategories.find((c) => c.slug === prodForm.categorySlug);
-      const cleanedImages = prodForm.images
-        .map((img) => ({
-          url: img.url.trim(),
-          alt: img.alt.trim() || prodForm.name.trim(),
-        }))
-        .filter((img) => Boolean(img.url))
-        .slice(0, 6);
-      const cleanedFeatures = prodForm.features
-        .map((f) => f.trim())
-        .filter(Boolean)
-        .slice(0, 12);
-      const cleanedSpecs = prodForm.specs
-        .map((s) => ({ label: s.label.trim(), value: s.value.trim() }))
-        .filter((s) => s.label && s.value)
-        .slice(0, 20);
-      const cleanedVariants = prodForm.variants
-        .map((v, idx) => ({
-          id: v.id || `var-${idx + 1}`,
-          type: v.type,
-          label: v.label.trim(),
-          value: (v.value || v.label).trim(),
-          hex: v.hex?.trim() || undefined,
-        }))
-        .filter((v) => v.label)
-        .slice(0, 16);
-      const parsedReturnDays =
-        prodForm.returnWindowDays.trim() === ''
-          ? undefined
-          : Math.min(365, Math.max(0, Math.round(Number(prodForm.returnWindowDays) || 0)));
-
-      const publishCheck = validateProductForPublish(
-        {
-          id: prodForm.id || undefined,
-          name: prodForm.name,
-          sku: prodForm.sku || undefined,
-          categorySlug: prodForm.categorySlug,
-          sellingPrice: Number(prodForm.sellingPrice),
-          originalPrice: prodForm.originalPrice ? Number(prodForm.originalPrice) : undefined,
-          supplierCost: Number(prodForm.supplierCost || 0),
-          applicableExpenses: Number(prodForm.applicableExpenses || 0),
-          stock: Number(prodForm.stock || 0),
-          description: prodForm.description,
-          images: cleanedImages,
-          variants: cleanedVariants,
-          status: prodForm.isArchived ? 'archived' : prodForm.status,
-          isArchived: prodForm.isArchived,
-        },
-        products,
-        { excludeProductId: prodForm.id || undefined, requireImageForPublish: true }
-      );
-      const wantsPublic =
-        !prodForm.isArchived &&
-        (prodForm.status === 'active' || prodForm.status === 'out_of_stock');
-      if (wantsPublic && !publishCheck.canPublish) {
-        showToast(publishCheck.blockingErrors[0] || 'Resolve publish readiness errors first.', 'error');
-        setProdBusy(false);
-        return;
-      }
-
-      if (prodForm.slug.trim()) {
-        const slugCheck = validateSeoSlug(
-          prodForm.slug,
-          products.map((item) => ({ id: item.id, slug: item.slug })),
-          prodForm.id || undefined
-        );
-        if (!slugCheck.valid) {
-          showToast(slugCheck.error || 'Invalid product slug.', 'error');
-          setProdBusy(false);
-          return;
-        }
-      }
-      if (!isValidCanonicalOverride(prodForm.canonicalUrlOverride)) {
-        showToast('Canonical URL override must start with https:// or be left empty.', 'error');
-        setProdBusy(false);
-        return;
-      }
-
-      await adminSaveProduct({
-        id: prodForm.id || undefined,
-        name: prodForm.name,
-        sku: prodForm.sku || undefined,
-        brand: prodForm.brand || undefined,
-        subcategory: prodForm.subcategory || undefined,
-        categorySlug: prodForm.categorySlug,
-        categoryName: cat?.name || prodForm.categorySlug,
-        sellingPrice: Number(prodForm.sellingPrice),
-        originalPrice: prodForm.originalPrice ? Number(prodForm.originalPrice) : undefined,
-        supplierCost: Number(prodForm.supplierCost || 0),
-        applicableExpenses: Number(prodForm.applicableExpenses || 0),
-        stock: Number(prodForm.stock || 0),
-        description: prodForm.description,
-        imageUrl: cleanedImages[0]?.url || '',
-        images: cleanedImages,
-        features: cleanedFeatures,
-        specs: cleanedSpecs,
-        variants: cleanedVariants,
-        deliveryEstimateDhaka: prodForm.deliveryEstimateDhaka.trim() || undefined,
-        deliveryEstimateOutside: prodForm.deliveryEstimateOutside.trim() || undefined,
-        returnWindowDays: parsedReturnDays,
-        tags: prodForm.tags as PublicProduct['tags'],
-        status: prodForm.isArchived ? 'archived' : prodForm.status,
-        isArchived: prodForm.isArchived || prodForm.status === 'archived',
-        slug: prodForm.slug.trim() || undefined,
-        seoTitle: prodForm.seoTitle.trim() || undefined,
-        seoDescription: prodForm.seoDescription.trim() || undefined,
-        primaryImageAlt: prodForm.primaryImageAlt.trim() || undefined,
-        canonicalUrlOverride: prodForm.canonicalUrlOverride.trim() || undefined,
-      });
-      showToast(
-        prodForm.id
-          ? lang === 'bn'
-            ? 'প্রোডাক্ট আপডেট হয়েছে।'
-            : 'Product updated.'
-          : lang === 'bn'
-            ? 'নতুন প্রোডাক্ট তৈরি হয়েছে।'
-            : 'Product created.',
-        'success'
-      );
-      setProdForm(EMPTY_PROD_FORM);
-      await syncAll();
-    } catch (err) {
-      console.error('Failed to save product:', err);
-      showToast(
-        toCustomerSafeError(
-          err,
-          lang,
-          'প্রোডাক্ট সংরক্ষণ করা যায়নি। অনুগ্রহ করে তথ্য যাচাই করুন।',
-          'Failed to save product.'
-        ),
-        'error'
-      );
-    } finally {
-      setProdBusy(false);
-    }
-  };
-
-  const handleEditProduct = (p: AdminProduct) => {
-    const gallery: ProductImageDraft[] =
-      p.images && p.images.length > 0
-        ? p.images.slice(0, 6).map((img) => ({ url: img.url || '', alt: img.alt || p.name }))
-        : [{ url: '', alt: '' }];
-    setProdForm({
-      id: p.id,
-      name: p.name,
-      sku: p.sku,
-      brand: p.brand,
-      subcategory: p.subcategory,
-      categorySlug: p.categorySlug,
-      sellingPrice: String(p.sellingPrice),
-      originalPrice: p.originalPrice ? String(p.originalPrice) : '',
-      supplierCost: String(p.supplierCost),
-      applicableExpenses: String(p.applicableExpenses),
-      stock: String(p.stock),
-      description: p.description,
-      imageUrl: gallery[0]?.url || '',
-      images: gallery,
-      features: Array.isArray(p.features) ? [...p.features] : [],
-      specs: Array.isArray(p.specs) ? p.specs.map((s) => ({ label: s.label, value: s.value })) : [],
-      variants: Array.isArray(p.variants)
-        ? p.variants.map((v, idx) => ({
-            id: v.id || `var-${idx + 1}`,
-            type: v.type === 'size' || v.type === 'edition' ? v.type : 'color',
-            label: v.label,
-            value: v.value || v.label,
-            hex: v.hex || '',
-          }))
-        : [],
-      deliveryEstimateDhaka: p.deliveryEstimateDhaka || '',
-      deliveryEstimateOutside: p.deliveryEstimateOutside || '',
-      returnWindowDays: String(p.returnWindowDays ?? 7),
-      tags: [...p.tags],
-      status: p.isArchived ? 'archived' : p.status || (p.stock <= 0 ? 'out_of_stock' : 'active'),
-      isArchived: Boolean(p.isArchived),
-      slug: p.slug || '',
-      seoTitle: p.seoTitle || '',
-      seoDescription: p.seoDescription || '',
-      primaryImageAlt: p.primaryImageAlt || '',
-      canonicalUrlOverride: p.canonicalUrlOverride || '',
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleRemoveLocalProduct = useCallback((productId: string) => {
+    setProducts((prev) => prev.filter((item) => item.id !== productId));
+  }, []);
 
   const handleQuickStock = async (p: AdminProduct, nextStock: number) => {
     if (nextStock < 0) return;
     try {
       await adminUpdateProductStock(p.id, nextStock);
-      await syncAll();
+      const nextStatus: AdminProduct['status'] = p.isArchived
+        ? 'archived'
+        : nextStock <= 0
+          ? 'out_of_stock'
+          : p.status === 'out_of_stock'
+            ? 'active'
+            : p.status;
+      const nextAvailability: AdminProduct['availability'] =
+        nextStock <= 0 ? 'out_of_stock' : nextStock <= 5 ? 'low_stock' : 'in_stock';
+      handlePatchLocalProduct(p.id, {
+        stock: nextStock,
+        status: nextStatus,
+        availability: nextAvailability,
+        updatedAt: new Date().toISOString(),
+      });
     } catch (err) {
       console.error('Failed to update product stock:', err);
       showToast(
         toCustomerSafeError(err, lang, 'স্টক আপডেট করা যায়নি।', 'Failed to update stock.'),
-        'error'
-      );
-    }
-  };
-
-  const handleDeleteProduct = async (id: string) => {
-    try {
-      await adminDeleteProduct(id);
-      setConfirmDelete(null);
-      showToast(
-        lang === 'bn' ? 'প্রোডাক্ট মুছে ফেলা হয়েছে।' : 'Product and private cost record deleted.',
-        'info'
-      );
-      await syncAll();
-    } catch (err) {
-      console.error('Failed to delete product:', err);
-      showToast(
-        toCustomerSafeError(err, lang, 'প্রোডাক্ট মুছে ফেলা যায়নি।', 'Failed to delete product.'),
         'error'
       );
     }
@@ -1063,7 +825,13 @@ export const AdminDashboardPage: React.FC = () => {
     setSavingSettings(true);
     try {
       await adminSaveStoreSettings(settingsForm);
-      showToast('Public and private store settings saved to Firestore.', 'success');
+      setBaselineSettings({ ...settingsForm });
+      showToast(
+        lang === 'bn'
+          ? 'স্টোর সেটিংস সফলভাবে সংরক্ষিত হয়েছে।'
+          : 'Public and private store settings saved to Firestore.',
+        'success'
+      );
       await syncAll();
     } catch (err) {
       console.error('Failed to save store settings:', err);
@@ -1076,19 +844,7 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const filteredProducts = useMemo(() => {
-    const q = prodSearch.trim().toLowerCase();
-    return products.filter((p) => {
-      if (!showArchivedProducts && p.isArchived) return false;
-      if (prodCatFilter !== 'all' && p.categorySlug !== prodCatFilter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.categoryName.toLowerCase().includes(q)
-      );
-    });
-  }, [products, prodSearch, prodCatFilter, showArchivedProducts]);
+
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -1370,45 +1126,93 @@ export const AdminDashboardPage: React.FC = () => {
     );
   }
 
-  const navItems: Array<{
-    id: AdminTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
+  const navGroups: Array<{
+    title: string;
+    items: Array<{
+      id: AdminTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: number;
+      tone?: 'warn' | 'default';
+    }>;
   }> = [
-    { id: 'overview', label: t.admin.tabOverview, icon: LayoutDashboard },
-    { id: 'orders', label: t.admin.tabOrders, icon: ShoppingCart, badge: stats.pendingOrders },
-    { id: 'products', label: t.admin.tabProducts, icon: Package },
-    { id: 'categories', label: t.admin.tabCategories, icon: FolderTree },
-    { id: 'coupons', label: t.admin.tabCoupons, icon: Tag, badge: stats.activeCoupons },
-    { id: 'blog', label: t.admin.tabBlog, icon: Newspaper, badge: stats.totalBlogPosts },
-    { id: 'appearance', label: lang === 'bn' ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social', icon: ImagePlus },
-    { id: 'merchandising', label: lang === 'bn' ? 'কালেকশন ও ডিলস' : 'Collections & Deals', icon: Layers },
-    { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
-    { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
-    { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts },
-    { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার ও ম্যাপিং' : 'Suppliers & Mapping', icon: Plug },
-    { id: 'migration', label: t.admin.tabMigration, icon: Database },
-    { id: 'settings', label: t.admin.tabSettings, icon: Settings },
+    {
+      title: lang === 'bn' ? 'ওভারভিউ ও অর্ডার' : 'Overview & Orders',
+      items: [
+        { id: 'overview', label: t.admin.tabOverview, icon: LayoutDashboard },
+        { id: 'orders', label: t.admin.tabOrders, icon: ShoppingCart, badge: stats.pendingOrders, tone: 'warn' },
+      ],
+    },
+    {
+      title: lang === 'bn' ? 'ক্যাটালগ' : 'Catalog',
+      items: [
+        { id: 'products', label: t.admin.tabProducts, icon: Package, badge: stats.totalProducts - stats.archivedCount },
+        { id: 'categories', label: t.admin.tabCategories, icon: FolderTree },
+        { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts, tone: 'warn' },
+        { id: 'merchandising', label: lang === 'bn' ? 'কালেকশন ও ডিলস' : 'Collections & Deals', icon: Layers },
+      ],
+    },
+    {
+      title: lang === 'bn' ? 'মার্কেটিং ও কনটেন্ট' : 'Marketing & Content',
+      items: [
+        { id: 'coupons', label: t.admin.tabCoupons, icon: Tag, badge: stats.activeCoupons },
+        { id: 'blog', label: t.admin.tabBlog, icon: Newspaper, badge: stats.totalBlogPosts },
+        { id: 'appearance', label: lang === 'bn' ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social', icon: ImagePlus },
+      ],
+    },
+    {
+      title: lang === 'bn' ? 'গ্রাহক ও অপারেশন' : 'Customers & Ops',
+      items: [
+        { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
+        { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
+        { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার ও ম্যাপিং' : 'Suppliers & Mapping', icon: Plug },
+      ],
+    },
+    {
+      title: lang === 'bn' ? 'সিস্টেম' : 'System',
+      items: [
+        { id: 'migration', label: t.admin.tabMigration, icon: Database },
+        { id: 'settings', label: t.admin.tabSettings, icon: Settings },
+      ],
+    },
   ];
 
+  const allNavItems = navGroups.flatMap((g) => g.items);
+  const activeNavItem = allNavItems.find((item) => item.id === tab);
+
   return (
-    <main className="max-w-[1420px] mx-auto px-4 lg:px-6 py-8">
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 mb-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3.5">
+    <main className="max-w-[1440px] mx-auto px-4 lg:px-6 py-6 lg:py-8">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-[#131921] text-[#FFD814] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </div>
-          <div>
-            <p className="text-xs text-[#64748B]">
-              {t.admin.subtitle} · {firebaseUser.email}
+          <div className="min-w-0">
+            <p className="text-xs text-[#64748B] truncate">
+              {lang === 'bn' ? 'অ্যাডমিন' : 'Admin'}
+              {activeNavItem ? ` / ${activeNavItem.label}` : ''} · {firebaseUser.email}
             </p>
-            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A]">
-              {t.admin.title}
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F172A] truncate">
+              {activeNavItem?.label || t.admin.title}
             </h1>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setProductsIntent('focusSearch');
+              setTab('products');
+            }}
+            className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-white text-xs font-medium text-[#475569] inline-flex items-center gap-2 transition-colors"
+            title={lang === 'bn' ? 'পণ্য খুঁজুন (Ctrl+K)' : 'Search Products (Ctrl+K)'}
+          >
+            <Search className="w-3.5 h-3.5 text-[#64748B]" />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'পণ্য খুঁজুন...' : 'Search products...'}</span>
+            <kbd className="hidden md:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#64748B]">
+              ⌘K
+            </kbd>
+          </button>
           <button
             type="button"
             onClick={toggleLang}
@@ -1425,22 +1229,23 @@ export const AdminDashboardPage: React.FC = () => {
             className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} />
-            <span>{t.admin.refreshData}</span>
+            <span className="hidden sm:inline">{t.admin.refreshData}</span>
           </button>
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+            className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1.5"
           >
-            {lang === 'bn' ? 'স্টোর দেখুন' : 'View Store'}
+            <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'স্টোর' : 'View Store'}</span>
           </button>
           <button
             type="button"
             onClick={() => logoutCustomer()}
-            className="h-9 px-3.5 rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-[#DC2626] hover:bg-red-100 inline-flex items-center gap-1.5"
+            className="h-9 px-3 rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-[#DC2626] hover:bg-red-100 inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>{t.nav.signOut}</span>
+            <span className="hidden sm:inline">{t.nav.signOut}</span>
           </button>
         </div>
       </div>
@@ -1452,33 +1257,82 @@ export const AdminDashboardPage: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <aside className="lg:col-span-3 bg-white rounded-2xl border border-[#E2E8F0] p-2.5 flex lg:flex-col overflow-x-auto gap-1 no-scrollbar shadow-sm">
-          {navItems.map(({ id, label, icon: Icon, badge }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
-                tab === id
-                  ? 'bg-[#131921] text-white font-semibold'
-                  : 'text-[#475569] hover:bg-[#F4F6FA]'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <Icon className="w-4 h-4 shrink-0" />
+        <aside className="lg:col-span-3 lg:sticky lg:top-20 bg-white rounded-2xl border border-[#E2E8F0] p-2.5">
+          {/* Mobile horizontal bar */}
+          <div className="flex lg:hidden overflow-x-auto gap-1 no-scrollbar pb-0.5">
+            {allNavItems.map(({ id, label, icon: Icon, badge, tone }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                  tab === id
+                    ? 'bg-[#131921] text-white font-semibold'
+                    : 'text-[#475569] hover:bg-[#F4F6FA]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{label}</span>
-              </span>
-              {typeof badge === 'number' && badge > 0 && (
-                <span
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
-                    tab === id ? 'bg-[#FFD814] text-[#0F1111]' : 'bg-[#EFF6FF] text-[#1D4ED8]'
-                  }`}
-                >
-                  {badge}
-                </span>
-              )}
-            </button>
-          ))}
+                {typeof badge === 'number' && badge > 0 && (
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
+                      tab === id
+                        ? 'bg-[#FFD814] text-[#0F1111]'
+                        : tone === 'warn'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {/* Desktop grouped vertical sidebar */}
+          <nav aria-label="Admin sections" className="hidden lg:flex lg:flex-col gap-4 p-1">
+            {navGroups.map((group) => (
+              <div key={group.title} className="space-y-0.5">
+                <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  {group.title}
+                </p>
+                {group.items.map(({ id, label, icon: Icon, badge, tone }) => {
+                  const active = tab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setTab(id)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors ${
+                        active
+                          ? 'bg-[#131921] text-white font-semibold'
+                          : 'text-[#475569] hover:bg-[#F4F6FA] hover:text-[#0F172A] font-medium'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{label}</span>
+                      </span>
+                      {typeof badge === 'number' && badge > 0 && (
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums shrink-0 ${
+                            active
+                              ? 'bg-[#FFD814] text-[#0F1111]'
+                              : tone === 'warn'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-[#F1F5F9] text-[#475569]'
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
         </aside>
 
         <section className="lg:col-span-9 space-y-6">
@@ -1529,30 +1383,72 @@ export const AdminDashboardPage: React.FC = () => {
                       setOrderStatusFilter('pending_manual_review');
                       setTab('orders');
                     }}
-                    className="h-10 px-4 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs font-bold text-[#92400E]"
+                    className="h-10 px-4 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] hover:bg-[#FEF3C7] text-xs font-bold text-[#92400E] transition-colors"
                   >
                     {t.admin.reviewPendingNow} ({stats.pendingOrders})
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setTab('inventory');
+                      setProductsIntent('lowStock');
+                      setTab('products');
                     }}
-                    className="h-10 px-4 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-800"
+                    className="h-10 px-4 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 text-xs font-bold text-red-800 transition-colors"
                   >
                     {t.admin.kpiLowStock}: {stats.lowStockProducts}
                   </button>
-                  <button type="button" onClick={() => setTab('products')} className="h-10 px-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-bold text-[#166534]">
-                    + {lang === 'bn' ? 'প্রোডাক্ট যোগ করুন' : 'Add Product'}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductsIntent('create');
+                      setTab('products');
+                    }}
+                    className="h-10 px-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] hover:bg-[#DCFCE7] text-xs font-bold text-[#166534] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>+ {lang === 'bn' ? 'প্রোডাক্ট যোগ করুন' : 'Add Product'}</span>
                   </button>
-                  <button type="button" onClick={() => setTab('appearance')} className="h-10 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold text-[#1D4ED8]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductsIntent('import');
+                      setTab('products');
+                    }}
+                    className="h-10 px-4 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] text-xs font-bold text-[#1D4ED8] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{lang === 'bn' ? 'ইমপোর্ট CSV/JSON' : 'Import CSV/JSON'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductsIntent('under1000');
+                      setTab('products');
+                    }}
+                    className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] hover:bg-[#F1F5F9] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Wallet className="w-3.5 h-3.5 text-[#475569]" />
+                    <span>{lang === 'bn' ? '৳১,০০০-এর নিচে' : 'Under ৳1,000'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('appearance')}
+                    className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] hover:bg-[#F1F5F9] text-xs font-bold text-[#0F172A] transition-colors"
+                  >
                     {lang === 'bn' ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social'}
                   </button>
-                  <button type="button" onClick={() => setTab('blog')} className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#0F172A]">
+                  <button
+                    type="button"
+                    onClick={() => setTab('blog')}
+                    className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] hover:bg-[#F1F5F9] text-xs font-bold text-[#0F172A] transition-colors"
+                  >
                     + {lang === 'bn' ? 'ব্লগ লিখুন' : 'Publish Blog / Update'}
                   </button>
-                  <button type="button" onClick={() => setTab('migration')} className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-bold text-[#334155]">
-                    {t.admin.tabMigration}
+                  <button
+                    type="button"
+                    onClick={() => setTab('settings')}
+                    className="h-10 px-4 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] hover:bg-[#F1F5F9] text-xs font-bold text-[#334155] transition-colors"
+                  >
+                    {t.admin.tabSettings}
                   </button>
                 </div>
               </div>
@@ -1611,751 +1507,19 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'products' && (
-            <div className="space-y-6">
-              <form onSubmit={handleSaveProduct} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-bold text-[#0F172A] flex items-center gap-2">
-                    {prodForm.id ? <Pencil className="w-4 h-4 text-[#1D4ED8]" /> : <Plus className="w-4 h-4 text-[#1D4ED8]" />}
-                    <span>
-                      {prodForm.id
-                        ? lang === 'bn'
-                          ? 'প্রোডাক্ট এডিট করুন'
-                          : 'Edit Product'
-                        : lang === 'bn'
-                          ? 'নতুন প্রোডাক্ট যোগ করুন'
-                          : 'Add New Product'}
-                    </span>
-                  </h2>
-                  {prodForm.id && (
-                    <button type="button" onClick={() => setProdForm(EMPTY_PROD_FORM)} className="text-xs font-semibold text-[#64748B]">
-                      {lang === 'bn' ? 'এডিট বাতিল করুন' : 'Cancel Edit'}
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
-                  <input required placeholder={lang === 'bn' ? 'প্রোডাক্টের নাম *' : 'Product Name *'} value={prodForm.name} onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                  <input placeholder={lang === 'bn' ? 'SKU (ঐচ্ছিক)' : 'SKU (optional)'} value={prodForm.sku} onChange={(e) => setProdForm((p) => ({ ...p, sku: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                  <select value={prodForm.categorySlug} onChange={(e) => setProdForm((p) => ({ ...p, categorySlug: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white">
-                    {adminMergedCategories.map((c) => <option key={c.id} value={c.slug}>{c.name}{c.isArchived ? ' (Archived)' : ''}</option>)}
-                  </select>
-                  <input required type="number" min={1} placeholder={lang === 'bn' ? 'বিক্রয় মূল্য (৳) *' : 'Selling Price (৳) *'} value={prodForm.sellingPrice} onChange={(e) => setProdForm((p) => ({ ...p, sellingPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder={lang === 'bn' ? 'আসল মূল্য (৳, ঐচ্ছিক)' : 'Original Price (৳, optional)'} value={prodForm.originalPrice} onChange={(e) => setProdForm((p) => ({ ...p, originalPrice: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder={lang === 'bn' ? 'স্টক পরিমাণ' : 'Stock Quantity'} value={prodForm.stock} onChange={(e) => setProdForm((p) => ({ ...p, stock: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder={lang === 'bn' ? 'সাপ্লায়ার খরচ (৳, প্রাইভেট)' : 'Supplier Cost (৳, admin-only)'} value={prodForm.supplierCost} onChange={(e) => setProdForm((p) => ({ ...p, supplierCost: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input type="number" min={0} placeholder={lang === 'bn' ? 'অন্যান্য খরচ (৳, প্রাইভেট)' : 'Expenses (৳, admin-only)'} value={prodForm.applicableExpenses} onChange={(e) => setProdForm((p) => ({ ...p, applicableExpenses: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                  <input placeholder={lang === 'bn' ? 'ব্র্যান্ড / লেখক' : 'Brand / Author'} value={prodForm.brand} onChange={(e) => setProdForm((p) => ({ ...p, brand: e.target.value }))} className="h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-
-                  <input
-                    placeholder={lang === 'bn' ? 'সাবক্যাটাগরি (ঐচ্ছিক)' : 'Subcategory (optional)'}
-                    value={prodForm.subcategory}
-                    onChange={(e) => setProdForm((p) => ({ ...p, subcategory: e.target.value }))}
-                    className="h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                  <input
-                    placeholder={lang === 'bn' ? 'ঢাকায় ডেলিভারি সময় (যেমন: ১-২ দিন)' : 'Dhaka Delivery (e.g. 1-2 days)'}
-                    value={prodForm.deliveryEstimateDhaka}
-                    onChange={(e) => setProdForm((p) => ({ ...p, deliveryEstimateDhaka: e.target.value }))}
-                    className="h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                  <input
-                    placeholder={lang === 'bn' ? 'ঢাকার বাইরে ডেলিভারি (যেমন: ৩-৫ দিন)' : 'Outside Dhaka Delivery (e.g. 3-5 days)'}
-                    value={prodForm.deliveryEstimateOutside}
-                    onChange={(e) => setProdForm((p) => ({ ...p, deliveryEstimateOutside: e.target.value }))}
-                    className="h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-
-                  <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
-                    <label htmlFor="prod-return-days" className="text-xs font-semibold text-[#475569] whitespace-nowrap">
-                      {lang === 'bn' ? 'রিটার্ন (দিন):' : 'Return (days):'}
-                    </label>
-                    <input
-                      id="prod-return-days"
-                      type="number"
-                      min={0}
-                      max={365}
-                      value={prodForm.returnWindowDays}
-                      onChange={(e) => setProdForm((p) => ({ ...p, returnWindowDays: e.target.value }))}
-                      className="h-10 w-24 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
-                    />
-                  </div>
-
-                  {/* Multi-Image Gallery Editor (up to 6 images) */}
-                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold text-[#0F172A]">
-                          {lang === 'bn' ? 'প্রোডাক্ট গ্যালারি (সর্বোচ্চ ৬টি ছবি)' : 'Product Gallery (Up to 6 Images)'}
-                        </p>
-                        <p className="text-[11px] text-[#64748B]">
-                          {lang === 'bn'
-                            ? 'সরাসরি আপলোড বা https:// লিংক দিন। ১ম ছবিটি মূল থাম্বনেইল হিসেবে দেখাবে।'
-                            : 'Upload directly or paste an https:// URL. The first image is the primary thumbnail.'}
-                        </p>
-                      </div>
-                      {prodForm.images.length < 6 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProdForm((p) => ({
-                              ...p,
-                              images: [...p.images, { url: '', alt: p.name || '' }],
-                            }))
-                          }
-                          className="h-8 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>{lang === 'bn' ? 'ছবি যোগ করুন' : 'Add Image'}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {prodForm.images.map((img, idx) => {
-                        const rowValid = !img.url.trim() || isValidImageUrl(img.url);
-                        return (
-                          <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                            <div className="w-10 h-10 rounded-lg border border-[#E2E8F0] bg-white overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold text-[#94A3B8]">
-                              {img.url.trim() && rowValid ? (
-                                <img
-                                  src={img.url.trim()}
-                                  alt={img.alt || `Preview ${idx + 1}`}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <span>#{idx + 1}</span>
-                              )}
-                            </div>
-                            <input
-                              placeholder={
-                                idx === 0
-                                  ? lang === 'bn'
-                                    ? 'মূল ছবির URL (https://...)'
-                                    : 'Primary Image URL (https://...)'
-                                  : lang === 'bn'
-                                    ? `অতিরিক্ত ছবি #${idx + 1} URL`
-                                    : `Extra Image #${idx + 1} URL`
-                              }
-                              value={img.url}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setProdForm((p) => {
-                                  const next = [...p.images];
-                                  next[idx] = { ...next[idx], url: val };
-                                  return { ...p, images: next, imageUrl: next[0]?.url || '' };
-                                });
-                              }}
-                              className={`flex-1 min-w-[180px] h-9 px-3 rounded-lg border text-xs bg-white ${
-                                rowValid ? 'border-[#CBD5E1]' : 'border-red-400 bg-red-50'
-                              }`}
-                            />
-                            <ImageUploadButton
-                              compact
-                              onUploaded={(url) =>
-                                setProdForm((p) => {
-                                  const next = [...p.images];
-                                  next[idx] = { ...next[idx], url };
-                                  return { ...p, images: next, imageUrl: next[0]?.url || '' };
-                                })
-                              }
-                              onError={(msg) => showToast(msg, 'error')}
-                            />
-                            {idx > 0 && (
-                              <button
-                                type="button"
-                                aria-label="Move image up"
-                                onClick={() =>
-                                  setProdForm((p) => {
-                                    const next = [...p.images];
-                                    [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                                    return { ...p, images: next, imageUrl: next[0]?.url || '' };
-                                  })
-                                }
-                                className="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] flex items-center justify-center text-[#475569]"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {idx < prodForm.images.length - 1 && (
-                              <button
-                                type="button"
-                                aria-label="Move image down"
-                                onClick={() =>
-                                  setProdForm((p) => {
-                                    const next = [...p.images];
-                                    [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                                    return { ...p, images: next, imageUrl: next[0]?.url || '' };
-                                  })
-                                }
-                                className="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] flex items-center justify-center text-[#475569]"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {prodForm.images.length > 1 && (
-                              <button
-                                type="button"
-                                aria-label="Remove image"
-                                onClick={() =>
-                                  setProdForm((p) => {
-                                    const next = p.images.filter((_, i) => i !== idx);
-                                    return { ...p, images: next, imageUrl: next[0]?.url || '' };
-                                  })
-                                }
-                                className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {!prodImageUrlValid && (
-                      <p className="text-[11px] font-semibold text-red-600">
-                        {lang === 'bn'
-                          ? 'শুধুমাত্র https:// URL অথবা /assets/ ও /src/assets/ পাথ ব্যবহার করা যাবে।'
-                          : 'Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed (no base64/data URLs or http://).'}
-                      </p>
-                    )}
-                    <p className="text-[11px] text-[#64748B]">
-                      {lang === 'bn'
-                        ? 'সাপ্লায়ার খরচ ও অন্যান্য খরচ আলাদাভাবে প্রাইভেট productCosts কালেকশনে সংরক্ষিত হয়।'
-                        : 'Supplier cost & expenses are saved separately in admin-only productCosts.'}
-                    </p>
-                  </div>
-
-                  {/* Multi-line Description */}
-                  <div className="sm:col-span-2 lg:col-span-3 space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <label htmlFor="prod-desc" className="font-semibold text-[#334155]">
-                        {lang === 'bn' ? 'বিস্তারিত বিবরণ' : 'Full Description'}
-                      </label>
-                      <span className="text-[11px] text-[#64748B] tabular-nums">
-                        {prodForm.description.length}/1500
-                      </span>
-                    </div>
-                    <textarea
-                      id="prod-desc"
-                      rows={3}
-                      maxLength={1500}
-                      placeholder={
-                        lang === 'bn'
-                          ? 'পণ্যের মান, ব্যবহারবিধি ও গুরুত্বপূর্ণ তথ্য লিখুন...'
-                          : 'Write product quality, usage details, and key information...'
-                      }
-                      value={prodForm.description}
-                      onChange={(e) => setProdForm((p) => ({ ...p, description: e.target.value }))}
-                      className="w-full p-3 rounded-lg border border-[#CBD5E1] text-sm"
-                    />
-                  </div>
-
-                  {/* Variants Editor */}
-                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#0F172A]">
-                        {lang === 'bn' ? `ভ্যারিয়েন্ট (${prodForm.variants.length}/16)` : `Variants (${prodForm.variants.length}/16)`}
-                      </p>
-                      {prodForm.variants.length < 16 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProdForm((p) => ({
-                              ...p,
-                              variants: [
-                                ...p.variants,
-                                { id: `var-${Date.now()}`, type: 'size', label: '', value: '', hex: '' },
-                              ],
-                            }))
-                          }
-                          className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>{lang === 'bn' ? 'ভ্যারিয়েন্ট যোগ করুন' : 'Add Variant'}</span>
-                        </button>
-                      )}
-                    </div>
-                    {prodForm.variants.map((v, idx) => (
-                      <div key={v.id} className="grid grid-cols-12 gap-2 items-center">
-                        <select
-                          value={v.type}
-                          onChange={(e) =>
-                            setProdForm((p) => {
-                              const next = [...p.variants];
-                              next[idx] = { ...next[idx], type: e.target.value as 'color' | 'size' | 'edition' };
-                              return { ...p, variants: next };
-                            })
-                          }
-                          className="col-span-4 sm:col-span-2 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                        >
-                          <option value="size">Size</option>
-                          <option value="color">Color</option>
-                          <option value="edition">Edition</option>
-                        </select>
-                        <input
-                          placeholder={lang === 'bn' ? 'লেবেল (যেমন: XL / Black)' : 'Label (e.g. XL / Black)'}
-                          value={v.label}
-                          onChange={(e) =>
-                            setProdForm((p) => {
-                              const next = [...p.variants];
-                              next[idx] = { ...next[idx], label: e.target.value, value: e.target.value };
-                              return { ...p, variants: next };
-                            })
-                          }
-                          className="col-span-6 sm:col-span-6 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                        />
-                        {v.type === 'color' ? (
-                          <input
-                            type="text"
-                            placeholder="#000000"
-                            value={v.hex || ''}
-                            onChange={(e) =>
-                              setProdForm((p) => {
-                                const next = [...p.variants];
-                                next[idx] = { ...next[idx], hex: e.target.value };
-                                return { ...p, variants: next };
-                              })
-                            }
-                            className="col-span-10 sm:col-span-3 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono"
-                          />
-                        ) : (
-                          <span className="hidden sm:block sm:col-span-3" />
-                        )}
-                        <button
-                          type="button"
-                          aria-label="Remove variant"
-                          onClick={() =>
-                            setProdForm((p) => ({
-                              ...p,
-                              variants: p.variants.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="col-span-2 sm:col-span-1 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Features / Highlights Editor */}
-                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#0F172A]">
-                        {lang === 'bn' ? `হাইলাইট / ফিচার (${prodForm.features.length}/12)` : `Highlights / Features (${prodForm.features.length}/12)`}
-                      </p>
-                      {prodForm.features.length < 12 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProdForm((p) => ({ ...p, features: [...p.features, ''] }))
-                          }
-                          className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>{lang === 'bn' ? 'ফিচার যোগ করুন' : 'Add Feature'}</span>
-                        </button>
-                      )}
-                    </div>
-                    {prodForm.features.map((feat, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          maxLength={160}
-                          placeholder={lang === 'bn' ? 'মূল বৈশিষ্ট্য লিখুন...' : 'Enter a key bullet point...'}
-                          value={feat}
-                          onChange={(e) =>
-                            setProdForm((p) => {
-                              const next = [...p.features];
-                              next[idx] = e.target.value;
-                              return { ...p, features: next };
-                            })
-                          }
-                          className="flex-1 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Remove feature"
-                          onClick={() =>
-                            setProdForm((p) => ({
-                              ...p,
-                              features: p.features.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Specs Editor */}
-                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#0F172A]">
-                        {lang === 'bn' ? `স্পেসিফিকেশন (${prodForm.specs.length}/20)` : `Specifications (${prodForm.specs.length}/20)`}
-                      </p>
-                      {prodForm.specs.length < 20 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProdForm((p) => ({
-                              ...p,
-                              specs: [...p.specs, { label: '', value: '' }],
-                            }))
-                          }
-                          className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>{lang === 'bn' ? 'স্পেক যোগ করুন' : 'Add Spec'}</span>
-                        </button>
-                      )}
-                    </div>
-                    {prodForm.specs.map((spec, idx) => (
-                      <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                        <input
-                          maxLength={60}
-                          placeholder={lang === 'bn' ? 'নাম (যেমন: ম্যাটেরিয়াল)' : 'Label (e.g. Material)'}
-                          value={spec.label}
-                          onChange={(e) =>
-                            setProdForm((p) => {
-                              const next = [...p.specs];
-                              next[idx] = { ...next[idx], label: e.target.value };
-                              return { ...p, specs: next };
-                            })
-                          }
-                          className="w-full sm:w-44 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                        />
-                        <input
-                          maxLength={140}
-                          placeholder={lang === 'bn' ? 'মান (যেমন: ১০০% কটন)' : 'Value (e.g. 100% Cotton)'}
-                          value={spec.value}
-                          onChange={(e) =>
-                            setProdForm((p) => {
-                              const next = [...p.specs];
-                              next[idx] = { ...next[idx], value: e.target.value };
-                              return { ...p, specs: next };
-                            })
-                          }
-                          className="flex-1 h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Remove spec"
-                          onClick={() =>
-                            setProdForm((p) => ({
-                              ...p,
-                              specs: p.specs.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="w-8 h-8 rounded-lg border border-red-200 bg-white hover:bg-red-50 flex items-center justify-center text-[#DC2626]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <AdminProductSeoFields
-                    value={{
-                      slug: prodForm.slug,
-                      seoTitle: prodForm.seoTitle,
-                      seoDescription: prodForm.seoDescription,
-                      primaryImageAlt: prodForm.primaryImageAlt,
-                      canonicalUrlOverride: prodForm.canonicalUrlOverride,
-                    }}
-                    onChange={(patch) => setProdForm((p) => ({ ...p, ...patch }))}
-                    productName={prodForm.name}
-                    productDescription={prodForm.description}
-                    categoryName={
-                      adminMergedCategories.find((c) => c.slug === prodForm.categorySlug)?.name ||
-                      prodForm.categorySlug
-                    }
-                    sellingPrice={Number(prodForm.sellingPrice || 0)}
-                    primaryImageUrl={prodForm.images[0]?.url || prodForm.imageUrl}
-                    productId={prodForm.id || undefined}
-                    existingSlugs={products.map((item) => ({ id: item.id, slug: item.slug }))}
-                    lang={lang}
-                  />
-
-                  <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-4">
-                    <span className="text-xs font-semibold text-[#475569]">{lang === 'bn' ? 'ট্যাগ:' : 'Tags:'}</span>
-                    {PRODUCT_TAGS.map((tag) => {
-                      const active = prodForm.tags.includes(tag);
-                      return (
-                        <label key={tag} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#334155] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={active}
-                            onChange={() =>
-                              setProdForm((p) => ({
-                                ...p,
-                                tags: active ? p.tags.filter((t) => t !== tag) : [...p.tags, tag],
-                              }))
-                            }
-                            className="accent-[#1D4ED8]"
-                          />
-                          <span className="capitalize">{tag}</span>
-                        </label>
-                      );
-                    })}
-                    <select
-                      aria-label="Product status"
-                      value={prodForm.isArchived ? 'archived' : prodForm.status}
-                      onChange={(e) => {
-                        const next = e.target.value as 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived';
-                        setProdForm((p) => ({
-                          ...p,
-                          status: next,
-                          isArchived: next === 'archived',
-                        }));
-                      }}
-                      className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold ml-auto"
-                    >
-                      <option value="active">Status: Active (Public)</option>
-                      <option value="draft">Status: Draft (Hidden)</option>
-                      <option value="inactive">Status: Inactive (Hidden)</option>
-                      <option value="out_of_stock">Status: Out of Stock</option>
-                      <option value="archived">Status: Archived (Hidden)</option>
-                    </select>
-                  </div>
-
-                  {/* Private Profitability Preview & Publish Readiness Checklist */}
-                  {(() => {
-                    const preview = calculateProductProfitPreviewPaisa({
-                      sellingPriceBdt: Number(prodForm.sellingPrice || 0),
-                      originalPriceBdt: prodForm.originalPrice ? Number(prodForm.originalPrice) : null,
-                      supplierCostBdt: prodForm.supplierCost ? Number(prodForm.supplierCost) : null,
-                      applicableExpensesBdt: prodForm.applicableExpenses ? Number(prodForm.applicableExpenses) : 0,
-                    });
-                    const publishCheck = validateProductForPublish(
-                      {
-                        id: prodForm.id || undefined,
-                        name: prodForm.name,
-                        sku: prodForm.sku || undefined,
-                        categorySlug: prodForm.categorySlug,
-                        sellingPrice: Number(prodForm.sellingPrice || 0),
-                        originalPrice: prodForm.originalPrice ? Number(prodForm.originalPrice) : undefined,
-                        supplierCost: Number(prodForm.supplierCost || 0),
-                        applicableExpenses: Number(prodForm.applicableExpenses || 0),
-                        stock: Number(prodForm.stock || 0),
-                        description: prodForm.description,
-                        images: prodForm.images.filter((i) => i.url.trim()),
-                        variants: prodForm.variants,
-                        status: prodForm.isArchived ? 'archived' : prodForm.status,
-                        isArchived: prodForm.isArchived,
-                      },
-                      products,
-                      { excludeProductId: prodForm.id || undefined, requireImageForPublish: true }
-                    );
-                    const duplicateSkus = findDuplicateSkus(products);
-                    return (
-                      <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-bold text-[#0F172A]">
-                            Private Profitability Preview (Admin-Only · Integer Paisa)
-                          </span>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                              publishCheck.canPublish
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {publishCheck.canPublish ? 'Ready to Publish' : 'Draft Only — Fix Items Below'}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
-                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
-                            <span className="text-[10px] text-[#64748B] block">Selling</span>
-                            <span className="font-bold text-[#0F172A]">
-                              {formatPaisaAsBDT(preview.sellingPricePaisa)}
-                              {preview.discountPercent !== null ? ` (-${preview.discountPercent}%)` : ''}
-                            </span>
-                          </div>
-                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
-                            <span className="text-[10px] text-[#64748B] block">Cost + Expenses</span>
-                            <span className="font-bold text-[#334155]">
-                              {preview.totalKnownCostPaisa !== null
-                                ? formatPaisaAsBDT(preview.totalKnownCostPaisa)
-                                : 'Missing Cost'}
-                            </span>
-                          </div>
-                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
-                            <span className="text-[10px] text-[#64748B] block">Est. Unit Profit</span>
-                            <span
-                              className={`font-bold ${
-                                preview.estimatedProfitPaisa === null
-                                  ? 'text-amber-700'
-                                  : preview.estimatedProfitPaisa >= 0
-                                    ? 'text-emerald-700'
-                                    : 'text-red-600'
-                              }`}
-                            >
-                              {preview.estimatedProfitPaisa !== null
-                                ? formatPaisaAsBDT(preview.estimatedProfitPaisa)
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5">
-                            <span className="text-[10px] text-[#64748B] block">Margin</span>
-                            <span className="font-bold text-[#0F172A]">
-                              {preview.marginPercent !== null ? `${preview.marginPercent}%` : '—'}
-                            </span>
-                          </div>
-                        </div>
-                        {(publishCheck.blockingErrors.length > 0 || publishCheck.warnings.length > 0 || duplicateSkus.size > 0) && (
-                          <div className="space-y-1">
-                            {publishCheck.blockingErrors.map((err, i) => (
-                              <p key={`err-${i}`} className="text-[11px] font-semibold text-red-700">
-                                • {err}
-                              </p>
-                            ))}
-                            {publishCheck.warnings.map((w, i) => (
-                              <p key={`warn-${i}`} className="text-[11px] text-amber-800">
-                                • {w}
-                              </p>
-                            ))}
-                            {duplicateSkus.size > 0 && (
-                              <p className="text-[11px] text-red-700">
-                                • Existing catalog has duplicate SKU(s): {[...duplicateSkus.keys()].join(', ')}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-                <button type="submit" disabled={prodBusy || !prodImageUrlValid} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
-                  {prodBusy
-                    ? lang === 'bn'
-                      ? 'সংরক্ষণ হচ্ছে...'
-                      : 'Saving...'
-                    : prodForm.id
-                      ? lang === 'bn'
-                        ? 'প্রোডাক্ট আপডেট করুন'
-                        : 'Update Product'
-                      : lang === 'bn'
-                        ? 'প্রোডাক্ট সেভ করুন'
-                        : 'Save Product'}
-                </button>
-              </form>
-
-              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 flex flex-wrap gap-3 items-center">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input placeholder="Search products or SKU..." value={prodSearch} onChange={(e) => setProdSearch(e.target.value)} className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-xs" />
-                </div>
-                <select value={prodCatFilter} onChange={(e) => setProdCatFilter(e.target.value)} className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white">
-                  <option value="all">All Categories ({products.length})</option>
-                  {adminMergedCategories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
-                </select>
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155] cursor-pointer">
-                  <input type="checkbox" checked={showArchivedProducts} onChange={(e) => setShowArchivedProducts(e.target.checked)} className="accent-[#1D4ED8]" />
-                  <span>Show Archived</span>
-                </label>
-              </div>
-
-              <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-x-auto">
-                <table className="w-full text-sm min-w-[780px]">
-                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs text-[#475569]">
-                    <tr>
-                      <th className="py-3 px-4 text-left font-semibold">Product</th>
-                      <th className="py-3 px-3 text-right font-semibold">Selling</th>
-                      <th className="py-3 px-3 text-right font-semibold">Cost</th>
-                      <th className="py-3 px-3 text-right font-semibold">Est. Profit</th>
-                      <th className="py-3 px-3 text-center font-semibold">Stock</th>
-                      <th className="py-3 px-4 text-right font-semibold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F1F5F9]">
-                    {filteredProducts.map((p) => {
-                      const profit = calculateExpectedProfit(p.sellingPrice, p.supplierCost, p.applicableExpenses);
-                      const readiness = validateProductReadiness(p);
-                      const missingCost = !p.supplierCost || p.supplierCost <= 0;
-                      return (
-                        <tr key={p.id} className={p.isArchived ? 'bg-slate-50/70' : ''}>
-                          <td className="py-3 px-4">
-                            <p className="font-medium text-[#0F172A] flex flex-wrap items-center gap-1.5">
-                              <span>{p.name}</span>
-                              {p.isArchived ? (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
-                                  {lang === 'bn' ? 'আর্কাইভড' : 'Archived'}
-                                </span>
-                              ) : readiness.valid ? (
-                                <span
-                                  title={readiness.warnings.join(' • ') || undefined}
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                >
-                                  {lang === 'bn' ? 'সক্রিয়' : 'Active'}
-                                </span>
-                              ) : (
-                                <span
-                                  title={[...readiness.errors, ...readiness.warnings].join(' • ')}
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
-                                >
-                                  {lang === 'bn' ? 'ড্রাফট' : 'Draft'}
-                                </span>
-                              )}
-                              {!p.isArchived && missingCost && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
-                                  {lang === 'bn' ? 'কস্ট নেই' : 'Missing Cost'}
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-xs text-[#64748B] font-mono">{p.sku} · {p.categoryName}</p>
-                          </td>
-                          <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatBDT(p.sellingPrice)}</td>
-                          <td className="py-3 px-3 text-right tabular-nums text-[#475569]">{formatBDT(p.supplierCost + p.applicableExpenses)}</td>
-                          <td className={`py-3 px-3 text-right tabular-nums font-semibold ${profit >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
-                            {formatBDT(profit)}
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            <div className="inline-flex items-center gap-1">
-                              <button type="button" onClick={() => void handleQuickStock(p, p.stock - 1)} className="w-6 h-6 rounded border border-[#CBD5E1] text-xs">-</button>
-                              <span className="w-8 text-xs font-bold tabular-nums">{p.stock}</span>
-                              <button type="button" onClick={() => void handleQuickStock(p, p.stock + 1)} className="w-6 h-6 rounded border border-[#CBD5E1] text-xs">+</button>
-                            </div>
-                          </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
-                            {confirmDelete?.type === 'product' && confirmDelete.id === p.id ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteProduct(p.id)}
-                                  className="h-7 px-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold"
-                                >
-                                  {t.common.confirmDelete}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDelete(null)}
-                                  className="h-7 px-2 rounded-lg border border-[#CBD5E1] bg-white text-[11px] font-semibold text-[#334155]"
-                                >
-                                  {t.common.cancel}
-                                </button>
-                              </span>
-                            ) : (
-                              <>
-                                <button type="button" onClick={() => handleEditProduct(p)} aria-label={`Edit ${p.name}`} className="text-[#1D4ED8] hover:bg-[#EFF6FF] p-1.5 rounded-lg">
-                                  <Pencil className="w-4 h-4" />
-                                </button>
-                                <button type="button" onClick={() => setConfirmDelete({ type: 'product', id: p.id })} aria-label={`Delete ${p.name}`} className="text-[#94A3B8] hover:text-[#DC2626] p-1.5 rounded-lg">
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminProductsTab
+              products={products}
+              categories={adminMergedCategories}
+              lang={lang}
+              initialIntent={productsIntent}
+              onConsumeIntent={() => setProductsIntent(null)}
+              onQuickStock={handleQuickStock}
+              onRefreshAll={syncAll}
+              onPatchLocalProduct={handlePatchLocalProduct}
+              onRemoveLocalProduct={handleRemoveLocalProduct}
+              onOpenLivePage={(p) => navigate(`/product/${encodeURIComponent(p.slug || p.id)}`)}
+              showToast={showToast}
+            />
           )}
 
           {tab === 'categories' && (
@@ -2539,6 +1703,22 @@ export const AdminDashboardPage: React.FC = () => {
                                     ? lang === 'bn' ? 'যাচাইকৃত' : 'Verified'
                                     : lang === 'bn' ? 'বকেয়া' : 'Pending'}
                                 </span>
+                                {(() => {
+                                  const advClaim = parseAdvanceDeliveryNote(order.address.instructions);
+                                  if (!advClaim) return null;
+                                  return (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 inline-flex items-center gap-1">
+                                      <Wallet className="w-3 h-3" />
+                                      {advClaim.mode === 'trx'
+                                        ? lang === 'bn'
+                                          ? `অগ্রিম ${advClaim.provider} ৳${advClaim.amount} (TrxID: ${advClaim.trxId})`
+                                          : `Adv ${advClaim.provider} ৳${advClaim.amount} (${advClaim.trxId})`
+                                        : lang === 'bn'
+                                          ? `অগ্রিম ডেলিভারি অনুরোধ ৳${advClaim.amount}`
+                                          : `Adv Delivery Req ৳${advClaim.amount}`}
+                                    </span>
+                                  );
+                                })()}
                                 {order.items.some((item) => {
                                   const match = products.find((p) => p.id === item.productId);
                                   return !match || !match.supplierCost || match.supplierCost <= 0;
@@ -2622,22 +1802,70 @@ export const AdminDashboardPage: React.FC = () => {
                                     <strong>{lang === 'bn' ? 'ঠিকানা:' : 'Address:'}</strong>{' '}
                                     {order.address.fullAddress}, {order.address.upazila}, {order.address.district}, {order.address.division}
                                   </p>
-                                  {order.address.instructions && (
-                                    <p>
-                                      <strong>{lang === 'bn' ? 'নির্দেশনা:' : 'Instructions:'}</strong> {order.address.instructions}
-                                    </p>
-                                  )}
+                                  {(() => {
+                                    const advClaim = parseAdvanceDeliveryNote(order.address.instructions);
+                                    if (advClaim) {
+                                      return (
+                                        <div className="space-y-1.5">
+                                          <div className="rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 text-indigo-950 space-y-0.5">
+                                            <p className="font-bold">
+                                              {advClaim.mode === 'trx'
+                                                ? lang === 'bn'
+                                                  ? `অগ্রিম ডেলিভারি চার্জ দাবি (ম্যানুয়াল যাচাই জরুরি): ${advClaim.provider} · ৳${advClaim.amount}`
+                                                  : `Advance Delivery Claim (Verify Manually): ${advClaim.provider} · ৳${advClaim.amount}`
+                                                : lang === 'bn'
+                                                  ? `কাস্টমার অগ্রিম ডেলিভারি চার্জ দিতে চান (৳${advClaim.amount}) — কল/WhatsApp-এ নম্বর পাঠান`
+                                                  : `Customer requested advance delivery payment (৳${advClaim.amount}) — share number via Call/WhatsApp`}
+                                            </p>
+                                            {advClaim.mode === 'trx' && (
+                                              <p className="font-mono text-[11px]">
+                                                From: {advClaim.senderPhone} · TrxID: <strong>{advClaim.trxId}</strong>
+                                              </p>
+                                            )}
+                                          </div>
+                                          {advClaim.remainingInstructions && (
+                                            <p>
+                                              <strong>{lang === 'bn' ? 'নির্দেশনা:' : 'Instructions:'}</strong>{' '}
+                                              {advClaim.remainingInstructions}
+                                            </p>
+                                          )}
+                                        </div>
+                                      );
+                                    }
+                                    return order.address.instructions ? (
+                                      <p>
+                                        <strong>{lang === 'bn' ? 'নির্দেশনা:' : 'Instructions:'}</strong>{' '}
+                                        {order.address.instructions}
+                                      </p>
+                                    ) : null;
+                                  })()}
                                   {order.email && <p><strong>Email:</strong> {order.email}</p>}
                                   {order.couponCode && <p><strong>Coupon:</strong> {order.couponCode}</p>}
                                 </div>
                                 <div className="space-y-1">
                                   <p><strong>{lang === 'bn' ? 'পণ্যসমূহ:' : 'Requested Items:'}</strong></p>
                                   <ul className="list-disc pl-4">
-                                    {order.items.map((it, idx) => (
-                                      <li key={idx}>
-                                        {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity} — Est. {formatBDT(it.lineTotal)}
-                                      </li>
-                                    ))}
+                                    {order.items.map((it, idx) => {
+                                      const linkedProd = productById.get(it.productId);
+                                      return (
+                                        <li key={idx} className="flex flex-wrap items-center gap-1.5">
+                                          <span>
+                                            {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity} — Est. {formatBDT(it.lineTotal)}
+                                          </span>
+                                          {linkedProd && (
+                                            <button
+                                              type="button"
+                                              onClick={() => navigate(`/product/${encodeURIComponent(linkedProd.slug || linkedProd.id)}`)}
+                                              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                                              title={lang === 'bn' ? 'লাইভ পণ্য পেজ খুলুন' : 'Open live product page'}
+                                            >
+                                              <ExternalLink className="w-3 h-3" />
+                                              <span>{lang === 'bn' ? 'দেখুন' : 'View'}</span>
+                                            </button>
+                                          )}
+                                        </li>
+                                      );
+                                    })}
                                   </ul>
                                 </div>
                               </div>
@@ -2783,7 +2011,9 @@ export const AdminDashboardPage: React.FC = () => {
                                 </div>
                                 <div className="sm:col-span-2">
                                   <label className="block font-semibold text-[#334155] mb-1">
-                                    {lang === 'bn' ? 'সাপ্লায়ার অর্ডার রেফ (DropbazarBD / ShopeMart)' : 'Supplier Order Ref (DropbazarBD / ShopeMart)'}
+                                    {lang === 'bn'
+                                      ? 'সাপ্লায়ার অর্ডার রেফ (DropbazarBD / ShopeMart / ResellKori / AmarDeal)'
+                                      : 'Supplier Order Ref (DropbazarBD / ShopeMart / ResellKori / AmarDeal)'}
                                   </label>
                                   <div className="flex flex-wrap items-center gap-2">
                                     <input
@@ -2792,6 +2022,32 @@ export const AdminDashboardPage: React.FC = () => {
                                       onChange={(e) => patchDraft(order, { supplierOrderRef: e.target.value })}
                                       className="flex-1 min-w-[160px] h-9 px-2.5 rounded-lg border border-[#CBD5E1]"
                                     />
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const text = buildSupplierOrderCopyText(order);
+                                        try {
+                                          await navigator.clipboard.writeText(text);
+                                          showToast(
+                                            lang === 'bn'
+                                              ? 'সাপ্লায়ার অর্ডার তথ্য কপি হয়েছে — যেকোনো রিসেলার প্যানেলে পেস্ট করুন।'
+                                              : 'Supplier order details copied — paste into any reseller panel.',
+                                            'success'
+                                          );
+                                        } catch {
+                                          showToast(
+                                            lang === 'bn'
+                                              ? 'কপি করা যায়নি। অনুগ্রহ করে ব্রাউজারের ক্লিপবোর্ড অনুমতি দিন।'
+                                              : 'Copy failed. Please allow clipboard access.',
+                                            'error'
+                                          );
+                                        }
+                                      }}
+                                      className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5"
+                                    >
+                                      <Copy className="w-3.5 h-3.5" />
+                                      {lang === 'bn' ? 'সাপ্লায়ার কপি' : 'Copy for Supplier'}
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => setDropbazarModalOrder(order)}
@@ -2950,22 +2206,104 @@ export const AdminDashboardPage: React.FC = () => {
           {tab === 'customers' && (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">Registered Customers ({customers.length})</h2>
-                <input placeholder="Search name, email, mobile..." value={custSearch} onChange={(e) => setCustSearch(e.target.value)} className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs w-60" />
+                <h2 className="font-display text-base font-bold text-[#0F172A]">
+                  {lang === 'bn'
+                    ? `নিবন্ধিত গ্রাহক (${customers.length})`
+                    : `Registered Customers (${customers.length})`}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    placeholder={
+                      lang === 'bn'
+                        ? 'নাম, ইমেইল বা মোবাইল দিয়ে খুঁজুন...'
+                        : 'Search name, email, mobile...'
+                    }
+                    value={custSearch}
+                    onChange={(e) => setCustSearch(e.target.value)}
+                    className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs w-60"
+                  />
+                  {filteredCustomers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+                        const header = ['Name', 'Email', 'Mobile', 'Orders', 'Total Spent (BDT)'];
+                        const rows = filteredCustomers.map((c) => {
+                          const spent = orders
+                            .filter(
+                              (o) =>
+                                o.status !== 'Cancelled' &&
+                                o.status !== 'Returned' &&
+                                (o.ownerId === c.id || (c.mobile && o.mobile === c.mobile))
+                            )
+                            .reduce((s, o) => s + (o.total || 0), 0);
+                          return [c.fullName, c.email, c.mobile || '', c.orderCount, Math.round(spent)];
+                        });
+                        const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+                        const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `bazarmart-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        showToast(
+                          lang === 'bn' ? 'গ্রাহক তালিকা CSV ডাউনলোড হয়েছে।' : 'Customers CSV downloaded.',
+                          'success'
+                        );
+                      }}
+                      className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                      <span>CSV</span>
+                    </button>
+                  )}
+                </div>
               </div>
               {filteredCustomers.length === 0 ? (
-                <p className="text-sm text-[#64748B]">No registered customer accounts in Firestore yet.</p>
+                <p className="text-sm text-[#64748B]">
+                  {lang === 'bn'
+                    ? 'কোনো নিবন্ধিত গ্রাহক পাওয়া যায়নি।'
+                    : 'No registered customer accounts in Firestore yet.'}
+                </p>
               ) : (
                 <div className="divide-y divide-[#F1F5F9]">
-                  {filteredCustomers.map((c) => (
-                    <div key={c.id} className="py-3 flex justify-between text-sm">
-                      <div>
-                        <p className="font-semibold text-[#0F172A]">{c.fullName}</p>
-                        <p className="text-xs text-[#64748B]">{c.email} · {c.mobile || 'No mobile saved'}</p>
+                  {filteredCustomers.map((c) => {
+                    const custOrders = orders.filter(
+                      (o) =>
+                        o.ownerId === c.id ||
+                        (Boolean(c.mobile) && o.mobile === c.mobile)
+                    );
+                    const totalSpent = custOrders
+                      .filter((o) => o.status !== 'Cancelled' && o.status !== 'Returned')
+                      .reduce((s, o) => s + (o.total || 0), 0);
+                    return (
+                      <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                        <div>
+                          <p className="font-semibold text-[#0F172A]">{c.fullName}</p>
+                          <p className="text-xs text-[#64748B]">
+                            {c.email} · {c.mobile || (lang === 'bn' ? 'মোবাইল সংরক্ষিত নেই' : 'No mobile saved')}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 text-xs tabular-nums">
+                          <span className="font-bold text-[#0F766E]">{formatBDT(totalSpent)}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrderSearch(c.mobile || c.email || c.fullName);
+                              setOrderStatusFilter('all');
+                              setTab('orders');
+                            }}
+                            className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] font-semibold text-[#1D4ED8]"
+                          >
+                            {lang === 'bn'
+                              ? `${custOrders.length || c.orderCount}টি অর্ডার`
+                              : `${custOrders.length || c.orderCount} order(s)`}
+                          </button>
+                        </div>
                       </div>
-                      <span className="text-xs text-[#475569] tabular-nums">{c.orderCount} order(s)</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -2973,20 +2311,65 @@ export const AdminDashboardPage: React.FC = () => {
 
           {tab === 'messages' && (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-              <h2 className="font-display text-base font-bold text-[#0F172A]">Customer Messages ({contacts.length})</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-base font-bold text-[#0F172A]">
+                  {lang === 'bn'
+                    ? `গ্রাহকের বার্তা (${contacts.length})`
+                    : `Customer Messages (${contacts.length})`}
+                </h2>
+                {contacts.length > 0 && (
+                  <input
+                    placeholder={
+                      lang === 'bn' ? 'বিষয়, নাম বা ইমেইল দিয়ে খুঁজুন...' : 'Search subject, name, email...'
+                    }
+                    value={msgSearch}
+                    onChange={(e) => setMsgSearch(e.target.value)}
+                    className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs w-60"
+                  />
+                )}
+              </div>
               {contacts.length === 0 ? (
-                <p className="text-sm text-[#64748B]">No contact messages received yet.</p>
+                <p className="text-sm text-[#64748B]">
+                  {lang === 'bn' ? 'এখনো কোনো বার্তা আসেনি।' : 'No contact messages received yet.'}
+                </p>
               ) : (
                 <div className="divide-y divide-[#F1F5F9]">
-                  {contacts.map((c) => (
+                  {contacts
+                    .filter((c) => {
+                      const q = msgSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        c.subject.toLowerCase().includes(q) ||
+                        c.name.toLowerCase().includes(q) ||
+                        c.email.toLowerCase().includes(q) ||
+                        c.message.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((c) => (
                     <div key={c.id} className="py-3.5 flex items-start justify-between gap-3 text-sm">
-                      <div>
+                      <div className="space-y-1 min-w-0">
                         <p className="font-semibold text-[#0F172A]">
                           {c.subject} <span className="font-normal text-[#64748B]">· {c.name} ({c.email})</span>
                         </p>
-                        {c.mobile && <p className="text-xs text-[#64748B]">{c.mobile}</p>}
-                        <p className="text-xs text-[#475569] mt-1">{c.message}</p>
-                        <p className="text-[11px] text-[#94A3B8] mt-1">{c.createdAt.slice(0, 10)}</p>
+                        {c.mobile && <p className="text-xs text-[#64748B] font-mono">{c.mobile}</p>}
+                        <p className="text-xs text-[#475569] leading-relaxed">{c.message}</p>
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
+                          <span className="text-[#94A3B8] tabular-nums">{c.createdAt.slice(0, 10)}</span>
+                          <a
+                            href={`mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(`Re: ${c.subject}`)}`}
+                            className="font-semibold text-[#1D4ED8] hover:underline"
+                          >
+                            {lang === 'bn' ? 'ইমেইলে উত্তর' : 'Reply Email'}
+                          </a>
+                          {c.mobile && (
+                            <a
+                              href={`tel:${c.mobile.replace(/[^0-9+]/g, '')}`}
+                              className="font-semibold text-emerald-700 hover:underline"
+                            >
+                              {lang === 'bn' ? 'কল করুন' : 'Call'}
+                            </a>
+                          )}
+                        </div>
                       </div>
                       {confirmDelete?.type === 'contact' && confirmDelete.id === c.id ? (
                         <span className="inline-flex items-center gap-1.5 shrink-0">
@@ -3036,279 +2419,17 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'settings' && (
-            <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
-              <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                {lang === 'bn' ? 'স্টোর, ব্র্যান্ড, ডেলিভারি ও হোমপেজ সেটিংস' : 'Store, Brand, Delivery & Homepage Controls'}
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                <div className="sm:col-span-2 pb-1 border-b border-[#F1F5F9]">
-                  <p className="text-xs font-bold text-[#0F172A]">
-                    {lang === 'bn' ? 'ব্র্যান্ড ও যোগাযোগের তথ্য (লাইভ Firestore)' : 'Brand & Contact Info (Live Firestore)'}
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'স্টোরের নাম' : 'Store Name'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={settingsForm.storeName || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, storeName: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ডোমেইন' : 'Store Domain'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={160}
-                    value={settingsForm.domain || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, domain: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ট্যাগলাইন' : 'Tagline'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={settingsForm.tagline || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, tagline: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'সাপোর্ট ফোন নম্বর' : 'Support Phone Display'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    placeholder="+880 1XXX-XXXXXX"
-                    value={settingsForm.supportPhoneDisplay || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, supportPhoneDisplay: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'WhatsApp নম্বর' : 'WhatsApp Number Display'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    placeholder="+880 1XXX-XXXXXX"
-                    value={settingsForm.supportWhatsAppDisplay || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, supportWhatsAppDisplay: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'সাপোর্ট ইমেইল' : 'Support Email Display'}
-                  </label>
-                  <input
-                    type="email"
-                    maxLength={120}
-                    placeholder="support@yourdomain.com"
-                    value={settingsForm.supportEmailDisplay || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, supportEmailDisplay: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div className="sm:col-span-2 flex flex-wrap gap-5 text-xs text-[#334155]">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settingsForm.isPhoneConfigured)}
-                      onChange={(e) => setSettingsForm((s) => ({ ...s, isPhoneConfigured: e.target.checked }))}
-                      className="w-4 h-4 accent-[#1D4ED8]"
-                    />
-                    <span>{lang === 'bn' ? 'ফোন নম্বর যাচাইকৃত' : 'Phone Verified'}</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settingsForm.isWhatsAppConfigured)}
-                      onChange={(e) => setSettingsForm((s) => ({ ...s, isWhatsAppConfigured: e.target.checked }))}
-                      className="w-4 h-4 accent-[#1D4ED8]"
-                    />
-                    <span>{lang === 'bn' ? 'WhatsApp সক্রিয়' : 'WhatsApp Active'}</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settingsForm.isEmailVerified)}
-                      onChange={(e) => setSettingsForm((s) => ({ ...s, isEmailVerified: e.target.checked }))}
-                      className="w-4 h-4 accent-[#1D4ED8]"
-                    />
-                    <span>{lang === 'bn' ? 'ইমেইল যাচাইকৃত' : 'Email Verified'}</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-emerald-800">
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.codEnabled !== false}
-                      onChange={(e) => setSettingsForm((s) => ({ ...s, codEnabled: e.target.checked }))}
-                      className="w-4 h-4 accent-emerald-600"
-                    />
-                    <span>{lang === 'bn' ? 'ক্যাশ অন ডেলিভারি (COD) চালু' : 'Cash on Delivery (COD) Enabled'}</span>
-                  </label>
-                </div>
-
-                <div className="sm:col-span-2 pt-3 pb-1 border-b border-[#F1F5F9]">
-                  <p className="text-xs font-bold text-[#0F172A]">
-                    {lang === 'bn' ? 'ডেলিভারি চার্জ ও রিটার্ন নীতিমালা' : 'Delivery Charges & Return Policy'}
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ঢাকার ভেতরে ডেলিভারি (৳)' : 'Inside Dhaka Delivery (৳)'}
-                  </label>
-                  <input type="number" min={0} value={settingsForm.deliveryChargeInsideDhaka} onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryChargeInsideDhaka: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ঢাকার বাইরে ডেলিভারি (৳)' : 'Outside Dhaka Delivery (৳)'}
-                  </label>
-                  <input type="number" min={0} value={settingsForm.deliveryChargeOutsideDhaka} onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryChargeOutsideDhaka: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ফ্রি ডেলিভারি ন্যূনতম অর্ডার (৳)' : 'Free Delivery Threshold (৳)'}
-                  </label>
-                  <input type="number" min={0} value={settingsForm.freeDeliveryThreshold} onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryThreshold: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'রিটার্ন সময়সীমা (দিন)' : 'Return Window (Days)'}
-                  </label>
-                  <input type="number" min={0} value={settingsForm.defaultReturnDays} onChange={(e) => setSettingsForm((s) => ({ ...s, defaultReturnDays: Number(e.target.value) }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] tabular-nums" />
-                </div>
-                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
-                  <div>
-                    <p className="text-xs font-bold text-[#0F172A]">
-                      {lang === 'bn' ? 'ডেলিভারি রেট যাচাইয়ের অবস্থা' : 'Delivery Rate Verification Status'}
-                    </p>
-                    <p className="text-[11px] text-[#64748B]">
-                      {lang === 'bn'
-                        ? 'কুরিয়ার বা সাপ্লায়ারের সাথে নিশ্চিত না হওয়া পর্যন্ত Pending রাখুন।'
-                        : 'Keep unverified rates marked as pending until confirmed with your courier or supplier.'}
-                    </p>
-                  </div>
-                  <span
-                    className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-                      settingsForm.deliveryRatesConfirmed
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                        : 'bg-amber-50 border-amber-200 text-amber-800'
-                    }`}
-                  >
-                    {settingsForm.deliveryRatesConfirmed
-                      ? lang === 'bn'
-                        ? 'নিশ্চিতকৃত রেট'
-                        : 'Confirmed Rates'
-                      : lang === 'bn'
-                        ? 'নিশ্চিতকরণ বাকি'
-                        : 'Pending Confirmation'}
-                  </span>
-                </div>
-                <div className="sm:col-span-2 space-y-2">
-                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settingsForm.freeDeliveryEnabled)}
-                      onChange={(e) => setSettingsForm((s) => ({ ...s, freeDeliveryEnabled: e.target.checked }))}
-                      className="w-4 h-4 accent-[#1D4ED8]"
-                    />
-                    <span>{lang === 'bn' ? 'ফ্রি ডেলিভারি সুবিধা চালু করুন' : 'Enable Free Delivery Threshold (disabled by default)'}</span>
-                  </label>
-                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settingsForm.deliveryRatesConfirmed)}
-                      onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryRatesConfirmed: e.target.checked }))}
-                      className="w-4 h-4 accent-[#1D4ED8]"
-                    />
-                    <span>{lang === 'bn' ? 'কুরিয়ার চার্জ নিশ্চিত হয়েছে হিসেবে চিহ্নিত করুন' : 'Mark delivery charges as confirmed by courier/supplier'}</span>
-                  </label>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ডেলিভারি রেট ইন্টারনাল নোট (প্রাইভেট)' : 'Delivery Rate Internal Note (private settings/private)'}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={240}
-                    value={settingsForm.deliveryRatesNote || ''}
-                    onChange={(e) => setSettingsForm((s) => ({ ...s, deliveryRatesNote: e.target.value }))}
-                    placeholder="e.g. Verified with courier contract on DD/MM/YYYY"
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
-                    {lang === 'bn' ? 'ঘোষণা বার (Announcement Bar) টেক্সট' : 'Announcement Bar Text'}
-                  </label>
-                  <input type="text" value={settingsForm.announcementText} onChange={(e) => setSettingsForm((s) => ({ ...s, announcementText: e.target.value }))} className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1]" />
-                </div>
-
-                <div className="sm:col-span-2 space-y-2.5 pt-2 border-t border-[#F1F5F9]">
-                  <p className="text-xs font-bold text-[#0F172A]">
-                    {lang === 'bn' ? 'হোমপেজ সেকশন দৃশ্যমানতা' : 'Homepage Section Visibility'}
-                  </p>
-                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                    <input type="checkbox" checked={settingsForm.showAnnouncementBar !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showAnnouncementBar: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
-                    <span>{lang === 'bn' ? 'উপরের ঘোষণা বার দেখান' : 'Show Top Announcement Bar'}</span>
-                  </label>
-                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                    <input type="checkbox" checked={Boolean(settingsForm.showCouponsOnHomepage)} onChange={(e) => setSettingsForm((s) => ({ ...s, showCouponsOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
-                    <span>{lang === 'bn' ? 'হোমপেজে ডিসকাউন্ট কুপন দেখান' : 'Show Exclusive Discount Coupons on Homepage'}</span>
-                  </label>
-                  <label className="flex items-center gap-2.5 text-sm text-[#334155] cursor-pointer">
-                    <input type="checkbox" checked={settingsForm.showBlogOnHomepage !== false} onChange={(e) => setSettingsForm((s) => ({ ...s, showBlogOnHomepage: e.target.checked }))} className="w-4 h-4 accent-[#1D4ED8]" />
-                    <span>{lang === 'bn' ? 'হোমপেজে ব্লগ ও আপডেট দেখান' : 'Show Blog & Latest Updates on Homepage'}</span>
-                  </label>
-                </div>
-
-                {/* Read-only Payment & Production Feature-Flag Readiness */}
-                <div className="sm:col-span-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2 text-xs">
-                  <p className="font-bold text-[#0F172A]">
-                    Payment &amp; Checkout Readiness Flags (Server-Controlled)
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {[
-                      { label: 'Cash on Delivery (COD)', value: settingsForm.codEnabled !== false ? 'Enabled' : 'Disabled', ok: settingsForm.codEnabled !== false },
-                      { label: 'Advance Delivery Charge', value: DEFAULT_FEATURE_FLAGS.advanceDeliveryEnabled ? 'Enabled' : 'Disabled (Pay ৳0 now)', ok: !DEFAULT_FEATURE_FLAGS.advanceDeliveryEnabled },
-                      { label: 'Online Payment Gateway', value: DEFAULT_FEATURE_FLAGS.onlinePaymentEnabled ? 'Enabled' : 'Disabled', ok: !DEFAULT_FEATURE_FLAGS.onlinePaymentEnabled },
-                      { label: 'Secure Checkout v2', value: DEFAULT_FEATURE_FLAGS.secureCheckoutEnabled ? 'Enabled' : 'Off (Default Safe)', ok: true },
-                      { label: 'Inventory Reservation', value: DEFAULT_FEATURE_FLAGS.inventoryReservationEnabled ? 'Enabled' : 'Off (Default Safe)', ok: true },
-                      { label: 'Auto Supplier Submit', value: DEFAULT_FEATURE_FLAGS.autoSupplierSubmissionEnabled ? 'Enabled' : 'Locked Off', ok: !DEFAULT_FEATURE_FLAGS.autoSupplierSubmissionEnabled },
-                    ].map((row) => (
-                      <div key={row.label} className="bg-white border border-[#E2E8F0] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-                        <span className="text-[#475569]">{row.label}</span>
-                        <span className={`font-bold whitespace-nowrap ${row.ok ? 'text-emerald-700' : 'text-amber-700'}`}>
-                          {row.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <button type="submit" disabled={savingSettings} className="h-10 px-5 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold disabled:opacity-60">
-                {savingSettings
-                  ? lang === 'bn'
-                    ? 'সংরক্ষণ হচ্ছে...'
-                    : 'Saving...'
-                  : lang === 'bn'
-                    ? 'সেটিংস সংরক্ষণ করুন'
-                    : 'Save Settings'}
-              </button>
-            </form>
+            <AdminSettingsTab
+              settings={settingsForm}
+              baselineSettings={baselineSettings}
+              onChange={setSettingsForm}
+              onSave={handleSaveSettings}
+              onReset={() => setSettingsForm({ ...baselineSettings })}
+              saving={savingSettings}
+              lang={lang}
+              onNavigateTab={(next) => setTab(next)}
+              showToast={showToast}
+            />
           )}
         </section>
       </div>

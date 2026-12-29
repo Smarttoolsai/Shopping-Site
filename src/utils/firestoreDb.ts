@@ -667,6 +667,8 @@ export async function adminSaveProduct(input: {
   seoDescription?: string;
   canonicalUrlOverride?: string;
   primaryImageAlt?: string;
+  supplierSku?: string;
+  supplierSource?: string;
 }): Promise<string> {
   const safeUrl = sanitizeImageUrl(input.imageUrl);
   const id = input.id && isSafeDocumentId(input.id) ? input.id : `prod-${Date.now()}`;
@@ -805,8 +807,14 @@ export async function adminSaveProduct(input: {
     supplierCost: Math.max(0, Math.round(Number(input.supplierCost) || 0)),
     applicableExpenses: Math.max(0, Math.round(Number(input.applicableExpenses) || 0)),
     supplierSku:
-      typeof existingCostData?.supplierSku === 'string' ? existingCostData.supplierSku : undefined,
-    supplierSource: sanitizeSupplierSource(existingCostData?.supplierSource),
+      typeof input.supplierSku === 'string' && input.supplierSku.trim()
+        ? clip(input.supplierSku.trim(), 80)
+        : typeof existingCostData?.supplierSku === 'string'
+        ? existingCostData.supplierSku
+        : undefined,
+    supplierSource: sanitizeSupplierSource(
+      input.supplierSource ?? existingCostData?.supplierSource
+    ),
     updatedAt: serverTimestamp(),
   });
 
@@ -828,6 +836,45 @@ export async function adminUpdateProductStock(productId: string, stock: number):
       stock: Math.max(0, Math.round(stock)),
       updatedAt: serverTimestamp(),
     });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `products/${productId}`);
+  }
+}
+
+export async function adminUpdateProductQuickFields(
+  productId: string,
+  patch: {
+    status?: PublicProduct['status'];
+    isArchived?: boolean;
+    categorySlug?: string;
+    categoryName?: string;
+    sellingPrice?: number;
+    originalPrice?: number;
+    stock?: number;
+    tags?: PublicProduct['tags'];
+  }
+): Promise<void> {
+  if (!isSafeDocumentId(productId)) throw new Error('Invalid product ID.');
+  const payload = stripUndefined({
+    status: patch.status,
+    isArchived: patch.isArchived,
+    categorySlug: patch.categorySlug !== undefined ? clip(patch.categorySlug, 80) : undefined,
+    categoryName: patch.categoryName !== undefined ? clip(patch.categoryName, 80) : undefined,
+    sellingPrice:
+      patch.sellingPrice !== undefined
+        ? Math.max(1, Math.round(Number(patch.sellingPrice) || 1))
+        : undefined,
+    originalPrice:
+      patch.originalPrice !== undefined && patch.originalPrice > 0
+        ? Math.round(Number(patch.originalPrice))
+        : undefined,
+    stock:
+      patch.stock !== undefined ? Math.max(0, Math.round(Number(patch.stock) || 0)) : undefined,
+    tags: patch.tags !== undefined ? patch.tags.slice(0, 5) : undefined,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await updateDoc(doc(db, 'products', productId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `products/${productId}`);
   }

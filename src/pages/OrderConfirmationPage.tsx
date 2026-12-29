@@ -6,6 +6,7 @@ import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
 import { formatOrderStatusLabel } from '../utils/validation';
+import { parseAdvanceDeliveryNote } from '../utils/advanceDelivery';
 
 export const OrderConfirmationPage: React.FC = () => {
   const { lastCreatedOrder, navigate } = useStore();
@@ -142,23 +143,52 @@ export const OrderConfirmationPage: React.FC = () => {
               </span>
               <span className="tabular-nums">{formatBDT(lastCreatedOrder.total)}</span>
             </div>
-            <div
-              className="mt-2 p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] space-y-1 text-xs"
-              data-testid="confirmation-cod-breakdown"
-            >
-              <div className="flex justify-between text-[#166534] font-semibold">
-                <span>{lang === 'bn' ? 'এখন পরিশোধ করুন' : 'Pay now'}</span>
-                <span className="tabular-nums">৳0</span>
-              </div>
-              <div className="flex justify-between text-[#0F1111] font-bold">
-                <span>
-                  {lang === 'bn'
-                    ? 'ডেলিভারিতে পরিশোধ (ক্যাশ অন ডেলিভারি)'
-                    : 'Pay on delivery (COD)'}
-                </span>
-                <span className="tabular-nums">{formatBDT(lastCreatedOrder.total)}</span>
-              </div>
-            </div>
+            {(() => {
+              const advClaim = parseAdvanceDeliveryNote(lastCreatedOrder.address.instructions);
+              const remainingCod = advClaim
+                ? Math.max(0, lastCreatedOrder.total - advClaim.amount)
+                : lastCreatedOrder.total;
+              return (
+                <div
+                  className="mt-2 p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] space-y-1 text-xs"
+                  data-testid="confirmation-cod-breakdown"
+                >
+                  <div className="flex justify-between text-[#166534] font-semibold">
+                    <span>
+                      {advClaim
+                        ? advClaim.mode === 'trx'
+                          ? lang === 'bn'
+                            ? `অগ্রিম ডেলিভারি চার্জ দাবি (${advClaim.provider} · যাচাই বাকি)`
+                            : `Advance delivery claimed (${advClaim.provider} · Pending verify)`
+                          : lang === 'bn'
+                            ? 'অগ্রিম ডেলিভারি চার্জ অনুরোধ (কল করে নিশ্চিত করা হবে)'
+                            : 'Advance delivery fee requested (via Call/WhatsApp)'
+                        : lang === 'bn'
+                          ? 'এখন পরিশোধ করুন'
+                          : 'Pay now'}
+                    </span>
+                    <span className="tabular-nums">{formatBDT(advClaim ? advClaim.amount : 0)}</span>
+                  </div>
+                  {advClaim?.mode === 'trx' && advClaim.trxId && (
+                    <p className="text-[11px] font-mono text-[#1E40AF]">
+                      TrxID: {advClaim.trxId} · From: {advClaim.senderPhone}
+                    </p>
+                  )}
+                  <div className="flex justify-between text-[#0F1111] font-bold">
+                    <span>
+                      {advClaim
+                        ? lang === 'bn'
+                          ? 'যাচাই শেষে ডেলিভারিতে বাকি (COD)'
+                          : 'Remaining on delivery after verify (COD)'
+                        : lang === 'bn'
+                          ? 'ডেলিভারিতে পরিশোধ (ক্যাশ অন ডেলিভারি)'
+                          : 'Pay on delivery (COD)'}
+                    </span>
+                    <span className="tabular-nums">{formatBDT(remainingCod)}</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
