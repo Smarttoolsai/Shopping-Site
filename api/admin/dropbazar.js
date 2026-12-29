@@ -433,7 +433,7 @@ var DropbazarBdAdapter = class {
         const code = response.status === 429 ? "DROPBAZAR_RATE_LIMITED" : response.status === 401 ? "DROPBAZAR_UNAUTHORIZED" : response.status === 403 ? "DROPBAZAR_FORBIDDEN" : response.status === 404 ? "DROPBAZAR_NOT_FOUND" : response.status === 422 ? "DROPBAZAR_VALIDATION_ERROR" : "DROPBAZAR_API_ERROR";
         throw new DropbazarApiError(msg.slice(0, 300), response.status, code, retryable);
       }
-      if (parsed && "data" in parsed && parsed.data !== void 0) {
+      if (!init.preserveEnvelope && parsed && "data" in parsed && parsed.data !== void 0) {
         return parsed.data;
       }
       return parsed ?? {};
@@ -467,11 +467,44 @@ var DropbazarBdAdapter = class {
     if (params.page && params.page > 0) qs.set("page", String(Math.floor(params.page)));
     const perPage = Math.max(1, Math.min(100, Math.floor(params.per_page || 24)));
     qs.set("per_page", String(perPage));
-    const data = await this.requestJson(`/products?${qs.toString()}`);
-    if (Array.isArray(data)) return { items: data };
-    if (Array.isArray(data?.products)) return { items: data.products, meta: data.meta };
-    if (Array.isArray(data?.data)) return { items: data.data, meta: data.meta };
-    return { items: [] };
+    const data = await this.requestJson(`/products?${qs.toString()}`, { preserveEnvelope: true });
+    if (Array.isArray(data)) {
+      return {
+        items: data,
+        meta: {
+          current_page: params.page || 1,
+          per_page: perPage,
+          has_more: data.length >= perPage
+        }
+      };
+    }
+    const nestedData = data?.data && !Array.isArray(data.data) && typeof data.data === "object" ? data.data : void 0;
+    const items = Array.isArray(data?.products) ? data.products : Array.isArray(data?.data) ? data.data : Array.isArray(nestedData?.data) ? nestedData.data : Array.isArray(nestedData?.products) ? nestedData.products : [];
+    const rawMeta = data?.meta && typeof data.meta === "object" ? data.meta : {};
+    const rawLinks = data?.links && typeof data.links === "object" ? data.links : {};
+    const currentPage = Number(
+      rawMeta.current_page ?? data?.current_page ?? nestedData?.current_page ?? params.page ?? 1
+    );
+    const lastPageRaw = rawMeta.last_page ?? data?.last_page ?? nestedData?.last_page;
+    const totalRaw = rawMeta.total ?? data?.total ?? nestedData?.total;
+    const perPageOut = Number(
+      rawMeta.per_page ?? data?.per_page ?? nestedData?.per_page ?? perPage
+    );
+    const lastPage = lastPageRaw !== void 0 && Number.isFinite(Number(lastPageRaw)) && Number(lastPageRaw) > 0 ? Number(lastPageRaw) : void 0;
+    const total = totalRaw !== void 0 && Number.isFinite(Number(totalRaw)) && Number(totalRaw) >= 0 ? Number(totalRaw) : void 0;
+    const nextLink = rawLinks.next ?? data?.next_page_url ?? nestedData?.next_page_url;
+    const hasMore = typeof lastPage === "number" ? currentPage < lastPage : nextLink !== void 0 ? Boolean(nextLink) : items.length >= perPage;
+    return {
+      items,
+      meta: {
+        ...rawMeta,
+        current_page: Number.isFinite(currentPage) && currentPage > 0 ? currentPage : 1,
+        per_page: Number.isFinite(perPageOut) && perPageOut > 0 ? perPageOut : perPage,
+        ...lastPage !== void 0 ? { last_page: lastPage } : {},
+        ...total !== void 0 ? { total } : {},
+        has_more: hasMore
+      }
+    };
   }
   async getProductById(productId) {
     const cleanId = encodeURIComponent(String(productId).trim());

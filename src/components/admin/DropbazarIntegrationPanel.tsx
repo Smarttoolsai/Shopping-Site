@@ -62,8 +62,17 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
   const [showPostsMode, setShowPostsMode] = useState(false);
   const [boostOnly, setBoostOnly] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState<DropbazarProductDto[]>([]);
+  const [catalogPage, setCatalogPage] = useState(1);
+  const [catalogMeta, setCatalogMeta] = useState<{
+    current_page?: number;
+    last_page?: number;
+    total?: number;
+    per_page?: number;
+    has_more?: boolean;
+  } | null>(null);
   const [posts, setPosts] = useState<DropbazarPostDto[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busyProductId, setBusyProductId] = useState<number | null>(null);
   const [linkingProduct, setLinkingProduct] = useState<DropbazarProductDto | null>(null);
   const [linkTargetLocalId, setLinkTargetLocalId] = useState('');
@@ -115,30 +124,59 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
     void loadStatusAndWallet();
   }, [loadStatusAndWallet]);
 
-  const loadCatalog = useCallback(async () => {
-    setCatalogLoading(true);
-    try {
-      if (showPostsMode) {
-        const res = await dropbazarClient.getPosts({ boost: boostOnly, per_page: 30 });
-        setPosts(res.posts);
+  const loadCatalog = useCallback(
+    async (opts?: { page?: number; append?: boolean; categoryIdOverride?: string }) => {
+      const targetPage = Math.max(1, opts?.page ?? 1);
+      const isAppend = Boolean(opts?.append && targetPage > 1);
+      const activeCategoryId =
+        opts?.categoryIdOverride !== undefined ? opts.categoryIdOverride : selectedCategoryId;
+
+      if (isAppend) {
+        setLoadingMore(true);
       } else {
-        const [prodRes, catRes] = await Promise.all([
-          dropbazarClient.getProducts({
-            category_id: selectedCategoryId ? Number(selectedCategoryId) : undefined,
-            search: catalogSearch.trim() || undefined,
-            per_page: 36,
-          }),
-          categories.length === 0 ? dropbazarClient.getCategories() : Promise.resolve({ categories }),
-        ]);
-        setCatalogProducts(prodRes.products);
-        if (categories.length === 0) setCategories(catRes.categories);
+        setCatalogLoading(true);
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load DropbazarBD catalog.', 'error');
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, [showPostsMode, boostOnly, selectedCategoryId, catalogSearch, categories, showToast]);
+      try {
+        if (showPostsMode) {
+          const res = await dropbazarClient.getPosts({ boost: boostOnly, page: targetPage, per_page: 30 });
+          setPosts((prev) => (isAppend ? [...prev, ...res.posts] : res.posts));
+          setCatalogPage(targetPage);
+        } else {
+          const [prodRes, catRes] = await Promise.all([
+            dropbazarClient.getProducts({
+              category_id: activeCategoryId ? Number(activeCategoryId) : undefined,
+              search: catalogSearch.trim() || undefined,
+              page: targetPage,
+              per_page: 48,
+            }),
+            categories.length === 0 ? dropbazarClient.getCategories() : Promise.resolve({ categories }),
+          ]);
+          const nextItems = prodRes.products || [];
+          setCatalogProducts((prev) => {
+            if (!isAppend) return nextItems;
+            const seen = new Set(prev.map((p) => p.id));
+            return [...prev, ...nextItems.filter((p) => !seen.has(p.id))];
+          });
+          setCatalogPage(targetPage);
+          const m = (prodRes.meta || {}) as Record<string, unknown>;
+          setCatalogMeta({
+            current_page: typeof m.current_page === 'number' ? m.current_page : targetPage,
+            last_page: typeof m.last_page === 'number' ? m.last_page : undefined,
+            total: typeof m.total === 'number' ? m.total : undefined,
+            per_page: typeof m.per_page === 'number' ? m.per_page : 48,
+            has_more: typeof m.has_more === 'boolean' ? m.has_more : nextItems.length >= 48,
+          });
+          if (categories.length === 0) setCategories(catRes.categories);
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to load DropbazarBD catalog.', 'error');
+      } finally {
+        setCatalogLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [showPostsMode, boostOnly, selectedCategoryId, catalogSearch, categories, showToast]
+  );
 
   const loadOrders = useCallback(async () => {
     setOrdersLoading(true);
@@ -585,7 +623,7 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                     value={catalogSearch}
                     onChange={(e) => setCatalogSearch(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') void loadCatalog();
+                      if (e.key === 'Enter') void loadCatalog({ page: 1 });
                     }}
                     placeholder="Search DropbazarBD products..."
                     className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-xs"
@@ -593,7 +631,11 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                 </div>
                 <select
                   value={selectedCategoryId}
-                  onChange={(e) => setSelectedCategoryId(e.target.value)}
+                  onChange={(e) => {
+                    const nextCat = e.target.value;
+                    setSelectedCategoryId(nextCat);
+                    void loadCatalog({ page: 1, categoryIdOverride: nextCat });
+                  }}
                   className="h-9 px-3 rounded-lg border border-[#CBD5E1] text-xs bg-white"
                 >
                   <option value="">All Categories</option>
@@ -618,7 +660,7 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
 
             <button
               type="button"
-              onClick={() => void loadCatalog()}
+              onClick={() => void loadCatalog({ page: 1 })}
               disabled={catalogLoading}
               className="h-9 px-4 rounded-lg bg-[#1D4ED8] text-white text-xs font-bold hover:bg-[#1E40AF] disabled:opacity-60"
             >
@@ -752,6 +794,64 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {!showPostsMode && !catalogLoading && catalogProducts.length > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#E2E8F0]">
+              <p className="text-xs text-[#475569] tabular-nums">
+                {lang === 'bn'
+                  ? `দেখাচ্ছে ${catalogProducts.length}টি প্রোডাক্ট${
+                      typeof catalogMeta?.total === 'number' ? ` (মোট ${catalogMeta.total}টি)` : ''
+                    } · পেজ ${catalogPage}${
+                      typeof catalogMeta?.last_page === 'number' ? ` / ${catalogMeta.last_page}` : ''
+                    }`
+                  : `Showing ${catalogProducts.length} products${
+                      typeof catalogMeta?.total === 'number' ? ` of ${catalogMeta.total}` : ''
+                    } · Page ${catalogPage}${
+                      typeof catalogMeta?.last_page === 'number' ? ` / ${catalogMeta.last_page}` : ''
+                    }`}
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  disabled={catalogPage <= 1 || catalogLoading || loadingMore}
+                  onClick={() => void loadCatalog({ page: catalogPage - 1 })}
+                  className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                >
+                  {lang === 'bn' ? '← আগের পেজ' : '← Prev Page'}
+                </button>
+
+                {catalogMeta?.has_more !== false && (
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={() => void loadCatalog({ page: catalogPage + 1, append: true })}
+                    className="h-9 px-4 rounded-lg bg-[#1D4ED8] text-white text-xs font-bold hover:bg-[#1E40AF] disabled:opacity-60 inline-flex items-center gap-1.5"
+                  >
+                    {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>
+                      {loadingMore
+                        ? lang === 'bn'
+                          ? 'লোড হচ্ছে...'
+                          : 'Loading...'
+                        : lang === 'bn'
+                        ? 'আরও প্রোডাক্ট লোড করুন'
+                        : 'Load More Products'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={catalogMeta?.has_more === false || catalogLoading || loadingMore}
+                  onClick={() => void loadCatalog({ page: catalogPage + 1 })}
+                  className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                >
+                  {lang === 'bn' ? 'পরের পেজ →' : 'Next Page →'}
+                </button>
+              </div>
             </div>
           )}
         </div>

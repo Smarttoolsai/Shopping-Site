@@ -573,6 +573,7 @@ export class DropbazarBdAdapter implements SupplierAdapter {
       method?: 'GET' | 'POST';
       body?: unknown;
       idempotencyKey?: string;
+      preserveEnvelope?: boolean;
     } = {}
   ): Promise<T> {
     const cfg = this.configProvider();
@@ -639,7 +640,7 @@ export class DropbazarBdAdapter implements SupplierAdapter {
         throw new DropbazarApiError(msg.slice(0, 300), response.status, code, retryable);
       }
 
-      if (parsed && 'data' in parsed && parsed.data !== undefined) {
+      if (!init.preserveEnvelope && parsed && 'data' in parsed && parsed.data !== undefined) {
         return parsed.data as T;
       }
       return (parsed as unknown as T) ?? ({} as T);
@@ -687,13 +688,81 @@ export class DropbazarBdAdapter implements SupplierAdapter {
     qs.set('per_page', String(perPage));
 
     const data = await this.requestJson<
-      DropbazarProduct[] | { data?: DropbazarProduct[]; products?: DropbazarProduct[]; meta?: Record<string, unknown> }
-    >(`/products?${qs.toString()}`);
+      DropbazarProduct[] | {
+        data?: DropbazarProduct[] | { data?: DropbazarProduct[]; products?: DropbazarProduct[]; current_page?: number; last_page?: number; total?: number; per_page?: number; next_page_url?: string | null };
+        products?: DropbazarProduct[];
+        meta?: Record<string, unknown>;
+        links?: Record<string, unknown>;
+        current_page?: number;
+        last_page?: number;
+        total?: number;
+        per_page?: number;
+        next_page_url?: string | null;
+      }
+    >(`/products?${qs.toString()}`, { preserveEnvelope: true });
 
-    if (Array.isArray(data)) return { items: data };
-    if (Array.isArray(data?.products)) return { items: data.products, meta: data.meta };
-    if (Array.isArray(data?.data)) return { items: data.data, meta: data.meta };
-    return { items: [] };
+    if (Array.isArray(data)) {
+      return {
+        items: data,
+        meta: {
+          current_page: params.page || 1,
+          per_page: perPage,
+          has_more: data.length >= perPage,
+        },
+      };
+    }
+
+    const nestedData =
+      data?.data && !Array.isArray(data.data) && typeof data.data === 'object'
+        ? data.data
+        : undefined;
+    const items = Array.isArray(data?.products)
+      ? data.products
+      : Array.isArray(data?.data)
+      ? data.data
+      : Array.isArray(nestedData?.data)
+      ? nestedData.data
+      : Array.isArray(nestedData?.products)
+      ? nestedData.products
+      : [];
+
+    const rawMeta = (data?.meta && typeof data.meta === 'object' ? data.meta : {}) as Record<string, unknown>;
+    const rawLinks = (data?.links && typeof data.links === 'object' ? data.links : {}) as Record<string, unknown>;
+    const currentPage = Number(
+      rawMeta.current_page ?? data?.current_page ?? nestedData?.current_page ?? params.page ?? 1
+    );
+    const lastPageRaw = rawMeta.last_page ?? data?.last_page ?? nestedData?.last_page;
+    const totalRaw = rawMeta.total ?? data?.total ?? nestedData?.total;
+    const perPageOut = Number(
+      rawMeta.per_page ?? data?.per_page ?? nestedData?.per_page ?? perPage
+    );
+    const lastPage =
+      lastPageRaw !== undefined && Number.isFinite(Number(lastPageRaw)) && Number(lastPageRaw) > 0
+        ? Number(lastPageRaw)
+        : undefined;
+    const total =
+      totalRaw !== undefined && Number.isFinite(Number(totalRaw)) && Number(totalRaw) >= 0
+        ? Number(totalRaw)
+        : undefined;
+    const nextLink = rawLinks.next ?? data?.next_page_url ?? nestedData?.next_page_url;
+    const hasMore =
+      typeof lastPage === 'number'
+        ? currentPage < lastPage
+        : nextLink !== undefined
+        ? Boolean(nextLink)
+        : items.length >= perPage;
+
+    return {
+      items,
+      meta: {
+        ...rawMeta,
+        current_page: Number.isFinite(currentPage) && currentPage > 0 ? currentPage : 1,
+        per_page: Number.isFinite(perPageOut) && perPageOut > 0 ? perPageOut : perPage,
+        ...(lastPage !== undefined ? { last_page: lastPage } : {}),
+        ...(total !== undefined ? { total } : {}),
+        has_more: hasMore,
+      },
+    };
   }
 
   async getProductById(productId: number | string): Promise<DropbazarProduct> {
