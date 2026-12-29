@@ -8,6 +8,7 @@ import {
   Loader2,
   MapPin,
   PackagePlus,
+  Pencil,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -39,6 +40,9 @@ interface DropbazarIntegrationPanelProps {
   lang: 'en' | 'bn';
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onDataChanged: () => void;
+  onProductsChanged?: () => void;
+  onOpenProductEditor?: (productId: string) => void;
+  onOpenArchivedProducts?: () => void;
 }
 
 type InnerView = 'overview' | 'catalog' | 'orders' | 'locations';
@@ -50,6 +54,9 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
   lang,
   showToast,
   onDataChanged,
+  onProductsChanged,
+  onOpenProductEditor,
+  onOpenArchivedProducts,
 }) => {
   const [innerView, setInnerView] = useState<InnerView>('overview');
   const [statusLoading, setStatusLoading] = useState(true);
@@ -252,10 +259,14 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
         Math.round(dp.suggested_price || dp.price * 1.25),
         Math.round(dp.price)
       );
-      const imageUrl =
-        dp.thumbnail && dp.thumbnail.startsWith('https://')
-          ? dp.thumbnail
-          : dp.images?.find((u) => typeof u === 'string' && u.startsWith('https://')) || '';
+      const uniqueGalleryUrls: string[] = [];
+      for (const rawUrl of [dp.thumbnail, ...(dp.images || [])]) {
+        if (typeof rawUrl !== 'string') continue;
+        const clean = rawUrl.trim();
+        if (!clean.startsWith('https://')) continue;
+        if (!uniqueGalleryUrls.includes(clean)) uniqueGalleryUrls.push(clean);
+        if (uniqueGalleryUrls.length >= 6) break;
+      }
 
       const autoCat = suggestProductCategory({
         name: dp.title,
@@ -284,7 +295,7 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
         supplierSku: String(dp.id),
         supplierSource: 'dropbazarbd',
         stock: dp.stock ? 20 : 0,
-        images: imageUrl ? [{ url: imageUrl, alt: dp.title.slice(0, 120) }] : [],
+        images: uniqueGalleryUrls.map((url) => ({ url, alt: dp.title.slice(0, 120) })),
         variants: (dp.variants || []).slice(0, 16).map((v, idx) => ({
           id: `dbv-${dp.id}-${v.id ?? idx}`,
           label: String(v.size || v.label || v.attribute || `Option ${idx + 1}`).slice(0, 40),
@@ -338,6 +349,7 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
         'success'
       );
       onDataChanged();
+      onProductsChanged?.();
     } catch (err) {
       showToast(
         toCustomerSafeError(
@@ -418,13 +430,27 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
     }
   };
 
+  const localProductByExternalId = new Map<string, AdminProduct>();
+  for (const m of mappings) {
+    if (m.primarySupplierId === 'dropbazarbd' && m.externalProductId) {
+      const found = products.find((p) => p.id === m.localProductId);
+      if (found) localProductByExternalId.set(String(m.externalProductId), found);
+    }
+  }
+  for (const p of products) {
+    if (p.supplierSource === 'dropbazarbd' && p.supplierSku) {
+      localProductByExternalId.set(String(p.supplierSku), p);
+    }
+    if (p.id.startsWith('db-')) {
+      localProductByExternalId.set(p.id.slice(3), p);
+    }
+  }
+
   const mappedExternalIds = new Set([
     ...mappings
       .filter((m) => m.primarySupplierId === 'dropbazarbd' && m.externalProductId)
       .map((m) => String(m.externalProductId)),
-    ...products
-      .filter((p) => p.supplierSource === 'dropbazarbd' && p.supplierSku)
-      .map((p) => String(p.supplierSku)),
+    ...Array.from(localProductByExternalId.keys()),
   ]);
 
   return (
@@ -649,28 +675,42 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
         </div>
       ) : innerView === 'catalog' ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-[#0B1F3A] space-y-1">
-            <p className="font-bold">
-              {lang === 'bn'
-                ? 'কোন বাটনে ক্লিক করলে কী হবে?'
-                : 'How Import Draft vs Link works:'}
-            </p>
+          <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-[#0B1F3A] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold">
+                {lang === 'bn'
+                  ? 'কোন বাটনে ক্লিক করলে কী হবে?'
+                  : 'How Import Draft vs Link works:'}
+              </p>
+              {onOpenArchivedProducts && (
+                <button
+                  type="button"
+                  onClick={onOpenArchivedProducts}
+                  className="h-7 px-2.5 rounded-lg bg-[#0B5FD7] hover:bg-[#084BB0] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>
+                    {lang === 'bn' ? 'ইমপোর্ট করা ড্রাফট দেখুন' : 'Open Drafts'}
+                  </span>
+                </button>
+              )}
+            </div>
             <p className="text-[11px] text-[#334155] leading-relaxed">
               {lang === 'bn' ? (
                 <>
-                  <strong>Import Draft:</strong> DropbazarBD থেকে নতুন পণ্য অটো-ক্যাটাগরিসহ{' '}
-                  <strong>Products → Archived (Draft)</strong>-এ সেভ করে। দাম/ছবি রিভিউ করে{' '}
-                  <strong>Active</strong> করলেই ওয়েবসাইটে দেখাবে। · <strong>Link:</strong> আপনার
-                  আগে থেকে থাকা কোনো পণ্যের সাথে DropbazarBD ID ও পাইকারি খরচ যুক্ত করে (নতুন পণ্য
-                  তৈরি করে না)।
+                  <strong>Import Draft:</strong> DropbazarBD থেকে নতুন পণ্য সব ছবিসহ (সর্বোচ্চ ৬টি) ও
+                  অটো-ক্যাটাগরিসহ <strong>Products → Archived (Draft)</strong>-এ সেভ করে। ইমপোর্ট
+                  হয়ে গেলে কার্ডেই <strong>“এডিট ও পাবলিশ”</strong> বাটন পাবেন—যেখানে ছবি, বিবরণ,
+                  ট্যাগ ও দাম বদলে <strong>Active</strong> করতে পারবেন। · <strong>Link:</strong>{' '}
+                  আগে থেকে থাকা কোনো পণ্যের সাথে DropbazarBD ID ও পাইকারি খরচ যুক্ত করে।
                 </>
               ) : (
                 <>
-                  <strong>Import Draft:</strong> Saves a new product (auto-categorized) into{' '}
-                  <strong>Products → Archived (Draft)</strong>. Review price/details and set it to{' '}
-                  <strong>Active</strong> to publish. · <strong>Link:</strong> Connects a
-                  DropbazarBD item ID/cost to an already existing product without creating a
-                  duplicate.
+                  <strong>Import Draft:</strong> Saves a new product with up to 6 gallery photos and
+                  auto-category into <strong>Products → Archived (Draft)</strong>. Once imported,
+                  tap <strong>Edit &amp; Publish</strong> right on the card to update photos,
+                  description, tags, and price before going live. · <strong>Link:</strong> Connects a
+                  DropbazarBD item ID/cost to an already existing product.
                 </>
               )}
             </p>
@@ -802,7 +842,11 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {catalogProducts.map((dp) => {
+                const linkedLocal = localProductByExternalId.get(String(dp.id));
                 const alreadyMapped = mappedExternalIds.has(String(dp.id));
+                const isLive = Boolean(
+                  linkedLocal && !linkedLocal.isArchived && linkedLocal.status === 'active'
+                );
                 const inStock = Boolean(dp.stock);
                 const predictedCat = suggestProductCategory({
                   name: dp.title,
@@ -827,7 +871,22 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                       )}
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-xs font-bold text-[#0F172A] line-clamp-2">{dp.title}</p>
-                        <p className="text-[11px] font-mono text-[#64748B]">ID: {dp.id}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-[11px] font-mono text-[#64748B]">ID: {dp.id}</p>
+                          {linkedLocal && (
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                isLive
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {isLive
+                                ? lang === 'bn' ? 'লাইভ' : 'Live'
+                                : lang === 'bn' ? 'ড্রাফট (লুকানো)' : 'Draft (Hidden)'}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] font-semibold text-[#0B5FD7] bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 inline-block max-w-full truncate">
                           {lang === 'bn' ? 'অটো ক্যাটাগরি: ' : 'Auto → '}
                           {lang === 'bn' && predictedCat.categoryNameBn
@@ -857,15 +916,30 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                     </div>
 
                     <div className="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-                      <button
-                        type="button"
-                        disabled={busyProductId === dp.id}
-                        onClick={() => void handleImportAsDraft(dp)}
-                        className="flex-1 h-8 rounded-lg bg-[#131921] text-white text-[11px] font-bold hover:bg-[#232F3E] disabled:opacity-60 inline-flex items-center justify-center gap-1"
-                      >
-                        <PackagePlus className="w-3.5 h-3.5" />
-                        <span>{busyProductId === dp.id ? 'Saving...' : 'Import Draft'}</span>
-                      </button>
+                      {linkedLocal && onOpenProductEditor ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenProductEditor(linkedLocal.id)}
+                          className="flex-1 h-8 rounded-lg bg-[#0B5FD7] text-white text-[11px] font-bold hover:bg-[#084BB0] inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>
+                            {lang === 'bn'
+                              ? isLive ? 'এডিট করুন' : 'এডিট ও পাবলিশ'
+                              : isLive ? 'Edit Product' : 'Edit & Publish'}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyProductId === dp.id}
+                          onClick={() => void handleImportAsDraft(dp)}
+                          className="flex-1 h-8 rounded-lg bg-[#131921] text-white text-[11px] font-bold hover:bg-[#232F3E] disabled:opacity-60 inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <PackagePlus className="w-3.5 h-3.5" />
+                          <span>{busyProductId === dp.id ? 'Saving...' : 'Import Draft'}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {

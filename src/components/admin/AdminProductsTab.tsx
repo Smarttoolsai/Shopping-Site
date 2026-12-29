@@ -43,6 +43,8 @@ export type ProductsInitialIntent =
   | 'under1000'
   | 'lowStock'
   | 'focusSearch'
+  | 'archived'
+  | { type: 'edit'; productId: string }
   | null;
 
 type StatusFilter =
@@ -168,11 +170,26 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
       setMaxPrice('1000');
     } else if (initialIntent === 'lowStock') {
       setStatusFilter('low_stock');
+    } else if (initialIntent === 'archived') {
+      setStatusFilter('archived');
+      setShowArchived(true);
     } else if (initialIntent === 'focusSearch') {
       setTimeout(() => searchInputRef.current?.focus(), 60);
+    } else if (typeof initialIntent === 'object' && initialIntent.type === 'edit') {
+      const target = products.find((p) => p.id === initialIntent.productId);
+      if (target) {
+        if (target.isArchived || target.status === 'archived') {
+          setStatusFilter('archived');
+          setShowArchived(true);
+        }
+        setEditorState({ mode: 'edit', product: target });
+      } else {
+        setStatusFilter('archived');
+        setShowArchived(true);
+      }
     }
     onConsumeIntent?.();
-  }, [initialIntent, catFilter, categories, onConsumeIntent]);
+  }, [initialIntent, catFilter, categories, products, onConsumeIntent]);
 
   // Keyboard shortcut: "/" focuses search input when no modal is open
   useEffect(() => {

@@ -2420,6 +2420,15 @@ export const AdminDashboardPage: React.FC = () => {
               categories={adminMergedCategories}
               lang={lang}
               showToast={showToast}
+              onProductsChanged={() => void syncAll()}
+              onOpenProductEditor={(productId) => {
+                setProductsIntent({ type: 'edit', productId });
+                setTab('products');
+              }}
+              onOpenArchivedProducts={() => {
+                setProductsIntent('archived');
+                setTab('products');
+              }}
             />
           )}
 

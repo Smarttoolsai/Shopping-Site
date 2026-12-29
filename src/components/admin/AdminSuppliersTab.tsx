@@ -41,6 +41,9 @@ interface AdminSuppliersTabProps {
   categories?: Category[];
   lang: 'en' | 'bn';
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  onProductsChanged?: () => void;
+  onOpenProductEditor?: (productId: string) => void;
+  onOpenArchivedProducts?: () => void;
 }
 
 const MODE_LABELS: Record<SupplierFulfillmentMode, string> = {
@@ -77,6 +80,9 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
   categories,
   lang,
   showToast,
+  onProductsChanged,
+  onOpenProductEditor,
+  onOpenArchivedProducts,
 }) => {
   const [subTab, setSubTab] = useState<'registry' | 'rules' | 'mapping' | 'dropbazar'>('registry');
   const [loading, setLoading] = useState(true);
@@ -468,6 +474,9 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
             lang={lang}
             showToast={showToast}
             onDataChanged={() => void loadData()}
+            onProductsChanged={onProductsChanged}
+            onOpenProductEditor={onOpenProductEditor}
+            onOpenArchivedProducts={onOpenArchivedProducts}
           />
         ) : subTab === 'rules' ? (
           <div className="space-y-4">
