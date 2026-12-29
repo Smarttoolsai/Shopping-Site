@@ -1608,6 +1608,38 @@ export async function adminDeleteOrder(id: string): Promise<void> {
   }
 }
 
+export async function adminUpdateOrderCourierInfo(
+  orderId: string,
+  updates: {
+    courierProvider?: 'steadfast' | 'pathao' | 'redx' | 'manual' | '';
+    courierTrackingCode?: string;
+    actualDeliveryCost?: number;
+  }
+): Promise<void> {
+  if (!isSafeDocumentId(orderId)) throw new Error('Invalid order ID.');
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (updates.courierProvider !== undefined) {
+    payload.courierProvider = updates.courierProvider;
+  }
+  if (updates.courierTrackingCode !== undefined) {
+    payload.courierTrackingCode = clip(updates.courierTrackingCode, 80);
+  }
+  if (updates.actualDeliveryCost !== undefined) {
+    const cost = Math.round(Number(updates.actualDeliveryCost));
+    if (!Number.isFinite(cost) || cost < 0 || cost > 100000) {
+      throw new Error('Enter a valid non-negative courier cost.');
+    }
+    payload.actualDeliveryCost = cost;
+  }
+  try {
+    await updateDoc(doc(db, 'orders', orderId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
 export async function adminFetchContacts(): Promise<ContactSubmission[]> {
   const snap = await getDocs(query(collection(db, 'contactSubmissions'), limit(100)));
   return snap.docs

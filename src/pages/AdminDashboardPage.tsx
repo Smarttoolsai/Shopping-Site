@@ -641,6 +641,31 @@ export const AdminDashboardPage: React.FC = () => {
           'success'
         );
       }
+      if (
+        (draft.status === 'Confirmed' || draft.status === 'Shipped' || draft.status === 'Delivered') &&
+        firebaseUser
+      ) {
+        firebaseUser
+          .getIdToken()
+          .then((idToken) =>
+            fetch('/api/admin/notify?action=status-update', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                orderNumber: order.orderNumber,
+                status: draft.status,
+                customerPhone: order.mobile,
+                customerEmail: order.email || '',
+                trackingCode: order.courierTrackingCode || draft.supplierOrderRef || '',
+                total: Math.round(Number(vTot ?? order.total) || 0),
+              }),
+            })
+          )
+          .catch(() => {});
+      }
       await loadAdminData();
     } catch (err) {
       console.error('Failed to save order review:', err);
@@ -2466,7 +2491,12 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'courier' && (
-            <AdminCourierReportsTab orders={orders} lang={lang} showToast={showToast} />
+            <AdminCourierReportsTab
+              orders={orders}
+              lang={lang}
+              showToast={showToast}
+              onOrdersUpdated={loadAdminData}
+            />
           )}
 
           {tab === 'messages' && (

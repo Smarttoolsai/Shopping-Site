@@ -450,6 +450,9 @@ service cloud.firestore {
         (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 40)) &&
         (!('adminReviewNote' in data) || (data.adminReviewNote is string && data.adminReviewNote.size() <= 400)) &&
         (!('supplierOrderRef' in data) || (data.supplierOrderRef is string && data.supplierOrderRef.size() <= 80)) &&
+        (!('courierProvider' in data) || (data.courierProvider is string && data.courierProvider in ['steadfast', 'pathao', 'redx', 'manual', ''])) &&
+        (!('courierTrackingCode' in data) || (data.courierTrackingCode is string && data.courierTrackingCode.size() <= 80)) &&
+        (!('actualDeliveryCost' in data) || isNonNegNumber(data.actualDeliveryCost, 100000)) &&
         data.updatedAt == request.time;
     }
 
@@ -781,7 +784,9 @@ service cloud.firestore {
           'subtotal', 'deliveryCharge', 'discountAmount', 'total',
           'verifiedSubtotal', 'verifiedDeliveryCharge', 'verifiedDiscountAmount', 'verifiedTotal',
           'verifiedBy', 'verifiedAt', 'stockDeductedManually', 'adminReviewNote',
-          'supplierSyncStatus', 'supplierOrderRef', 'updatedAt'
+          'supplierSyncStatus', 'supplierOrderRef',
+          'courierProvider', 'courierTrackingCode', 'actualDeliveryCost',
+          'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(orderId);
     }

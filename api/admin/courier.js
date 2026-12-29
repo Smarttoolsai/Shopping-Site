@@ -1120,9 +1120,119 @@ async function handleCourierAdminRequest(params) {
       }
     };
   }
+  if (params.action === "track-parcel") {
+    return handleCourierTrackParcel({
+      provider,
+      trackingCode: cleanStr(params.body.trackingCode, 80),
+      byInvoice: params.body.byInvoice === true
+    });
+  }
   return {
     statusCode: 400,
     body: { error: { code: "UNKNOWN_ACTION", message: `Unknown courier action: ${params.action}` } }
+  };
+}
+async function handleCourierTrackParcel(params) {
+  const code = cleanStr(params.trackingCode, 80);
+  if (!code || !/^[A-Za-z0-9_-]{3,80}$/.test(code)) {
+    return {
+      statusCode: 400,
+      body: { error: { code: "INVALID_TRACKING_CODE", message: "Provide a valid tracking code or invoice ID." } }
+    };
+  }
+  const encoded = encodeURIComponent(code);
+  if (params.provider === "steadfast") {
+    const base2 = safeHttpsBase(process.env.STEADFAST_BASE_URL, "https://portal.packzy.com/api/v1");
+    const endpoint = params.byInvoice ? `${base2}/status_by_invoice/${encoded}` : `${base2}/status_by_trackingcode/${encoded}`;
+    const res = await fetchJsonWithTimeout(endpoint, {
+      method: "GET",
+      headers: {
+        "Api-Key": process.env.STEADFAST_API_KEY.trim(),
+        "Secret-Key": process.env.STEADFAST_SECRET_KEY.trim()
+      }
+    });
+    if (!res.ok) {
+      return {
+        statusCode: 502,
+        body: { error: { code: "COURIER_ERROR", message: "Steadfast tracking lookup failed." } }
+      };
+    }
+    const deliveryCharge = Number(res.data.delivery_charge ?? res.data.charge);
+    return {
+      statusCode: 200,
+      body: {
+        provider: "steadfast",
+        trackingCode: code,
+        status: String(res.data.delivery_status || res.data.status || "unknown"),
+        ...Number.isFinite(deliveryCharge) && deliveryCharge >= 0 ? { deliveryCharge: Math.round(deliveryCharge) } : {}
+      }
+    };
+  }
+  if (params.provider === "redx") {
+    const base2 = safeHttpsBase(process.env.REDX_BASE_URL, "https://openapi.redx.com.bd/v1.0.0-beta");
+    const res = await fetchJsonWithTimeout(`${base2}/parcel/track/${encoded}`, {
+      method: "GET",
+      headers: {
+        "API-ACCESS-TOKEN": `Bearer ${process.env.REDX_API_TOKEN.trim()}`
+      }
+    });
+    if (!res.ok) {
+      return {
+        statusCode: 502,
+        body: { error: { code: "COURIER_ERROR", message: "RedX tracking lookup failed." } }
+      };
+    }
+    const trackingList = Array.isArray(res.data.tracking) ? res.data.tracking : [];
+    const latest = trackingList[trackingList.length - 1];
+    const statusText = String(latest?.message_en || latest?.message_bn || res.data.status || "unknown");
+    return {
+      statusCode: 200,
+      body: {
+        provider: "redx",
+        trackingCode: code,
+        status: statusText
+      }
+    };
+  }
+  const base = safeHttpsBase(process.env.PATHAO_BASE_URL, "https://api-hermes.pathao.com");
+  const tokenRes = await fetchJsonWithTimeout(`${base}/aladdin/api/v1/issue-token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: process.env.PATHAO_CLIENT_ID.trim(),
+      client_secret: process.env.PATHAO_CLIENT_SECRET.trim(),
+      username: process.env.PATHAO_USERNAME.trim(),
+      password: process.env.PATHAO_PASSWORD.trim(),
+      grant_type: "password"
+    })
+  });
+  const accessToken = typeof tokenRes.data.access_token === "string" ? tokenRes.data.access_token : "";
+  if (!tokenRes.ok || !accessToken) {
+    return {
+      statusCode: 502,
+      body: { error: { code: "PATHAO_AUTH_FAILED", message: "Failed to authenticate with Pathao API." } }
+    };
+  }
+  const infoRes = await fetchJsonWithTimeout(`${base}/aladdin/api/v1/orders/${encoded}/info`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  if (!infoRes.ok) {
+    return {
+      statusCode: 502,
+      body: { error: { code: "COURIER_ERROR", message: "Pathao tracking lookup failed." } }
+    };
+  }
+  const pData = infoRes.data.data || infoRes.data;
+  const deliveryFee = Number(pData.delivery_fee ?? pData.charge);
+  return {
+    statusCode: 200,
+    body: {
+      provider: "pathao",
+      trackingCode: code,
+      status: String(pData.order_status || "unknown"),
+      ...Number.isFinite(deliveryFee) && deliveryFee >= 0 ? { deliveryCharge: Math.round(deliveryFee) } : {}
+    }
   };
 }
 

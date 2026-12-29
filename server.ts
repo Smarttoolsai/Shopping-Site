@@ -29,6 +29,7 @@ import {
 import {
   handleCourierAdminRequest,
   handleNotifyAdminRequest,
+  sendNewOrderAdminAlert,
 } from './server/services/courierAndNotifyHandlers';
 import { isInsideDhaka } from './src/config/bangladeshLocations';
 import {
@@ -171,6 +172,33 @@ app.all('/api/admin/notify', async (req, res) => {
     authHeader: req.headers.authorization,
   });
   res.status(result.statusCode).json(result.body);
+});
+
+const orderNotifyLimiter = createRateLimiter('order-notify', 15, 60_000);
+app.post('/api/orders/notify-admin', orderNotifyLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const fbUser = await verifyFirebaseIdToken(token);
+  if (!fbUser) {
+    res.status(401).json({ error: 'Invalid or expired session token.' });
+    return;
+  }
+  const orderNumber = typeof req.body?.orderNumber === 'string' ? req.body.orderNumber.trim().slice(0, 40) : '';
+  if (!orderNumber || !/^[A-Za-z0-9_-]{3,40}$/.test(orderNumber)) {
+    res.status(400).json({ error: 'Invalid order number.' });
+    return;
+  }
+  const total = Math.max(0, Math.round(Number(req.body?.total) || 0));
+  const itemCount = Math.max(1, Math.min(99, Math.round(Number(req.body?.itemCount) || 1)));
+  const deliveryZone = req.body?.deliveryZone === 'inside-dhaka' ? 'inside-dhaka' : 'outside-dhaka';
+  const district = typeof req.body?.district === 'string' ? req.body.district.trim().slice(0, 60) : '';
+  const sent = await sendNewOrderAdminAlert({ orderNumber, total, itemCount, deliveryZone, district });
+  res.status(200).json({ ok: true, sent });
 });
 
 // Security headers (iframe-friendly for AI Studio preview: no X-Frame-Options)
@@ -648,6 +676,14 @@ app.post('/api/orders', orderLimiter, optionalAuth, (req, res) => {
 
   db.orders.unshift(order);
   saveDb(db);
+
+  void sendNewOrderAdminAlert({
+    orderNumber: order.orderNumber,
+    total: order.total,
+    itemCount: order.items.reduce((s, it) => s + it.quantity, 0),
+    deliveryZone: order.deliveryZone,
+    district: order.address.district,
+  }).catch(() => {});
 
   res.status(201).json({ order });
 });

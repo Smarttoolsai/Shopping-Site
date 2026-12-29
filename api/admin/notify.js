@@ -907,6 +907,71 @@ async function fetchJsonWithTimeout(url, init, timeoutMs = 1e4) {
     clearTimeout(timer);
   }
 }
+async function sendTelegramMessage(text) {
+  const tgToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || "";
+  if (!tgToken || !chatId) return { configured: false, sent: false };
+  try {
+    const res = await fetchJsonWithTimeout(
+      `https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: cleanStr(text, 900) })
+      }
+    );
+    return { configured: true, sent: res.ok };
+  } catch {
+    return { configured: true, sent: false };
+  }
+}
+async function sendBulkSmsMessage(to, message) {
+  const apiKey = process.env.BULKSMSBD_API_KEY?.trim() || "";
+  const senderId = process.env.BULKSMSBD_SENDER_ID?.trim() || "";
+  if (!apiKey || !senderId) return { configured: false, sent: false };
+  const phone = cleanBdPhone(to);
+  if (!phone || !message.trim()) return { configured: true, sent: false };
+  try {
+    const url = new URL("https://bulksmsbd.net/api/smsapi");
+    url.searchParams.set("api_key", apiKey);
+    url.searchParams.set("type", "text");
+    url.searchParams.set("number", `88${phone}`);
+    url.searchParams.set("senderid", senderId);
+    url.searchParams.set("message", cleanStr(message, 480));
+    const res = await fetchJsonWithTimeout(url.toString(), { method: "GET" });
+    return { configured: true, sent: res.ok };
+  } catch {
+    return { configured: true, sent: false };
+  }
+}
+async function sendResendEmailMessage(to, subject, text) {
+  const apiKey = process.env.RESEND_API_KEY?.trim() || "";
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || "";
+  if (!apiKey || !fromEmail) return { configured: false, sent: false };
+  const targetEmail = cleanStr(to || process.env.ADMIN_ALERT_EMAIL || "", 180);
+  if (!targetEmail || !targetEmail.includes("@") || !text.trim()) {
+    return { configured: true, sent: false };
+  }
+  try {
+    const res = await fetchJsonWithTimeout("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [targetEmail],
+        subject: cleanStr(subject, 120),
+        text: cleanStr(text, 1200)
+      })
+    });
+    return { configured: true, sent: res.ok };
+  } catch {
+    return { configured: true, sent: false };
+  }
+}
+var CUSTOMER_NOTIFY_STATUSES = /* @__PURE__ */ new Set(["Confirmed", "Shipped", "Delivered"]);
 async function handleNotifyAdminRequest(params) {
   const authResult = await createLiveDropbazarAdminAuthDeps().verifyTokenAndCheckAdmin(params.authHeader);
   if (!authResult.ok) {
@@ -919,6 +984,32 @@ async function handleNotifyAdminRequest(params) {
   if (params.action === "status" || params.method === "GET") {
     return { statusCode: 200, body: { channels: statuses } };
   }
+  if (params.action === "status-update") {
+    const orderNumber = cleanStr(params.body.orderNumber, 40);
+    const nextStatus = cleanStr(params.body.status, 30);
+    const customerPhone = cleanStr(params.body.customerPhone, 20);
+    const customerEmail = cleanStr(params.body.customerEmail, 160);
+    const trackingCode = cleanStr(params.body.trackingCode, 80);
+    const total = Math.max(0, Math.round(Number(params.body.total) || 0));
+    if (!orderNumber || !CUSTOMER_NOTIFY_STATUSES.has(nextStatus)) {
+      return { statusCode: 200, body: { skipped: true, reason: "Status does not trigger customer alerts." } };
+    }
+    const smsText = nextStatus === "Confirmed" ? `BazarMart BD: Your order ${orderNumber} (BDT ${total} COD) is Confirmed. Thank you!` : nextStatus === "Shipped" ? `BazarMart BD: Your order ${orderNumber} has been Shipped.${trackingCode ? ` Tracking: ${trackingCode}` : ""}` : `BazarMart BD: Your order ${orderNumber} has been Delivered. Thank you for shopping with us!`;
+    const [sms, email] = await Promise.all([
+      customerPhone ? sendBulkSmsMessage(customerPhone, smsText) : Promise.resolve({ configured: statuses.sms.configured, sent: false }),
+      customerEmail ? sendResendEmailMessage(customerEmail, `BazarMart BD Order ${orderNumber}: ${nextStatus}`, smsText) : Promise.resolve({ configured: statuses.email.configured, sent: false })
+    ]);
+    return {
+      statusCode: 200,
+      body: {
+        orderNumber,
+        status: nextStatus,
+        smsSent: sms.sent,
+        emailSent: email.sent,
+        skipped: !sms.configured && !email.configured
+      }
+    };
+  }
   const channel = cleanStr(params.body.channel, 20).toLowerCase();
   const message = cleanStr(params.body.message, 600);
   const subject = cleanStr(params.body.subject, 120) || "BazarMart BD Order Update";
@@ -930,16 +1021,10 @@ async function handleNotifyAdminRequest(params) {
         body: { error: { code: "NOT_CONFIGURED", message: "Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID." } }
       };
     }
-    const tgToken = process.env.TELEGRAM_BOT_TOKEN.trim();
-    const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID.trim();
-    const res = await fetchJsonWithTimeout(`https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: message || "BazarMart BD admin alert test." })
-    });
+    const tg = await sendTelegramMessage(message || "BazarMart BD admin alert test.");
     return {
-      statusCode: res.ok ? 200 : 502,
-      body: { sent: res.ok, channel: "telegram" }
+      statusCode: tg.sent ? 200 : 502,
+      body: { sent: tg.sent, channel: "telegram" }
     };
   }
   if (channel === "sms") {
@@ -953,14 +1038,8 @@ async function handleNotifyAdminRequest(params) {
     if (!phone || !message) {
       return { statusCode: 400, body: { error: { code: "INVALID_INPUT", message: "Valid BD mobile and message required." } } };
     }
-    const url = new URL("https://bulksmsbd.net/api/smsapi");
-    url.searchParams.set("api_key", process.env.BULKSMSBD_API_KEY.trim());
-    url.searchParams.set("type", "text");
-    url.searchParams.set("number", `88${phone}`);
-    url.searchParams.set("senderid", process.env.BULKSMSBD_SENDER_ID.trim());
-    url.searchParams.set("message", message);
-    const res = await fetchJsonWithTimeout(url.toString(), { method: "GET" });
-    return { statusCode: res.ok ? 200 : 502, body: { sent: res.ok, channel: "sms" } };
+    const sms = await sendBulkSmsMessage(phone, message);
+    return { statusCode: sms.sent ? 200 : 502, body: { sent: sms.sent, channel: "sms" } };
   }
   if (channel === "email") {
     if (!statuses.email.configured) {
@@ -973,20 +1052,8 @@ async function handleNotifyAdminRequest(params) {
     if (!targetEmail || !targetEmail.includes("@") || !message) {
       return { statusCode: 400, body: { error: { code: "INVALID_INPUT", message: "Valid recipient email and message required." } } };
     }
-    const res = await fetchJsonWithTimeout("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from: process.env.RESEND_FROM_EMAIL.trim(),
-        to: [targetEmail],
-        subject,
-        text: message
-      })
-    });
-    return { statusCode: res.ok ? 200 : 502, body: { sent: res.ok, channel: "email" } };
+    const email = await sendResendEmailMessage(targetEmail, subject, message);
+    return { statusCode: email.sent ? 200 : 502, body: { sent: email.sent, channel: "email" } };
   }
   return {
     statusCode: 400,

@@ -589,6 +589,25 @@ export const CheckoutPage: React.FC = () => {
           numItems: order.items.reduce((s, i) => s + i.quantity, 0),
           ids: order.items.map((i) => i.productId),
         });
+        firebaseUser
+          .getIdToken()
+          .then((idToken) =>
+            fetch('/api/orders/notify-admin', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                orderNumber: order.orderNumber,
+                total: Math.round(Number(order.total) || 0),
+                itemCount: order.items.reduce((s, i) => s + i.quantity, 0),
+                deliveryZone: order.deliveryZone,
+                district: order.address.district,
+              }),
+            })
+          )
+          .catch(() => {});
       }
       clearCart();
       clearCoupon();

@@ -311,11 +311,238 @@ export async function handleCourierAdminRequest(params: {
     };
   }
 
+  if (params.action === 'track-parcel') {
+    return handleCourierTrackParcel({
+      provider,
+      trackingCode: cleanStr(params.body.trackingCode, 80),
+      byInvoice: params.body.byInvoice === true,
+    });
+  }
+
   return {
     statusCode: 400,
     body: { error: { code: 'UNKNOWN_ACTION', message: `Unknown courier action: ${params.action}` } },
   };
 }
+
+export async function handleCourierTrackParcel(params: {
+  provider: 'steadfast' | 'pathao' | 'redx';
+  trackingCode: string;
+  byInvoice?: boolean;
+}): Promise<HandlerResult> {
+  const code = cleanStr(params.trackingCode, 80);
+  if (!code || !/^[A-Za-z0-9_-]{3,80}$/.test(code)) {
+    return {
+      statusCode: 400,
+      body: { error: { code: 'INVALID_TRACKING_CODE', message: 'Provide a valid tracking code or invoice ID.' } },
+    };
+  }
+  const encoded = encodeURIComponent(code);
+
+  if (params.provider === 'steadfast') {
+    const base = safeHttpsBase(process.env.STEADFAST_BASE_URL, 'https://portal.packzy.com/api/v1');
+    const endpoint = params.byInvoice
+      ? `${base}/status_by_invoice/${encoded}`
+      : `${base}/status_by_trackingcode/${encoded}`;
+    const res = await fetchJsonWithTimeout(endpoint, {
+      method: 'GET',
+      headers: {
+        'Api-Key': process.env.STEADFAST_API_KEY!.trim(),
+        'Secret-Key': process.env.STEADFAST_SECRET_KEY!.trim(),
+      },
+    });
+    if (!res.ok) {
+      return {
+        statusCode: 502,
+        body: { error: { code: 'COURIER_ERROR', message: 'Steadfast tracking lookup failed.' } },
+      };
+    }
+    const deliveryCharge = Number(res.data.delivery_charge ?? res.data.charge);
+    return {
+      statusCode: 200,
+      body: {
+        provider: 'steadfast',
+        trackingCode: code,
+        status: String(res.data.delivery_status || res.data.status || 'unknown'),
+        ...(Number.isFinite(deliveryCharge) && deliveryCharge >= 0
+          ? { deliveryCharge: Math.round(deliveryCharge) }
+          : {}),
+      },
+    };
+  }
+
+  if (params.provider === 'redx') {
+    const base = safeHttpsBase(process.env.REDX_BASE_URL, 'https://openapi.redx.com.bd/v1.0.0-beta');
+    const res = await fetchJsonWithTimeout(`${base}/parcel/track/${encoded}`, {
+      method: 'GET',
+      headers: {
+        'API-ACCESS-TOKEN': `Bearer ${process.env.REDX_API_TOKEN!.trim()}`,
+      },
+    });
+    if (!res.ok) {
+      return {
+        statusCode: 502,
+        body: { error: { code: 'COURIER_ERROR', message: 'RedX tracking lookup failed.' } },
+      };
+    }
+    const trackingList = Array.isArray(res.data.tracking) ? res.data.tracking : [];
+    const latest = trackingList[trackingList.length - 1] as Record<string, unknown> | undefined;
+    const statusText = String(latest?.message_en || latest?.message_bn || res.data.status || 'unknown');
+    return {
+      statusCode: 200,
+      body: {
+        provider: 'redx',
+        trackingCode: code,
+        status: statusText,
+      },
+    };
+  }
+
+  // Pathao Courier
+  const base = safeHttpsBase(process.env.PATHAO_BASE_URL, 'https://api-hermes.pathao.com');
+  const tokenRes = await fetchJsonWithTimeout(`${base}/aladdin/api/v1/issue-token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client_id: process.env.PATHAO_CLIENT_ID!.trim(),
+      client_secret: process.env.PATHAO_CLIENT_SECRET!.trim(),
+      username: process.env.PATHAO_USERNAME!.trim(),
+      password: process.env.PATHAO_PASSWORD!.trim(),
+      grant_type: 'password',
+    }),
+  });
+  const accessToken = typeof tokenRes.data.access_token === 'string' ? tokenRes.data.access_token : '';
+  if (!tokenRes.ok || !accessToken) {
+    return {
+      statusCode: 502,
+      body: { error: { code: 'PATHAO_AUTH_FAILED', message: 'Failed to authenticate with Pathao API.' } },
+    };
+  }
+  const infoRes = await fetchJsonWithTimeout(`${base}/aladdin/api/v1/orders/${encoded}/info`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!infoRes.ok) {
+    return {
+      statusCode: 502,
+      body: { error: { code: 'COURIER_ERROR', message: 'Pathao tracking lookup failed.' } },
+    };
+  }
+  const pData = (infoRes.data.data || infoRes.data) as Record<string, unknown>;
+  const deliveryFee = Number(pData.delivery_fee ?? pData.charge);
+  return {
+    statusCode: 200,
+    body: {
+      provider: 'pathao',
+      trackingCode: code,
+      status: String(pData.order_status || 'unknown'),
+      ...(Number.isFinite(deliveryFee) && deliveryFee >= 0 ? { deliveryCharge: Math.round(deliveryFee) } : {}),
+    },
+  };
+}
+
+async function sendTelegramMessage(text: string): Promise<{ configured: boolean; sent: boolean }> {
+  const tgToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
+  const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || '';
+  if (!tgToken || !chatId) return { configured: false, sent: false };
+  try {
+    const res = await fetchJsonWithTimeout(
+      `https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: cleanStr(text, 900) }),
+      }
+    );
+    return { configured: true, sent: res.ok };
+  } catch {
+    return { configured: true, sent: false };
+  }
+}
+
+async function sendBulkSmsMessage(to: string, message: string): Promise<{ configured: boolean; sent: boolean }> {
+  const apiKey = process.env.BULKSMSBD_API_KEY?.trim() || '';
+  const senderId = process.env.BULKSMSBD_SENDER_ID?.trim() || '';
+  if (!apiKey || !senderId) return { configured: false, sent: false };
+  const phone = cleanBdPhone(to);
+  if (!phone || !message.trim()) return { configured: true, sent: false };
+  try {
+    const url = new URL('https://bulksmsbd.net/api/smsapi');
+    url.searchParams.set('api_key', apiKey);
+    url.searchParams.set('type', 'text');
+    url.searchParams.set('number', `88${phone}`);
+    url.searchParams.set('senderid', senderId);
+    url.searchParams.set('message', cleanStr(message, 480));
+    const res = await fetchJsonWithTimeout(url.toString(), { method: 'GET' });
+    return { configured: true, sent: res.ok };
+  } catch {
+    return { configured: true, sent: false };
+  }
+}
+
+async function sendResendEmailMessage(
+  to: string,
+  subject: string,
+  text: string
+): Promise<{ configured: boolean; sent: boolean }> {
+  const apiKey = process.env.RESEND_API_KEY?.trim() || '';
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || '';
+  if (!apiKey || !fromEmail) return { configured: false, sent: false };
+  const targetEmail = cleanStr(to || process.env.ADMIN_ALERT_EMAIL || '', 180);
+  if (!targetEmail || !targetEmail.includes('@') || !text.trim()) {
+    return { configured: true, sent: false };
+  }
+  try {
+    const res = await fetchJsonWithTimeout('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [targetEmail],
+        subject: cleanStr(subject, 120),
+        text: cleanStr(text, 1200),
+      }),
+    });
+    return { configured: true, sent: res.ok };
+  } catch {
+    return { configured: true, sent: false };
+  }
+}
+
+export async function sendNewOrderAdminAlert(summary: {
+  orderNumber: string;
+  total: number;
+  itemCount: number;
+  deliveryZone: string;
+  district?: string;
+}): Promise<{ telegram: boolean; email: boolean }> {
+  const orderNumber = cleanStr(summary.orderNumber, 40);
+  const total = Math.max(0, Math.round(Number(summary.total) || 0));
+  const itemCount = Math.max(1, Math.min(99, Math.round(Number(summary.itemCount) || 1)));
+  const zoneLabel = summary.deliveryZone === 'inside-dhaka' ? 'Inside Dhaka' : 'Outside Dhaka';
+  const district = cleanStr(summary.district || '', 60);
+  const lines = [
+    `New BazarMart BD Order: ${orderNumber}`,
+    `Total: BDT ${total} (COD)`,
+    `Items: ${itemCount}`,
+    `Zone: ${zoneLabel}${district ? ` (${district})` : ''}`,
+  ];
+  const msg = lines.join('\n');
+  const [tg, em] = await Promise.all([
+    sendTelegramMessage(msg),
+    sendResendEmailMessage(
+      process.env.ADMIN_ALERT_EMAIL || '',
+      `New Order ${orderNumber} - BDT ${total}`,
+      msg
+    ),
+  ]);
+  return { telegram: tg.sent, email: em.sent };
+}
+
+const CUSTOMER_NOTIFY_STATUSES = new Set(['Confirmed', 'Shipped', 'Delivered']);
 
 export async function handleNotifyAdminRequest(params: {
   method: string;
@@ -336,6 +563,43 @@ export async function handleNotifyAdminRequest(params: {
     return { statusCode: 200, body: { channels: statuses } };
   }
 
+  if (params.action === 'status-update') {
+    const orderNumber = cleanStr(params.body.orderNumber, 40);
+    const nextStatus = cleanStr(params.body.status, 30);
+    const customerPhone = cleanStr(params.body.customerPhone, 20);
+    const customerEmail = cleanStr(params.body.customerEmail, 160);
+    const trackingCode = cleanStr(params.body.trackingCode, 80);
+    const total = Math.max(0, Math.round(Number(params.body.total) || 0));
+
+    if (!orderNumber || !CUSTOMER_NOTIFY_STATUSES.has(nextStatus)) {
+      return { statusCode: 200, body: { skipped: true, reason: 'Status does not trigger customer alerts.' } };
+    }
+    const smsText =
+      nextStatus === 'Confirmed'
+        ? `BazarMart BD: Your order ${orderNumber} (BDT ${total} COD) is Confirmed. Thank you!`
+        : nextStatus === 'Shipped'
+          ? `BazarMart BD: Your order ${orderNumber} has been Shipped.${trackingCode ? ` Tracking: ${trackingCode}` : ''}`
+          : `BazarMart BD: Your order ${orderNumber} has been Delivered. Thank you for shopping with us!`;
+
+    const [sms, email] = await Promise.all([
+      customerPhone ? sendBulkSmsMessage(customerPhone, smsText) : Promise.resolve({ configured: statuses.sms.configured, sent: false }),
+      customerEmail
+        ? sendResendEmailMessage(customerEmail, `BazarMart BD Order ${orderNumber}: ${nextStatus}`, smsText)
+        : Promise.resolve({ configured: statuses.email.configured, sent: false }),
+    ]);
+
+    return {
+      statusCode: 200,
+      body: {
+        orderNumber,
+        status: nextStatus,
+        smsSent: sms.sent,
+        emailSent: email.sent,
+        skipped: !sms.configured && !email.configured,
+      },
+    };
+  }
+
   const channel = cleanStr(params.body.channel, 20).toLowerCase();
   const message = cleanStr(params.body.message, 600);
   const subject = cleanStr(params.body.subject, 120) || 'BazarMart BD Order Update';
@@ -348,16 +612,10 @@ export async function handleNotifyAdminRequest(params: {
         body: { error: { code: 'NOT_CONFIGURED', message: 'Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID.' } },
       };
     }
-    const tgToken = process.env.TELEGRAM_BOT_TOKEN!.trim();
-    const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID!.trim();
-    const res = await fetchJsonWithTimeout(`https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: message || 'BazarMart BD admin alert test.' }),
-    });
+    const tg = await sendTelegramMessage(message || 'BazarMart BD admin alert test.');
     return {
-      statusCode: res.ok ? 200 : 502,
-      body: { sent: res.ok, channel: 'telegram' },
+      statusCode: tg.sent ? 200 : 502,
+      body: { sent: tg.sent, channel: 'telegram' },
     };
   }
 
@@ -372,14 +630,8 @@ export async function handleNotifyAdminRequest(params: {
     if (!phone || !message) {
       return { statusCode: 400, body: { error: { code: 'INVALID_INPUT', message: 'Valid BD mobile and message required.' } } };
     }
-    const url = new URL('https://bulksmsbd.net/api/smsapi');
-    url.searchParams.set('api_key', process.env.BULKSMSBD_API_KEY!.trim());
-    url.searchParams.set('type', 'text');
-    url.searchParams.set('number', `88${phone}`);
-    url.searchParams.set('senderid', process.env.BULKSMSBD_SENDER_ID!.trim());
-    url.searchParams.set('message', message);
-    const res = await fetchJsonWithTimeout(url.toString(), { method: 'GET' });
-    return { statusCode: res.ok ? 200 : 502, body: { sent: res.ok, channel: 'sms' } };
+    const sms = await sendBulkSmsMessage(phone, message);
+    return { statusCode: sms.sent ? 200 : 502, body: { sent: sms.sent, channel: 'sms' } };
   }
 
   if (channel === 'email') {
@@ -393,20 +645,8 @@ export async function handleNotifyAdminRequest(params: {
     if (!targetEmail || !targetEmail.includes('@') || !message) {
       return { statusCode: 400, body: { error: { code: 'INVALID_INPUT', message: 'Valid recipient email and message required.' } } };
     }
-    const res = await fetchJsonWithTimeout('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: process.env.RESEND_FROM_EMAIL!.trim(),
-        to: [targetEmail],
-        subject,
-        text: message,
-      }),
-    });
-    return { statusCode: res.ok ? 200 : 502, body: { sent: res.ok, channel: 'email' } };
+    const email = await sendResendEmailMessage(targetEmail, subject, message);
+    return { statusCode: email.sent ? 200 : 502, body: { sent: email.sent, channel: 'email' } };
   }
 
   return {

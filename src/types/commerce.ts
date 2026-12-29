@@ -254,6 +254,8 @@ export interface Order {
   statusHistory: StatusHistoryEntry[];
   supplierSyncStatus: 'not_configured' | 'manual_required' | 'synced' | 'failed';
   supplierOrderRef?: string;
+  courierProvider?: CourierProvider | 'manual';
+  courierTrackingCode?: string;
   actualDeliveryCost?: number;
   idempotencyKey?: string;
   createdAt: string;
