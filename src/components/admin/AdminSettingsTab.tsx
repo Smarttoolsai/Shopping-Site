@@ -76,6 +76,14 @@ const normalizeForDirtyCheck = (s: StoreSettings) =>
     isPhoneConfigured: Boolean(s.isPhoneConfigured),
     isWhatsAppConfigured: Boolean(s.isWhatsAppConfigured),
     isEmailVerified: Boolean(s.isEmailVerified),
+    gaMeasurementId: s.gaMeasurementId || '',
+    metaPixelId: s.metaPixelId || '',
+    bkashNumber: s.bkashNumber || '',
+    nagadNumber: s.nagadNumber || '',
+    rocketNumber: s.rocketNumber || '',
+    flashSaleTitle: s.flashSaleTitle || '',
+    flashSaleTitleBn: s.flashSaleTitleBn || '',
+    flashSaleEndAt: s.flashSaleEndAt || '',
   });
 
 export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
@@ -1129,6 +1137,110 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 <FolderTree className="w-3.5 h-3.5 text-[#1D4ED8]" />
                 <span>{isBn ? 'ক্যাটাগরি সাজান' : 'Manage Categories'}</span>
               </button>
+            </div>
+          </div>
+
+          {/* Analytics, Flash Sale & Public MFS Numbers */}
+          <div className="space-y-4 pt-4 border-t border-[#F1F5F9]">
+            <div>
+              <h4 className="text-sm font-bold text-[#0F172A]">
+                {isBn
+                  ? 'অ্যানালিটিক্স, ফ্ল্যাশ সেল ও পাবলিক MFS নম্বর'
+                  : 'Analytics, Flash Sale & Public MFS Numbers'}
+              </h4>
+              <p className="text-xs text-[#64748B]">
+                {isBn
+                  ? 'এখানে কোনো প্রাইভেট API সিক্রেট রাখবেন না। শুধু পাবলিক আইডি, নম্বর ও অফারের সময় দিন।'
+                  : 'Public storefront identifiers only — never enter private API tokens or secrets here.'}
+              </p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">Google Analytics 4 ID (G-XXXX)</span>
+                <input
+                  type="text"
+                  value={settings.gaMeasurementId || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, gaMeasurementId: e.target.value.toUpperCase() }))}
+                  placeholder="G-XXXXXXXXXX"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">Meta (Facebook) Pixel ID</span>
+                <input
+                  type="text"
+                  value={settings.metaPixelId || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, metaPixelId: e.target.value.replace(/[^0-9]/g, '') }))}
+                  placeholder="123456789012345"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">{isBn ? 'bKash পাবলিক নম্বর' : 'bKash Public Number'}</span>
+                <input
+                  type="text"
+                  value={settings.bkashNumber || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, bkashNumber: e.target.value }))}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">{isBn ? 'Nagad পাবলিক নম্বর' : 'Nagad Public Number'}</span>
+                <input
+                  type="text"
+                  value={settings.nagadNumber || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, nagadNumber: e.target.value }))}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">{isBn ? 'Rocket পাবলিক নম্বর' : 'Rocket Public Number'}</span>
+                <input
+                  type="text"
+                  value={settings.rocketNumber || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, rocketNumber: e.target.value }))}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">
+                  {isBn ? 'ফ্ল্যাশ সেল শেষ হওয়ার সময় (ঐচ্ছিক)' : 'Flash Sale End Time (optional)'}
+                </span>
+                <input
+                  type="datetime-local"
+                  value={settings.flashSaleEndAt ? settings.flashSaleEndAt.slice(0, 16) : ''}
+                  onChange={(e) =>
+                    onChange((s) => ({
+                      ...s,
+                      flashSaleEndAt: e.target.value ? new Date(e.target.value).toISOString() : '',
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">{isBn ? 'ফ্ল্যাশ সেল শিরোনাম (বাংলা)' : 'Flash Sale Title (Bangla)'}</span>
+                <input
+                  type="text"
+                  value={settings.flashSaleTitleBn || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, flashSaleTitleBn: e.target.value }))}
+                  placeholder="ফ্ল্যাশ সেল চলছে!"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-[#334155]">{isBn ? 'ফ্ল্যাশ সেল শিরোনাম (EN)' : 'Flash Sale Title (EN)'}</span>
+                <input
+                  type="text"
+                  value={settings.flashSaleTitle || ''}
+                  onChange={(e) => onChange((s) => ({ ...s, flashSaleTitle: e.target.value }))}
+                  placeholder="Flash Sale Live!"
+                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                />
+              </label>
             </div>
           </div>
         </div>

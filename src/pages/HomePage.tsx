@@ -20,6 +20,8 @@ import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { buildHomepageSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard, ProductCardSkeleton } from '../components/ProductCard';
+import { FlashSaleBanner } from '../components/FlashSaleBanner';
+import { RecentlyViewedSection } from '../components/RecentlyViewedSection';
 import { CategoryVisual } from '../components/CategoryVisual';
 import { RevealSection } from '../components/RevealSection';
 import { SocialIcon } from '../components/SocialIcons';
@@ -1209,7 +1211,15 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-4">
+        <FlashSaleBanner />
+      </div>
+
       {visibleSections.map((section) => renderSection(section))}
+
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8">
+        <RecentlyViewedSection />
+      </div>
 
       {showBackToTop && (
         <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-8 flex justify-end">

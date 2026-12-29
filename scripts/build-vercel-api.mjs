@@ -44,6 +44,14 @@ const endpoints = [
     entry: 'server/vercel/dropbazarWebhook.ts',
     outfile: 'api/webhooks/dropshipping/dropbazar.js',
   },
+  {
+    entry: 'server/vercel/courierAdmin.ts',
+    outfile: 'api/admin/courier.js',
+  },
+  {
+    entry: 'server/vercel/notifyAdmin.ts',
+    outfile: 'api/admin/notify.js',
+  },
 ];
 
 for (const { entry, outfile } of endpoints) {

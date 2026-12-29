@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
@@ -20,6 +21,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { ProductVisual } from './ProductVisual';
 import { SocialIcon } from './SocialIcons';
+import { PWAInstallButton } from './PWAInstallButton';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
@@ -918,6 +920,9 @@ export const Header: React.FC = () => {
               <Globe className="w-3.5 h-3.5 text-[#FFD24C] shrink-0" />
               <span>{t.langToggleLabel}</span>
             </button>
+            <div className="hidden sm:flex">
+              <PWAInstallButton variant="header" />
+            </div>
 
             <div ref={accountRef} className="relative">
               <button
@@ -1200,13 +1205,22 @@ export const Header: React.FC = () => {
           aria-modal="true"
           aria-label="Search products"
         >
-          <div className="p-3.5 bg-bm-sapphire flex items-center gap-2">
+          <div className="p-3 bg-bm-sapphire flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen(false)}
+              aria-label={lang === 'bn' ? 'পেছনে যান ও সার্চ বন্ধ করুন' : 'Go back and close search'}
+              title={lang === 'bn' ? 'পেছনে যান' : 'Back'}
+              className="w-10 h-11 shrink-0 rounded-lg text-white hover:bg-white/10 active:bg-white/20 flex items-center justify-center transition-colors btn-press cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+            </button>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 executeSearch();
               }}
-              className="flex-1 flex items-center h-11 rounded-lg bg-white overflow-hidden"
+              className="flex-1 min-w-0 flex items-center h-11 rounded-lg bg-white overflow-hidden"
             >
               <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden pl-3">
                 {activeTrendingProduct && !searchQuery ? (
@@ -1256,13 +1270,6 @@ export const Header: React.FC = () => {
                 <Search className="w-4 h-4 stroke-[2.2]" />
               </button>
             </form>
-            <button
-              type="button"
-              onClick={() => setMobileSearchOpen(false)}
-              className="px-2.5 py-2 text-sm font-semibold text-white btn-press"
-            >
-              {t.auth.cancel}
-            </button>
           </div>
           <div className="p-4 overflow-y-auto flex-1 space-y-5">
             {searchQuery.trim() && smartSuggestions && (

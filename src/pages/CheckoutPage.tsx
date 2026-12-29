@@ -48,6 +48,7 @@ import {
   type AdvanceDeliveryConfig,
   type AdvanceMfsProvider,
 } from '../utils/advanceDelivery';
+import { trackBeginCheckout, trackPurchase } from '../utils/analytics';
 
 const IDEMPOTENCY_STORAGE_KEY = 'bazarmart_pending_order_key_v1';
 
@@ -177,7 +178,33 @@ export const CheckoutPage: React.FC = () => {
     return () => window.removeEventListener('bazarmart:advance-delivery-updated', syncAdv);
   }, []);
 
-  const configuredMfsMethods = useMemo(() => getConfiguredAdvanceMethods(advCfg), [advCfg]);
+  const configuredMfsMethods = useMemo(() => {
+    const base = getConfiguredAdvanceMethods(advCfg);
+    const mergedMap = new Map(base.map((m) => [m.provider, m]));
+    const dbPairs: Array<[AdvanceMfsProvider, string | undefined]> = [
+      ['bKash', settings?.bkashNumber],
+      ['Nagad', settings?.nagadNumber],
+      ['Rocket', settings?.rocketNumber],
+    ];
+    for (const [provider, rawNum] of dbPairs) {
+      const clean = String(rawNum || '').trim();
+      if (clean.replace(/\D/g, '').length >= 11) {
+        mergedMap.set(provider, { provider, accountType: 'Personal', number: clean });
+      }
+    }
+    return Array.from(mergedMap.values());
+  }, [advCfg, settings?.bkashNumber, settings?.nagadNumber, settings?.rocketNumber]);
+
+  useEffect(() => {
+    if (cart.length > 0) {
+      trackBeginCheckout({
+        value: totals.subtotal,
+        numItems: cart.reduce((s, i) => s + i.quantity, 0),
+        ids: cart.map((i) => i.productId),
+      });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (
       configuredMfsMethods.length > 0 &&
@@ -555,6 +582,14 @@ export const CheckoutPage: React.FC = () => {
 
       clearPendingIdempotencyKey();
       setLastCreatedOrder(order);
+      if (!duplicatePrevented) {
+        trackPurchase({
+          orderNumber: order.orderNumber,
+          value: Number(order.total) || 0,
+          numItems: order.items.reduce((s, i) => s + i.quantity, 0),
+          ids: order.items.map((i) => i.productId),
+        });
+      }
       clearCart();
       clearCoupon();
       if (duplicatePrevented) {

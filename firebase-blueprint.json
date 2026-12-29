@@ -466,6 +466,60 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["voterId", "createdAt"]
+    },
+    "ProductQuestion": {
+      "title": "ProductQuestion",
+      "description": "Public customer question & admin answer linked to a live product (zero PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productSlug": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "askerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "question": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "answer": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["pending", "published", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productSlug", "productName", "ownerId", "askerName", "question", "status", "createdAt", "updatedAt"]
+    },
+    "CustomerReturnRequest": {
+      "title": "CustomerReturnRequest",
+      "description": "Verified delivered order return, exchange, or refund request owned by buyer and moderated by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestType": { "type": "string", "enum": ["return", "exchange", "refund"] },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "details": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "pickup_scheduled", "completed", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "orderNumber", "ownerId", "requestType", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "StockNotification": {
+      "title": "StockNotification",
+      "description": "Private back-in-stock alert subscription isolated to owning verified buyer and admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productSlug": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contact": { "type": "string", "minLength": 5, "maxLength": 180 },
+        "notified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productSlug", "productName", "ownerId", "contact", "notified", "createdAt"]
     }
   },
   "firestore": {
@@ -572,6 +626,18 @@
     "/productReviews/{reviewId}/helpfulVotes/{voterId}": {
       "schema": { "$ref": "ReviewHelpfulVote" },
       "description": "Per-user helpful vote preventing duplicate votes; paired atomically with parent review helpfulCount +1."
+    },
+    "/productQuestions/{questionId}": {
+      "schema": { "$ref": "ProductQuestion" },
+      "description": "Publicly readable published Product Q&A; verified users ask questions pending admin answer/approval."
+    },
+    "/returnRequests/{requestId}": {
+      "schema": { "$ref": "CustomerReturnRequest" },
+      "description": "Private return/exchange/refund requests cross-checked against delivered orders."
+    },
+    "/stockNotifications/{notifId}": {
+      "schema": { "$ref": "StockNotification" },
+      "description": "Private back-in-stock subscriptions isolated to owner and admins."
     }
   }
 }

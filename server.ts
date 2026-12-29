@@ -26,6 +26,10 @@ import {
   handleDropbazarAdminRequest,
   handleDropbazarWebhookRequest,
 } from './server/services/supplier/dropbazarApiHandlers';
+import {
+  handleCourierAdminRequest,
+  handleNotifyAdminRequest,
+} from './server/services/courierAndNotifyHandlers';
 import { isInsideDhaka } from './src/config/bangladeshLocations';
 import {
   calculateDeliveryCharge,
@@ -117,6 +121,52 @@ app.all('/api/admin/dropbazar', async (req, res) => {
     method,
     action,
     query,
+    body,
+    authHeader: req.headers.authorization,
+  });
+  res.status(result.statusCode).json(result.body);
+});
+
+app.all('/api/admin/courier', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const method = (req.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
+    return;
+  }
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const action = String(req.query?.action || body.action || 'status');
+  const result = await handleCourierAdminRequest({
+    method,
+    action,
+    body,
+    authHeader: req.headers.authorization,
+  });
+  res.status(result.statusCode).json(result.body);
+});
+
+app.all('/api/admin/notify', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const method = (req.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
+    return;
+  }
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const action = String(req.query?.action || body.action || 'status');
+  const result = await handleNotifyAdminRequest({
+    method,
+    action,
     body,
     authHeader: req.headers.authorization,
   });

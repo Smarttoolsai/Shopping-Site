@@ -33,6 +33,8 @@ import {
   Star,
   Tag,
   Trash2,
+  Truck,
+  HelpCircle,
   Upload,
   Users,
   Wallet,
@@ -55,6 +57,8 @@ import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminProductsTab, type ProductsInitialIntent } from '../components/admin/AdminProductsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminReviewsTab } from '../components/admin/AdminReviewsTab';
+import { AdminGrowthHubTab } from '../components/admin/AdminGrowthHubTab';
+import { AdminCourierReportsTab } from '../components/admin/AdminCourierReportsTab';
 import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
@@ -116,6 +120,8 @@ type AdminTab =
   | 'merchandising'
   | 'customers'
   | 'reviews'
+  | 'growth'
+  | 'courier'
   | 'messages'
   | 'inventory'
   | 'supplier'
@@ -1181,6 +1187,8 @@ export const AdminDashboardPage: React.FC = () => {
       items: [
         { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
         { id: 'reviews', label: lang === 'bn' ? 'রিভিউ ও রেটিং' : 'Reviews & Ratings', icon: Star },
+        { id: 'growth', label: lang === 'bn' ? 'Q&A, রিটার্ন ও অ্যালার্ট' : 'Q&A, Returns & Alerts', icon: HelpCircle },
+        { id: 'courier', label: lang === 'bn' ? 'কুরিয়ার ও রিপোর্ট' : 'Courier & Reports', icon: Truck },
         { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
         { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার ও ম্যাপিং' : 'Suppliers & Mapping', icon: Plug },
       ],
@@ -2451,6 +2459,14 @@ export const AdminDashboardPage: React.FC = () => {
               onSyncedProducts={loadAdminData}
               onOpenProductPage={(slug) => navigate(`/product/${slug}`)}
             />
+          )}
+
+          {tab === 'growth' && (
+            <AdminGrowthHubTab lang={lang} showToast={showToast} />
+          )}
+
+          {tab === 'courier' && (
+            <AdminCourierReportsTab orders={orders} lang={lang} showToast={showToast} />
           )}
 
           {tab === 'messages' && (

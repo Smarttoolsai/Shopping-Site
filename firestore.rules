@@ -468,7 +468,11 @@ service cloud.firestore {
               'freeDeliveryEnabled', 'deliveryRatesConfirmed', 'defaultReturnDays',
               'announcementText', 'showAnnouncementBar', 'showCouponsOnHomepage', 'showBlogOnHomepage',
               'codEnabled', 'supportPhoneDisplay', 'supportWhatsAppDisplay', 'supportEmailDisplay',
-              'isPhoneConfigured', 'isWhatsAppConfigured', 'isEmailVerified', 'updatedAt'
+              'isPhoneConfigured', 'isWhatsAppConfigured', 'isEmailVerified',
+              'gaMeasurementId', 'metaPixelId',
+              'bkashNumber', 'nagadNumber', 'rocketNumber',
+              'flashSaleTitle', 'flashSaleTitleBn', 'flashSaleEndAt',
+              'updatedAt'
             ]) &&
             !('deliveryRatesNote' in data) &&
             (!('id' in data) || data.id == 'store') &&
@@ -483,7 +487,15 @@ service cloud.firestore {
             (!('showCouponsOnHomepage' in data) || data.showCouponsOnHomepage is bool) &&
             (!('showBlogOnHomepage' in data) || data.showBlogOnHomepage is bool) &&
             (!('showAnnouncementBar' in data) || data.showAnnouncementBar is bool) &&
-            (!('codEnabled' in data) || data.codEnabled is bool))
+            (!('codEnabled' in data) || data.codEnabled is bool) &&
+            (!('gaMeasurementId' in data) || (data.gaMeasurementId is string && data.gaMeasurementId.matches('^$|^G-[A-Z0-9]{4,20}$'))) &&
+            (!('metaPixelId' in data) || (data.metaPixelId is string && data.metaPixelId.matches('^$|^[0-9]{5,24}$'))) &&
+            (!('bkashNumber' in data) || (data.bkashNumber is string && data.bkashNumber.size() <= 24)) &&
+            (!('nagadNumber' in data) || (data.nagadNumber is string && data.nagadNumber.size() <= 24)) &&
+            (!('rocketNumber' in data) || (data.rocketNumber is string && data.rocketNumber.size() <= 24)) &&
+            (!('flashSaleTitle' in data) || (data.flashSaleTitle is string && data.flashSaleTitle.size() <= 120)) &&
+            (!('flashSaleTitleBn' in data) || (data.flashSaleTitleBn is string && data.flashSaleTitleBn.size() <= 120)) &&
+            (!('flashSaleEndAt' in data) || (data.flashSaleEndAt is string && data.flashSaleEndAt.size() <= 40)))
         );
     }
 
@@ -1068,6 +1080,166 @@ service cloud.firestore {
             get(/databases/$(database)/documents/productReviews/$(reviewId)).data.helpfulCount + 1;
         allow update, delete: if false;
       }
+    }
+
+    // -----------------------------------------------------------------------
+    // SECTION 15: /productQuestions/{questionId} (Product Q&A)
+    // -----------------------------------------------------------------------
+    function isValidQuestionCreate(data, questionId) {
+      return isValidId(questionId) &&
+        data.keys().hasAll([
+          'id', 'productId', 'productSlug', 'productName',
+          'ownerId', 'askerName', 'question', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'productId', 'productSlug', 'productName',
+          'ownerId', 'askerName', 'question', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == questionId &&
+        data.productId is string && isValidId(data.productId) &&
+        exists(/databases/$(database)/documents/products/$(data.productId)) &&
+        data.productSlug is string && data.productSlug.size() >= 1 && data.productSlug.size() <= 140 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 180 &&
+        data.ownerId == request.auth.uid &&
+        data.askerName is string && data.askerName.size() >= 1 && data.askerName.size() <= 80 &&
+        data.question is string && data.question.size() >= 5 && data.question.size() <= 600 &&
+        data.status == 'pending' &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    match /productQuestions/{questionId} {
+      allow get: if isValidId(questionId) && (
+        existing().status == 'published' ||
+        isAdmin() ||
+        (isVerified() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        resource.data.status == 'published' ||
+        (isVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(questionId) &&
+        !exists(/databases/$(database)/documents/productQuestions/$(questionId)) &&
+        isValidQuestionCreate(incoming(), questionId);
+      allow update: if isAdmin() &&
+        isValidId(questionId) &&
+        incoming().id == existing().id &&
+        incoming().productId == existing().productId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['pending', 'published', 'hidden'] &&
+        (!('answer' in incoming()) || (incoming().answer is string && incoming().answer.size() <= 1200)) &&
+        (!('answeredAt' in incoming()) || (incoming().answeredAt is string && incoming().answeredAt.size() <= 40)) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answer', 'answeredAt', 'updatedAt']);
+      allow delete: if isValidId(questionId) && (
+        isAdmin() || (isVerified() && existing().ownerId == request.auth.uid)
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // SECTION 16: /returnRequests/{requestId} (In-App Return / Exchange)
+    // -----------------------------------------------------------------------
+    function isValidReturnPhotoList(imgs) {
+      return imgs is list &&
+        imgs.size() <= 4 &&
+        (imgs.size() < 1 || (imgs[0] is string && imgs[0].size() <= 600 && imgs[0].matches('^https://.*'))) &&
+        (imgs.size() < 2 || (imgs[1] is string && imgs[1].size() <= 600 && imgs[1].matches('^https://.*'))) &&
+        (imgs.size() < 3 || (imgs[2] is string && imgs[2].size() <= 600 && imgs[2].matches('^https://.*'))) &&
+        (imgs.size() < 4 || (imgs[3] is string && imgs[3].size() <= 600 && imgs[3].matches('^https://.*')));
+    }
+
+    function isValidReturnRequestCreate(data, requestId) {
+      return isValidId(requestId) &&
+        data.keys().hasAll([
+          'id', 'orderId', 'orderNumber', 'ownerId',
+          'requestType', 'reason', 'details', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderId', 'orderNumber', 'ownerId',
+          'requestType', 'reason', 'details', 'images', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderId is string && isValidId(data.orderId) &&
+        data.id == requestId &&
+        data.id == 'ret_' + data.orderId + '_' + request.auth.uid &&
+        data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 40 &&
+        data.ownerId == request.auth.uid &&
+        isValidVerifiedOrderForReview(data.orderId, request.auth.uid) &&
+        data.requestType in ['return', 'exchange', 'refund'] &&
+        data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 120 &&
+        data.details is string && data.details.size() >= 5 && data.details.size() <= 1000 &&
+        (!('images' in data) || isValidReturnPhotoList(data.images)) &&
+        data.status == 'pending' &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    match /returnRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isVerified() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(requestId) &&
+        !exists(/databases/$(database)/documents/returnRequests/$(requestId)) &&
+        isValidReturnRequestCreate(incoming(), requestId);
+      allow update: if isAdmin() &&
+        isValidId(requestId) &&
+        incoming().id == existing().id &&
+        incoming().orderId == existing().orderId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['pending', 'approved', 'pickup_scheduled', 'completed', 'rejected'] &&
+        (!('adminNote' in incoming()) || (incoming().adminNote is string && incoming().adminNote.size() <= 800)) &&
+        (!('refundMethod' in incoming()) || (incoming().refundMethod is string && incoming().refundMethod.size() <= 40)) &&
+        (!('refundTrxId' in incoming()) || (incoming().refundTrxId is string && incoming().refundTrxId.size() <= 60)) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'refundMethod', 'refundTrxId', 'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId) && (
+        isAdmin() || (isVerified() && existing().ownerId == request.auth.uid && existing().status == 'pending')
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // SECTION 17: /stockNotifications/{notifId} (Back-in-Stock Notify Me)
+    // -----------------------------------------------------------------------
+    match /stockNotifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isAdmin() || (isVerified() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(notifId) &&
+        !exists(/databases/$(database)/documents/stockNotifications/$(notifId)) &&
+        incoming().keys().hasAll([
+          'id', 'productId', 'productSlug', 'productName', 'ownerId', 'contact', 'notified', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'productId', 'productSlug', 'productName', 'ownerId', 'contact', 'notified', 'createdAt'
+        ]) &&
+        incoming().id == notifId &&
+        incoming().productId is string && isValidId(incoming().productId) &&
+        incoming().id == 'stk_' + incoming().productId + '_' + request.auth.uid &&
+        exists(/databases/$(database)/documents/products/$(incoming().productId)) &&
+        incoming().productSlug is string && incoming().productSlug.size() >= 1 && incoming().productSlug.size() <= 140 &&
+        incoming().productName is string && incoming().productName.size() >= 1 && incoming().productName.size() <= 180 &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().contact is string && incoming().contact.size() >= 5 && incoming().contact.size() <= 180 &&
+        incoming().notified == false &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(notifId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().productId == existing().productId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().notified is bool &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['notified', 'notifiedAt']);
+      allow delete: if isValidId(notifId) && (
+        isAdmin() || (isVerified() && existing().ownerId == request.auth.uid)
+      );
     }
 
     // -----------------------------------------------------------------------

@@ -13,6 +13,7 @@ import {
   MapPin,
   Package,
   Phone,
+  RotateCcw,
   ShieldCheck,
   Star,
   Trash2,
@@ -23,14 +24,16 @@ import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
+import { ReturnRequestModal } from '../components/ReturnRequestModal';
 import { fetchCustomerOrders } from '../utils/firestoreDb';
+import { fetchCustomerReturnRequests } from '../utils/growthFeaturesDb';
 import { formatOrderStatusLabel } from '../utils/validation';
 import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
 import { canCustomerCancelOrder, formatCanonicalStatusLabel } from '../utils/orderLifecycle';
-import type { Order } from '../types/commerce';
+import type { CustomerReturnRequest, Order } from '../types/commerce';
 
 const GoogleMark: React.FC = () => (
   <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
@@ -132,6 +135,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [returnRequests, setReturnRequests] = useState<CustomerReturnRequest[]>([]);
+  const [returnModalOrder, setReturnModalOrder] = useState<Order | null>(null);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(false);
@@ -167,6 +172,9 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     setOrdersError(null);
     try {
       const list = await fetchCustomerOrders(firebaseUser.uid);
+      void fetchCustomerReturnRequests()
+        .then((res) => setReturnRequests(res.requests))
+        .catch(() => {});
       if (ordersRequestIdRef.current === reqId) {
         setOrders(list);
       }
@@ -1136,6 +1144,35 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                                 </li>
                               ))}
                             </ul>
+                            {order.status === 'Delivered' && (
+                              <div className="pt-2">
+                                {(() => {
+                                  const existingRet = returnRequests.find((r) => r.orderId === order.id);
+                                  if (existingRet) {
+                                    return (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold">
+                                        <RotateCcw className="w-3 h-3" />
+                                        {lang === 'bn'
+                                          ? `রিটার্ন অনুরোধ: ${existingRet.status}`
+                                          : `Return Request: ${existingRet.status}`}
+                                      </span>
+                                    );
+                                  }
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => setReturnModalOrder(order)}
+                                      className="h-7 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#0F172A] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <RotateCcw className="w-3 h-3 text-[#0B5FD7]" />
+                                      <span>
+                                        {lang === 'bn' ? 'রিটার্ন / এক্সচেঞ্জ অনুরোধ' : 'Request Return / Exchange'}
+                                      </span>
+                                    </button>
+                                  );
+                                })()}
+                              </div>
+                            )}
                           </div>
                           <div className="space-y-1.5 text-[#374151]">
                             <p className="font-bold text-[#131921]">
@@ -1214,6 +1251,15 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           )}
         </section>
       </div>
+      {returnModalOrder && (
+        <ReturnRequestModal
+          order={returnModalOrder}
+          lang={lang}
+          onClose={() => setReturnModalOrder(null)}
+          onSubmitted={(req) => setReturnRequests((prev) => [req, ...prev.filter((r) => r.id !== req.id)])}
+          showToast={showToast}
+        />
+      )}
     </main>
   );
 };

@@ -259,3 +259,18 @@ test('/productReviews enforces deterministic ID, verified Delivered purchase che
   assert.match(revSec, /getAfter\(/);
 });
 
+test('Sections 15-17 harden productQuestions, returnRequests, and stockNotifications with strict ownership and indexes', () => {
+  assert.match(rulesText, /match \/productQuestions\/\{questionId\}/);
+  assert.match(rulesText, /function isValidQuestionCreate\(/);
+  assert.match(rulesText, /match \/returnRequests\/\{requestId\}/);
+  assert.match(rulesText, /data\.id == 'ret_' \+ data\.orderId \+ '_' \+ request\.auth\.uid/);
+  assert.match(rulesText, /match \/stockNotifications\/\{notifId\}/);
+  assert.match(rulesText, /incoming\(\)\.id == 'stk_' \+ incoming\(\)\.productId \+ '_' \+ request\.auth\.uid/);
+
+  const indexes = JSON.parse(fs.readFileSync('firestore.indexes.json', 'utf8'));
+  const collections = indexes.indexes.map((i: { collectionGroup: string }) => i.collectionGroup);
+  assert.ok(collections.includes('productQuestions'));
+  assert.ok(collections.includes('returnRequests'));
+  assert.ok(collections.includes('stockNotifications'));
+});
+

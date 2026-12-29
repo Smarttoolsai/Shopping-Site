@@ -254,6 +254,7 @@ export interface Order {
   statusHistory: StatusHistoryEntry[];
   supplierSyncStatus: 'not_configured' | 'manual_required' | 'synced' | 'failed';
   supplierOrderRef?: string;
+  actualDeliveryCost?: number;
   idempotencyKey?: string;
   createdAt: string;
   updatedAt: string;
@@ -356,6 +357,14 @@ export interface StoreSettings {
   isPhoneConfigured: boolean;
   isWhatsAppConfigured: boolean;
   isEmailVerified: boolean;
+  gaMeasurementId?: string;
+  metaPixelId?: string;
+  bkashNumber?: string;
+  nagadNumber?: string;
+  rocketNumber?: string;
+  flashSaleTitle?: string;
+  flashSaleTitleBn?: string;
+  flashSaleEndAt?: string;
 }
 
 export interface CouponItem {
@@ -800,4 +809,61 @@ export interface ProfitLossSummary {
   cancelledOrderLossPaisa: number;
   returnLossPaisa: number;
 }
+
+export type QuestionStatus = 'pending' | 'published' | 'hidden';
+
+export interface ProductQuestion {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  ownerId: string;
+  askerName: string;
+  question: string;
+  answer?: string;
+  answeredAt?: string;
+  status: QuestionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CustomerReturnType = 'return' | 'exchange' | 'refund';
+export type CustomerReturnStatus =
+  | 'pending'
+  | 'approved'
+  | 'pickup_scheduled'
+  | 'completed'
+  | 'rejected';
+
+export interface CustomerReturnRequest {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  ownerId: string;
+  requestType: CustomerReturnType;
+  reason: string;
+  details: string;
+  images?: string[];
+  status: CustomerReturnStatus;
+  adminNote?: string;
+  refundMethod?: string;
+  refundTrxId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StockNotificationRecord {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  ownerId: string;
+  contact: string;
+  notified: boolean;
+  notifiedAt?: string;
+  createdAt: string;
+}
+
+export type CourierProvider = 'steadfast' | 'pathao' | 'redx';
+
 

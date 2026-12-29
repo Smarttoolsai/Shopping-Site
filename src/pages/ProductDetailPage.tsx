@@ -27,10 +27,18 @@ import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
 import { ProductCard } from '../components/ProductCard';
 import { StarRating } from '../components/StarRating';
+import { Bell, Ruler } from 'lucide-react';
 import { ProductReviewsSection } from '../components/ProductReviewsSection';
+import { ProductQASection } from '../components/ProductQASection';
+import { RecentlyViewedSection } from '../components/RecentlyViewedSection';
+import { SizeChartModal, supportsSizeChart } from '../components/SizeChartModal';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { lookupCouponByCode } from '../utils/firestoreDb';
+import { hasStockNotification, subscribeStockNotification } from '../utils/growthFeaturesDb';
+import { trackAddToCart, trackViewContent } from '../utils/analytics';
+import { recordRecentlyViewedId } from '../utils/recentlyViewed';
+import { toCustomerSafeError } from '../utils/authErrors';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import { evaluateCoupon } from '../utils/coupons';
 import { parseProductVideoUrl, sanitizeSafeHttpsUrl } from '../utils/productMedia';
@@ -58,6 +66,8 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     clearCoupon,
     searchParams,
     showToast,
+    firebaseUser,
+    customerProfile,
   } = useStore();
   const { t, lang } = useLanguage();
   const autoOpenReview = searchParams.get('review') === '1';
@@ -109,15 +119,34 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const panStart = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
   const lastTapTime = useRef<number>(0);
 
+  const [sizeChartOpen, setSizeChartOpen] = useState(false);
+  const [notifyContact, setNotifyContact] = useState('');
+  const [notifySaved, setNotifySaved] = useState(false);
+  const [notifyBusy, setNotifyBusy] = useState(false);
+
   useEffect(() => {
     setActiveImageIdx(0);
     setZoomLevel(1);
     setPan({ x: 0, y: 0 });
     setQuantity(1);
     setLiveReviewSummary(null);
+    setNotifySaved(false);
     if (product) {
       setSelectedVariantId(product.variants[0]?.id);
       recordProductView(product.id);
+      recordRecentlyViewedId(product.id);
+      trackViewContent({
+        id: product.id,
+        name: product.name,
+        category: product.categoryName,
+        price: product.sellingPrice,
+      });
+      if (product.stock <= 0 && firebaseUser) {
+        void hasStockNotification(product.id).then(setNotifySaved);
+      }
+      if (customerProfile?.mobile || customerProfile?.email) {
+        setNotifyContact(customerProfile.mobile || customerProfile.email || '');
+      }
     }
     if (autoOpenReview) {
       window.setTimeout(() => {
@@ -397,6 +426,13 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       },
       !redirectToCheckout
     );
+    trackAddToCart({
+      id: product.id,
+      name: product.name,
+      category: product.categoryName,
+      price: product.sellingPrice,
+      quantity,
+    });
     if (redirectToCheckout) navigate('/checkout');
   };
 
@@ -716,17 +752,29 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           {/* Variants */}
           {product.variants.length > 0 && (
             <div className="pt-1 space-y-2">
-              <p className="text-xs font-bold text-[#0F1111]">
-                {product.variants[0].type === 'size'
-                  ? lang === 'bn'
-                    ? 'সাইজ নির্বাচন করুন'
-                    : 'Select Size'
-                  : lang === 'bn'
-                  ? 'অপশন নির্বাচন করুন'
-                  : 'Select Option'}
-                :{' '}
-                <span className="font-medium text-[#565959]">{selectedVariant?.label}</span>
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#0F1111]">
+                  {product.variants[0].type === 'size'
+                    ? lang === 'bn'
+                      ? 'সাইজ নির্বাচন করুন'
+                      : 'Select Size'
+                    : lang === 'bn'
+                    ? 'অপশন নির্বাচন করুন'
+                    : 'Select Option'}
+                  :{' '}
+                  <span className="font-medium text-[#565959]">{selectedVariant?.label}</span>
+                </p>
+                {supportsSizeChart(product.categorySlug) && (
+                  <button
+                    type="button"
+                    onClick={() => setSizeChartOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0B5FD7] hover:underline cursor-pointer"
+                  >
+                    <Ruler className="w-3.5 h-3.5" />
+                    {lang === 'bn' ? 'সাইজ চার্ট' : 'Size Chart'}
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2">
                 {product.variants.map((v) => {
                   const active = selectedVariantId === v.id;
@@ -913,6 +961,72 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 <span>{lang === 'bn' ? `কল ${SITE_CONFIG.contact.phoneDisplay}` : `Call ${SITE_CONFIG.contact.phoneDisplay}`}</span>
               </a>
             </div>
+
+            {!inStock && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                  <Bell className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    {lang === 'bn'
+                      ? 'স্টক শেষ — পুনরায় স্টকে এলে জানান'
+                      : 'Out of Stock — Notify Me When Available'}
+                  </span>
+                </div>
+                {notifySaved ? (
+                  <p className="text-xs font-semibold text-emerald-700">
+                    {lang === 'bn'
+                      ? 'ধন্যবাদ! পণ্যটি স্টকে এলেই আমরা আপনাকে জানাব।'
+                      : 'You are subscribed! We will notify you once restocked.'}
+                  </p>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={notifyContact}
+                      onChange={(e) => setNotifyContact(e.target.value)}
+                      placeholder={lang === 'bn' ? 'মোবাইল নম্বর বা ইমেইল' : 'Mobile number or email'}
+                      className="flex-1 h-9 px-3 rounded-lg border border-amber-300 bg-white text-xs text-[#0F1111]"
+                    />
+                    <button
+                      type="button"
+                      disabled={notifyBusy}
+                      onClick={async () => {
+                        if (!firebaseUser) {
+                          navigate('/account');
+                          return;
+                        }
+                        setNotifyBusy(true);
+                        try {
+                          await subscribeStockNotification({
+                            productId: product.id,
+                            productSlug: product.slug || product.id,
+                            productName: product.name,
+                            contact: notifyContact,
+                          });
+                          setNotifySaved(true);
+                          showToast(
+                            lang === 'bn' ? 'স্টক অ্যালার্ট চালু হয়েছে!' : 'Restock alert saved!',
+                            'success'
+                          );
+                        } catch (err) {
+                          showToast(
+                            toCustomerSafeError(err, lang, 'অ্যালার্ট সেভ করা যায়নি।', 'Could not save alert.'),
+                            'error'
+                          );
+                        } finally {
+                          setNotifyBusy(false);
+                        }
+                      }}
+                      className="h-9 px-3.5 rounded-lg bg-[#131921] text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      {firebaseUser
+                        ? lang === 'bn' ? 'জানান' : 'Notify Me'
+                        : lang === 'bn' ? 'লগইন করুন' : 'Sign In'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {inStock && product.stock <= 5 && (
               <p className="text-xs font-bold text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2 flex items-center gap-1.5">
@@ -1206,6 +1320,11 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
         onSummaryChange={setLiveReviewSummary}
       />
 
+      {/* Product Q&A */}
+      <div className="mt-8">
+        <ProductQASection product={product} />
+      </div>
+
       {/* Related Products */}
       <section className="mt-12">
         <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] mb-4">
@@ -1219,17 +1338,16 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       </section>
 
       {/* Recently Viewed Products */}
-      {recentlyViewedProducts.length > 0 && (
-        <section className="mt-12">
-          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111] mb-4">
-            {t.pdp.recentlyViewed}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {recentlyViewedProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
-        </section>
+      <div className="mt-8">
+        <RecentlyViewedSection excludeProductId={product.id} />
+      </div>
+
+      {sizeChartOpen && (
+        <SizeChartModal
+          categorySlug={product.categorySlug}
+          lang={lang}
+          onClose={() => setSizeChartOpen(false)}
+        />
       )}
 
       {/* Mobile Sticky Bottom Buy Bar */}

@@ -11,6 +11,8 @@ import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { QuickViewModal } from './components/QuickViewModal';
 import { CompareBar } from './components/CompareBar';
 import { ToastContainer } from './components/ToastContainer';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { initAnalytics, trackPageView } from './utils/analytics';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -93,9 +95,17 @@ function safeDecodeSegment(raw: string): string {
 }
 
 const AppRouter: React.FC = () => {
-  const { pathname, customerToken, customerProfile, firebaseUser } = useStore();
+  const { pathname, customerToken, customerProfile, firebaseUser, settings } = useStore();
   const clean = pathname.replace(/\/+$/, '') || '/';
   const isAuthenticated = Boolean(firebaseUser || (customerToken && customerProfile));
+
+  React.useEffect(() => {
+    initAnalytics(settings);
+  }, [settings?.gaMeasurementId, settings?.metaPixelId]);
+
+  React.useEffect(() => {
+    trackPageView(clean);
+  }, [clean]);
   const isAuthScreen =
     (clean === '/login' || clean === '/register' || clean === '/account') && !isAuthenticated;
 
@@ -198,6 +208,7 @@ const AppRouter: React.FC = () => {
       <CartDrawer />
       <CompareBar />
       <QuickViewModal />
+      <OfflineIndicator />
       <ToastContainer />
     </div>
   );

@@ -1684,6 +1684,14 @@ export async function adminSaveStoreSettings(settings: StoreSettings): Promise<v
     isPhoneConfigured: Boolean(settings.isPhoneConfigured),
     isWhatsAppConfigured: Boolean(settings.isWhatsAppConfigured),
     isEmailVerified: Boolean(settings.isEmailVerified),
+    gaMeasurementId: String(settings.gaMeasurementId || '').trim().toUpperCase().slice(0, 24),
+    metaPixelId: String(settings.metaPixelId || '').trim().replace(/[^0-9]/g, '').slice(0, 24),
+    bkashNumber: clip(settings.bkashNumber || '', 24),
+    nagadNumber: clip(settings.nagadNumber || '', 24),
+    rocketNumber: clip(settings.rocketNumber || '', 24),
+    flashSaleTitle: clip(settings.flashSaleTitle || '', 120),
+    flashSaleTitleBn: clip(settings.flashSaleTitleBn || '', 120),
+    flashSaleEndAt: clip(settings.flashSaleEndAt || '', 40),
     updatedAt: serverTimestamp(),
   });
 

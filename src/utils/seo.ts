@@ -336,6 +336,24 @@ export function buildProductSchema(
       name: sanitizeMetaText(product.brand),
     };
   }
+  const ratingAvg = Number(product.ratingAverage || 0);
+  const reviewCnt = Number(product.reviewCount || 0);
+  if (
+    !product.isSampleData &&
+    Number.isFinite(ratingAvg) &&
+    ratingAvg >= 1 &&
+    ratingAvg <= 5 &&
+    Number.isInteger(reviewCnt) &&
+    reviewCnt > 0
+  ) {
+    schema.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: Number(ratingAvg.toFixed(1)),
+      reviewCount: reviewCnt,
+      bestRating: 5,
+      worstRating: 1,
+    };
+  }
   return schema;
 }
 
