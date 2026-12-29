@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ExternalLink,
+  Link2,
   Loader2,
+  Play,
   Plus,
   Sparkles,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
 import { ImageUploadButton } from './ImageUploadButton';
@@ -19,6 +23,7 @@ import {
 } from '../../utils/productValidation';
 import { formatPaisaAsBDT } from '../../utils/money';
 import { isValidImageUrl } from '../../utils/validation';
+import { isValidSafeHttpsUrl, parseProductVideoUrl } from '../../utils/productMedia';
 import { toCustomerSafeError } from '../../utils/authErrors';
 import { adminSaveProduct } from '../../utils/firestoreDb';
 import {
@@ -79,6 +84,10 @@ interface ProductFormState {
   seoDescription: string;
   primaryImageAlt: string;
   canonicalUrlOverride: string;
+  videoUrl: string;
+  videoTitle: string;
+  externalLinkUrl: string;
+  externalLinkLabel: string;
 }
 
 function buildInitialForm(
@@ -117,6 +126,10 @@ function buildInitialForm(
       seoDescription: '',
       primaryImageAlt: '',
       canonicalUrlOverride: '',
+      videoUrl: '',
+      videoTitle: '',
+      externalLinkUrl: '',
+      externalLinkLabel: '',
     };
   }
 
@@ -170,6 +183,10 @@ function buildInitialForm(
     seoDescription: isDup ? '' : product.seoDescription || '',
     primaryImageAlt: product.primaryImageAlt || '',
     canonicalUrlOverride: isDup ? '' : product.canonicalUrlOverride || '',
+    videoUrl: product.videoUrl || '',
+    videoTitle: product.videoTitle || '',
+    externalLinkUrl: product.externalLinkUrl || '',
+    externalLinkLabel: product.externalLinkLabel || '',
   };
 }
 
@@ -282,6 +299,10 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     (img) => img.url.trim() !== '' && !isValidImageUrl(img.url)
   );
   const prodImageUrlValid = !invalidGalleryUrls;
+  const videoUrlValid = !form.videoUrl.trim() || isValidSafeHttpsUrl(form.videoUrl);
+  const externalLinkUrlValid =
+    !form.externalLinkUrl.trim() || isValidSafeHttpsUrl(form.externalLinkUrl);
+  const parsedVideoPreview = form.videoUrl.trim() ? parseProductVideoUrl(form.videoUrl) : null;
 
   const profitPreview = calculateProductProfitPreviewPaisa({
     sellingPriceBdt: Number(form.sellingPrice || 0),
@@ -342,6 +363,26 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
         isBn
           ? 'ছবির লিংক অবশ্যই https:// অথবা /assets/ হতে হবে। Base64/data URL গ্রহণযোগ্য নয়।'
           : 'Product images must be https:// URLs or bundled /assets/ paths. Base64/data URLs are blocked.',
+        'error'
+      );
+      return;
+    }
+    if (!videoUrlValid) {
+      setSection('images');
+      showToast(
+        isBn
+          ? 'ভিডিও লিংক অবশ্যই https:// দিয়ে শুরু হতে হবে (যেমন YouTube, Vimeo বা সরাসরি MP4)।'
+          : 'Video URL must start with https:// (YouTube, Vimeo, direct MP4, etc.).',
+        'error'
+      );
+      return;
+    }
+    if (!externalLinkUrlValid) {
+      setSection('images');
+      showToast(
+        isBn
+          ? 'অতিরিক্ত লিংক অবশ্যই https:// দিয়ে শুরু হতে হবে।'
+          : 'External link URL must start with https://.',
         'error'
       );
       return;
@@ -461,6 +502,10 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
         seoDescription: form.seoDescription.trim() || undefined,
         primaryImageAlt: form.primaryImageAlt.trim() || undefined,
         canonicalUrlOverride: form.canonicalUrlOverride.trim() || undefined,
+        videoUrl: form.videoUrl.trim() || undefined,
+        videoTitle: form.videoTitle.trim() || undefined,
+        externalLinkUrl: form.externalLinkUrl.trim() || undefined,
+        externalLinkLabel: form.externalLinkLabel.trim() || undefined,
       });
 
       const isCreate = !form.id;
@@ -493,7 +538,12 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
 
   const sections: Array<{ id: EditorSection; label: string }> = [
     { id: 'basics', label: isBn ? 'মূল তথ্য ও দাম' : 'Basics & Price' },
-    { id: 'images', label: isBn ? `ছবি (${form.images.filter((i) => i.url.trim()).length}/6)` : `Images (${form.images.filter((i) => i.url.trim()).length}/6)` },
+    {
+      id: 'images',
+      label: isBn
+        ? `ছবি, ভিডিও ও লিংক (${form.images.filter((i) => i.url.trim()).length}/6${form.videoUrl.trim() ? ' +🎬' : ''})`
+        : `Media & Links (${form.images.filter((i) => i.url.trim()).length}/6${form.videoUrl.trim() ? ' +Video' : ''})`,
+    },
     { id: 'details', label: isBn ? 'বিবরণ ও ভ্যারিয়েন্ট' : 'Details & Variants' },
     { id: 'seo', label: isBn ? 'SEO ও ট্যাগ' : 'SEO & Tags' },
   ];
@@ -604,11 +654,28 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
             </div>
             <div>
               <span className="text-slate-500 block">{isBn ? 'মার্জিন' : 'Margin'}</span>
-              <span className="font-bold text-slate-900">
+              <span
+                className={`font-bold ${
+                  profitPreview.marginPercent !== null && profitPreview.marginPercent < 0
+                    ? 'text-red-700'
+                    : 'text-slate-900'
+                }`}
+              >
                 {profitPreview.marginPercent !== null ? `${profitPreview.marginPercent}%` : '—'}
               </span>
             </div>
           </div>
+
+          {profitPreview.estimatedProfitPaisa !== null && profitPreview.estimatedProfitPaisa < 0 && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-red-800">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <p className="font-semibold">
+                {isBn
+                  ? `সতর্কতা: বিক্রয় মূল্য (${formatPaisaAsBDT(profitPreview.sellingPricePaisa)}) মোট খরচের চেয়ে কম! প্রতি অর্ডারে লোকসান হবে।`
+                  : `Warning: Selling price (${formatPaisaAsBDT(profitPreview.sellingPricePaisa)}) is below total cost. This item would sell at a loss.`}
+              </p>
+            </div>
+          )}
 
           {section === 'basics' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -1120,6 +1187,165 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                     : 'Only https:// URLs or bundled /assets/ and /src/assets/ paths are allowed.'}
                 </p>
               )}
+
+              {/* Optional Product Video */}
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-[#0B5FD7] flex items-center justify-center shrink-0">
+                    <Video className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">
+                      {isBn ? 'পণ্যের ভিডিও (ঐচ্ছিক)' : 'Product Video (Optional)'}
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      {isBn
+                        ? 'YouTube, Shorts, Vimeo, সরাসরি MP4 লিংক অথবা Facebook/TikTok ভিডিও লিংক দিন।'
+                        : 'Paste a YouTube, Shorts, Vimeo, direct MP4 link, or Facebook/TikTok video URL.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {isBn ? 'ভিডিও URL (https://)' : 'Video URL (https://)'}
+                    </label>
+                    <input
+                      type="url"
+                      value={form.videoUrl}
+                      onChange={(e) => setForm((p) => ({ ...p, videoUrl: e.target.value }))}
+                      placeholder="https://www.youtube.com/watch?v=... বা https://.../demo.mp4"
+                      className={`w-full h-9 px-3 rounded-lg border text-xs bg-white ${
+                        videoUrlValid ? 'border-slate-300' : 'border-red-400 bg-red-50'
+                      }`}
+                    />
+                    {!videoUrlValid && (
+                      <p className="text-[11px] font-semibold text-red-600 mt-1">
+                        {isBn
+                          ? 'অবশ্যই https:// দিয়ে শুরু হওয়া সঠিক লিংক দিন।'
+                          : 'Enter a valid URL starting with https://.'}
+                      </p>
+                    )}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {isBn ? 'ভিডিওর শিরোনাম (ঐচ্ছিক)' : 'Video Title (Optional)'}
+                    </label>
+                    <input
+                      maxLength={120}
+                      value={form.videoTitle}
+                      onChange={(e) => setForm((p) => ({ ...p, videoTitle: e.target.value }))}
+                      placeholder={
+                        isBn
+                          ? 'যেমন: আনবক্সিং ও ব্যবহারবিধি ভিডিও'
+                          : 'e.g. Unboxing & quick demo video'
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+
+                {parsedVideoPreview && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                        <Play className="w-3.5 h-3.5 text-[#0B5FD7]" />
+                        {isBn ? 'লাইভ প্রিভিউ' : 'Live Preview'} · {parsedVideoPreview.platformLabel}
+                      </span>
+                      <a
+                        href={parsedVideoPreview.originalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#0B5FD7] hover:underline inline-flex items-center gap-1 font-semibold"
+                      >
+                        {isBn ? 'নতুন ট্যাবে খুলুন' : 'Open'}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    {(parsedVideoPreview.kind === 'youtube' || parsedVideoPreview.kind === 'vimeo') &&
+                    parsedVideoPreview.embedUrl ? (
+                      <div className="aspect-video w-full rounded-lg overflow-hidden bg-slate-900 border border-slate-200">
+                        <iframe
+                          src={parsedVideoPreview.embedUrl}
+                          title={form.videoTitle || form.name || 'Product video preview'}
+                          loading="lazy"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="w-full h-full border-0"
+                        />
+                      </div>
+                    ) : parsedVideoPreview.kind === 'direct' ? (
+                      <video
+                        src={parsedVideoPreview.originalUrl}
+                        controls
+                        preload="metadata"
+                        className="w-full max-h-64 rounded-lg bg-slate-900"
+                      />
+                    ) : (
+                      <p className="text-[11px] text-slate-600">
+                        {isBn
+                          ? `এই ${parsedVideoPreview.platformLabel} লিংকটি পণ্যের পেজে “ভিডিও দেখুন” বাটন হিসেবে দেখাবে।`
+                          : `This ${parsedVideoPreview.platformLabel} link will appear as a clean “Watch Video” button on the product page.`}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Optional External Reference / Demo Link */}
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                    <Link2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">
+                      {isBn ? 'অতিরিক্ত / রেফারেন্স লিংক (ঐচ্ছিক)' : 'Extra / Reference Link (Optional)'}
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      {isBn
+                        ? 'যেমন: সাইজ গাইড, ইউজার ম্যানুয়াল, অফিশিয়াল ব্র্যান্ড পেজ বা ডেমো লিংক।'
+                        : 'Optional link such as size guide, user manual, brand page, or demo URL.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {isBn ? 'লিংক URL (https://)' : 'Link URL (https://)'}
+                    </label>
+                    <input
+                      type="url"
+                      value={form.externalLinkUrl}
+                      onChange={(e) => setForm((p) => ({ ...p, externalLinkUrl: e.target.value }))}
+                      placeholder="https://example.com/size-guide"
+                      className={`w-full h-9 px-3 rounded-lg border text-xs bg-white ${
+                        externalLinkUrlValid ? 'border-slate-300' : 'border-red-400 bg-red-50'
+                      }`}
+                    />
+                    {!externalLinkUrlValid && (
+                      <p className="text-[11px] font-semibold text-red-600 mt-1">
+                        {isBn
+                          ? 'অবশ্যই https:// দিয়ে শুরু হতে হবে।'
+                          : 'Must start with https://.'}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {isBn ? 'বাটনের নাম (ঐচ্ছিক)' : 'Button Label (Optional)'}
+                    </label>
+                    <input
+                      maxLength={80}
+                      value={form.externalLinkLabel}
+                      onChange={(e) => setForm((p) => ({ ...p, externalLinkLabel: e.target.value }))}
+                      placeholder={isBn ? 'যেমন: সাইজ গাইড দেখুন' : 'e.g. View Size Guide'}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

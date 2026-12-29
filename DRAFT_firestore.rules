@@ -907,6 +907,170 @@ service cloud.firestore {
     }
 
     // -----------------------------------------------------------------------
+    // 14. CUSTOMER PRODUCT REVIEWS (/productReviews/{reviewId})
+    //   - Public can read/list ONLY published reviews (zero email/phone PII).
+    //   - Verified Delivered buyers publish immediately (verifiedPurchase == true
+    //     cross-checked against live /orders/{orderId} owned by request.auth.uid).
+    //   - Other verified signed-in users submit status == 'pending' for Admin review.
+    //   - Deterministic ID 'rev_{productId}_{uid}' prevents duplicate review spam.
+    //   - Helpful votes enforce 1-per-user via subcollection + atomic +1 check.
+    // -----------------------------------------------------------------------
+    function isValidReviewImageUrl(url) {
+      return url is string &&
+        url.size() >= 8 &&
+        url.size() <= 500 &&
+        !url.matches('.*\\.\\..*') &&
+        url.matches('^https://.*');
+    }
+
+    function isValidReviewImages(data) {
+      return !('images' in data) || (
+        data.images is list &&
+        data.images.size() <= 4 &&
+        (data.images.size() < 1 || isValidReviewImageUrl(data.images[0])) &&
+        (data.images.size() < 2 || isValidReviewImageUrl(data.images[1])) &&
+        (data.images.size() < 3 || isValidReviewImageUrl(data.images[2])) &&
+        (data.images.size() < 4 || isValidReviewImageUrl(data.images[3]))
+      );
+    }
+
+    function isValidVerifiedOrderForReview(orderId, ownerUid) {
+      let orderPath = /databases/$(database)/documents/orders/$(orderId);
+      return orderId is string &&
+        isValidId(orderId) &&
+        exists(orderPath) &&
+        get(orderPath).data.ownerId == ownerUid &&
+        get(orderPath).data.status == 'Delivered';
+    }
+
+    function isValidProductReviewCreate(data, reviewId) {
+      return isValidId(reviewId) &&
+        data.keys().hasAll([
+          'id', 'productId', 'productSlug', 'productName', 'ownerId',
+          'reviewerName', 'rating', 'comment', 'verifiedPurchase',
+          'status', 'helpfulCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'productId', 'productSlug', 'productName', 'ownerId',
+          'reviewerName', 'rating', 'title', 'comment', 'images',
+          'variantLabel', 'orderId', 'orderNumber', 'verifiedPurchase',
+          'status', 'helpfulCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == reviewId &&
+        data.productId is string &&
+        data.productId.size() >= 1 &&
+        data.productId.size() <= 80 &&
+        isValidId(data.productId) &&
+        exists(/databases/$(database)/documents/products/$(data.productId)) &&
+        data.id == 'rev_' + data.productId + '_' + request.auth.uid &&
+        data.productSlug is string && data.productSlug.size() >= 1 && data.productSlug.size() <= 140 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 180 &&
+        data.ownerId == request.auth.uid &&
+        data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 80 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 120)) &&
+        data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 1200 &&
+        isValidReviewImages(data) &&
+        (!('variantLabel' in data) || (data.variantLabel is string && data.variantLabel.size() <= 80)) &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 105)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.verifiedPurchase is bool &&
+        data.helpfulCount == 0 &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time &&
+        (
+          (data.verifiedPurchase == true &&
+            data.status == 'published' &&
+            'orderId' in data &&
+            isValidVerifiedOrderForReview(data.orderId, request.auth.uid)) ||
+          (data.verifiedPurchase == false &&
+            data.status == 'pending' &&
+            !('orderId' in data))
+        );
+    }
+
+    function isValidOwnerReviewUpdate(data) {
+      return data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 120)) &&
+        data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 1200 &&
+        isValidReviewImages(data) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminReviewUpdate(data) {
+      return data.status in ['published', 'pending', 'hidden'] &&
+        (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 600)) &&
+        (!('adminRepliedAt' in data) || (data.adminRepliedAt is string && data.adminRepliedAt.size() <= 40)) &&
+        isNonNegNumber(data.helpfulCount, 1000000) &&
+        data.updatedAt == request.time;
+    }
+
+    match /productReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        existing().status == 'published' ||
+        isAdmin() ||
+        (isVerified() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if resource.data.status == 'published' ||
+        isAdmin() ||
+        (isVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(reviewId) &&
+        !exists(/databases/$(database)/documents/productReviews/$(reviewId)) &&
+        isValidProductReviewCreate(incoming(), reviewId);
+      allow update: if isValidId(reviewId) && (
+        (isAdmin() &&
+          isValidAdminReviewUpdate(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().productId == existing().productId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().verifiedPurchase == existing().verifiedPurchase &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'adminReply', 'adminRepliedAt', 'helpfulCount', 'updatedAt'
+          ])) ||
+        (isVerified() &&
+          existing().ownerId == request.auth.uid &&
+          isValidOwnerReviewUpdate(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().productId == existing().productId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().verifiedPurchase == existing().verifiedPurchase &&
+          incoming().status == existing().status &&
+          incoming().helpfulCount == existing().helpfulCount &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'rating', 'title', 'comment', 'images', 'updatedAt'
+          ])) ||
+        (isVerified() &&
+          existing().status == 'published' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount']) &&
+          incoming().helpfulCount == existing().helpfulCount + 1 &&
+          !exists(/databases/$(database)/documents/productReviews/$(reviewId)/helpfulVotes/$(request.auth.uid)) &&
+          existsAfter(/databases/$(database)/documents/productReviews/$(reviewId)/helpfulVotes/$(request.auth.uid)))
+      );
+      allow delete: if isValidId(reviewId) && (
+        isAdmin() || (isVerified() && existing().ownerId == request.auth.uid)
+      );
+
+      match /helpfulVotes/{voterId} {
+        allow get: if isVerified() && isValidId(reviewId) && voterId == request.auth.uid;
+        allow list: if false;
+        allow create: if isVerified() &&
+          isValidId(reviewId) &&
+          voterId == request.auth.uid &&
+          !exists(/databases/$(database)/documents/productReviews/$(reviewId)/helpfulVotes/$(voterId)) &&
+          incoming().keys().hasAll(['voterId', 'createdAt']) &&
+          incoming().keys().hasOnly(['voterId', 'createdAt']) &&
+          incoming().voterId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/productReviews/$(reviewId)).data.helpfulCount ==
+            get(/databases/$(database)/documents/productReviews/$(reviewId)).data.helpfulCount + 1;
+        allow update, delete: if false;
+      }
+    }
+
+    // -----------------------------------------------------------------------
     // OPTIONAL FUTURE PROPOSAL (COMMENTED OUT): /orderPrivateNotes/{orderId}
     // Keep internal staff/supplier notes isolated from customer-readable orders.
     //

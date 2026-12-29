@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Eye, Heart, Scale, ShoppingCart } from 'lucide-react';
 import type { PublicProduct } from '../types/commerce';
 import { ProductVisual } from './ProductVisual';
+import { StarRating } from './StarRating';
 import { toggleCompareProduct, useCompareIds } from './CompareBar';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -231,6 +232,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             {product.name}
           </a>
         </h3>
+
+        {((product.reviewCount || 0) > 0 || (product.orderCount || 0) > 0) && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] mb-2 tabular-nums">
+            {(product.reviewCount || 0) > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <StarRating value={product.ratingAverage || 0} size="xs" />
+                <span className="font-bold text-[#0F172A]">
+                  {(product.ratingAverage || 0).toFixed(1)}
+                </span>
+                <span className="text-[#64748B]">({product.reviewCount})</span>
+              </span>
+            )}
+            {(product.orderCount || 0) > 0 && (
+              <span className="text-[#0B5FD7] font-semibold">
+                {lang === 'bn' ? `${product.orderCount}টি অর্ডার` : `${product.orderCount} sold`}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-auto space-y-2.5">
           <div>

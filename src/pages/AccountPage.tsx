@@ -14,6 +14,7 @@ import {
   Package,
   Phone,
   ShieldCheck,
+  Star,
   Trash2,
   Truck,
   User,
@@ -1111,15 +1112,27 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                             <p className="font-bold text-[#131921]">
                               {lang === 'bn' ? 'পণ্যসমূহ' : 'Items'}
                             </p>
-                            <ul className="space-y-1 text-[#374151]">
+                            <ul className="space-y-1.5 text-[#374151]">
                               {order.items.map((it, idx) => (
-                                <li key={`${it.productId}-${idx}`} className="flex justify-between gap-2">
+                                <li key={`${it.productId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2">
                                   <span>
                                     {it.name} {it.variantLabel ? `(${it.variantLabel})` : ''} × {it.quantity}
                                   </span>
-                                  <span className="font-semibold tabular-nums shrink-0">
-                                    {formatBDT(it.lineTotal)}
-                                  </span>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="font-semibold tabular-nums">
+                                      {formatBDT(it.lineTotal)}
+                                    </span>
+                                    {order.status === 'Delivered' && it.productId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => navigate(`/product/${it.productId}?review=1`)}
+                                        className="h-6 px-2 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Star className="w-3 h-3 fill-[#F59E0B] text-[#B45309]" />
+                                        <span>{lang === 'bn' ? 'রিভিউ দিন' : 'Review'}</span>
+                                      </button>
+                                    )}
+                                  </div>
                                 </li>
                               ))}
                             </ul>

@@ -31,6 +31,7 @@ import {
 import { adminSaveProduct, adminSaveProductSupplierMapping } from '../../utils/firestoreDb';
 import { bdtToPaisa } from '../../utils/money';
 import { suggestProductCategory } from '../../utils/autoCategorizer';
+import { buildDropbazarDraftProduct } from '../../utils/dropbazarImport';
 import { toCustomerSafeError } from '../../utils/authErrors';
 
 interface DropbazarIntegrationPanelProps {
@@ -250,76 +251,17 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
   const handleImportAsDraft = async (dp: DropbazarProductDto) => {
     setBusyProductId(dp.id);
     try {
-      const slugBase = dp.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 60) || `dropbazar-${dp.id}`;
-      const sellingPrice = Math.max(
-        Math.round(dp.suggested_price || dp.price * 1.25),
-        Math.round(dp.price)
-      );
-      const uniqueGalleryUrls: string[] = [];
-      for (const rawUrl of [dp.thumbnail, ...(dp.images || [])]) {
-        if (typeof rawUrl !== 'string') continue;
-        const clean = rawUrl.trim();
-        if (!clean.startsWith('https://')) continue;
-        if (!uniqueGalleryUrls.includes(clean)) uniqueGalleryUrls.push(clean);
-        if (uniqueGalleryUrls.length >= 6) break;
-      }
-
-      const autoCat = suggestProductCategory({
-        name: dp.title,
-        description: dp.description,
-        sourceCategoryNames: (dp.categories || []).map((c) => c.name).filter(Boolean),
-        categories: storeCategories,
-      });
-
-      const newId = `db-${dp.id}`;
-      const nowIso = new Date().toISOString();
-      const draftProduct: AdminProduct = {
-        id: newId,
-        sku: `DB-${dp.id}`,
-        slug: `${slugBase}-${dp.id}`,
-        name: dp.title.slice(0, 180),
-        categorySlug: autoCat.categorySlug,
-        categoryName: autoCat.categoryName,
-        subcategory: autoCat.subcategory || dp.categories?.[0]?.name || 'Imported',
-        brand: 'BazarMart BD',
-        description: (dp.description || dp.title).slice(0, 1500),
-        features: ['Nationwide Cash on Delivery available across Bangladesh'],
-        specs: [],
-        sellingPrice,
-        supplierCost: Math.round(dp.price),
-        applicableExpenses: 0,
-        supplierSku: String(dp.id),
-        supplierSource: 'dropbazarbd',
-        stock: dp.stock ? 20 : 0,
-        images: uniqueGalleryUrls.map((url) => ({ url, alt: dp.title.slice(0, 120) })),
-        variants: (dp.variants || []).slice(0, 16).map((v, idx) => ({
-          id: `dbv-${dp.id}-${v.id ?? idx}`,
-          label: String(v.size || v.label || v.attribute || `Option ${idx + 1}`).slice(0, 40),
-          type: v.size ? 'size' : 'edition',
-          value: String(v.size || v.label || v.attribute || v.id || idx).slice(0, 40),
-          active: v.stock !== false && v.stock !== 0,
-        })),
-        tags: ['new'],
-        deliveryEstimateDhaka: '1–2 working days',
-        deliveryEstimateOutside: '3–5 working days',
-        returnWindowDays: 7,
-        isSampleData: false,
-        isArchived: true,
-        status: 'draft',
-        availability: dp.stock ? 'in_stock' : 'out_of_stock',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
+      const { product: draftProduct, assignedCategoryName, assignedCategoryNameBn } =
+        buildDropbazarDraftProduct(dp, {
+          categories: storeCategories,
+          targetCategorySlug: '__auto__',
+        });
 
       await adminSaveProduct(draftProduct);
       let mappingSaved = true;
       try {
         await adminSaveProductSupplierMapping({
-          localProductId: newId,
+          localProductId: draftProduct.id,
           primarySupplierId: 'dropbazarbd',
           externalProductId: String(dp.id),
           externalSku: `DB-${dp.id}`,
@@ -341,11 +283,11 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
       showToast(
         lang === 'bn'
           ? mappingSaved
-            ? `"${dp.title}" → "${autoCat.categoryNameBn || autoCat.categoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে সেভ হয়েছে! Products → Archived থেকে রিভিউ করে Active করুন।`
-            : `"${dp.title}" → "${autoCat.categoryNameBn || autoCat.categoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে সেভ হয়েছে (Products → Archived)। আলাদা ম্যাপিং টেবিলে সেভ করতে আপডেটেড Firestore rules ডিপ্লয় প্রয়োজন।`
+            ? `"${dp.title}" → "${assignedCategoryNameBn || assignedCategoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে সেভ হয়েছে! Products → Archived থেকে রিভিউ করে Active করুন।`
+            : `"${dp.title}" → "${assignedCategoryNameBn || assignedCategoryName}" ক্যাটাগরিতে ড্রাফট হিসেবে সেভ হয়েছে (Products → Archived)। আলাদা ম্যাপিং টেবিলে সেভ করতে আপডেটেড Firestore rules ডিপ্লয় প্রয়োজন।`
           : mappingSaved
-            ? `Imported "${dp.title}" into "${autoCat.categoryName}" as Draft! Open Products → Archived to review & publish.`
-            : `Imported "${dp.title}" into "${autoCat.categoryName}" as Draft (Products → Archived). Supplier cost & SKU were saved; separate mapping requires updated Firestore rules.`,
+            ? `Imported "${dp.title}" into "${assignedCategoryName}" as Draft! Open Products → Archived to review & publish.`
+            : `Imported "${dp.title}" into "${assignedCategoryName}" as Draft (Products → Archived). Supplier cost & SKU were saved; separate mapping requires updated Firestore rules.`,
         'success'
       );
       onDataChanged();

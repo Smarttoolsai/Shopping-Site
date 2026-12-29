@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Filter, Search, SlidersHorizontal, Snowflake, Sparkles, Tag, X } from 'lucide-react';
+import { ArrowRight, Filter, Search, SlidersHorizontal, Snowflake, Sparkles, Tag, X } from 'lucide-react';
 import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { buildCanonicalUrl, buildCategorySeo, DEFAULT_OG_IMAGE_PATH, toAbsoluteUrl } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
@@ -258,6 +258,58 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
   const hasActiveFilters = Boolean(
     activeQuery.trim() || minPrice || maxPrice || inStockOnly || effectiveCatSlug || initialTag
   );
+
+  const categoryProductCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      counts.set(p.categorySlug, (counts.get(p.categorySlug) || 0) + 1);
+    }
+    return counts;
+  }, [products]);
+
+  const matchedCategorySlug = useMemo(() => {
+    if (effectiveCatSlug) return effectiveCatSlug;
+    if (mode !== 'search' || filteredProducts.length === 0) return '';
+    const freq = new Map<string, number>();
+    for (const p of filteredProducts.slice(0, 12)) {
+      freq.set(p.categorySlug, (freq.get(p.categorySlug) || 0) + 1);
+    }
+    let bestSlug = '';
+    let bestCount = 0;
+    for (const [slug, count] of freq.entries()) {
+      if (count > bestCount) {
+        bestSlug = slug;
+        bestCount = count;
+      }
+    }
+    return bestSlug;
+  }, [effectiveCatSlug, mode, filteredProducts]);
+
+  const matchedCategory = useMemo(
+    () => (matchedCategorySlug ? categories.find((c) => c.slug === matchedCategorySlug) : undefined),
+    [categories, matchedCategorySlug]
+  );
+
+  const moreFromCategoryProducts = useMemo(() => {
+    if (mode !== 'search' || !matchedCategorySlug) return [];
+    const shownIds = new Set(visibleProducts.map((p) => p.id));
+    return products
+      .filter((p) => p.categorySlug === matchedCategorySlug && !shownIds.has(p.id))
+      .slice(0, 4);
+  }, [mode, matchedCategorySlug, visibleProducts, products]);
+
+  const exploreCategoriesGrid = useMemo(() => {
+    if (mode !== 'search' && mode !== 'category') return [];
+    return categories
+      .filter((c) => !c.isArchived && c.slug !== matchedCategorySlug)
+      .map((c) => ({ cat: c, count: categoryProductCounts.get(c.slug) || 0 }))
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        if (Boolean(b.cat.featured) !== Boolean(a.cat.featured)) return b.cat.featured ? 1 : -1;
+        return (a.cat.displayOrder ?? 999) - (b.cat.displayOrder ?? 999);
+      })
+      .slice(0, 8);
+  }, [mode, categories, matchedCategorySlug, categoryProductCounts]);
 
   const clearFilters = () => {
     setLocalQuery('');
@@ -1108,6 +1160,109 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
           )}
         </section>
       </div>
+
+      {/* Discovery Section: More from Matched Category + Amazon-style Other Categories Grid */}
+      {(mode === 'search' || mode === 'category') &&
+        (moreFromCategoryProducts.length > 0 || exploreCategoriesGrid.length > 0) && (
+          <div className="mt-12 pt-8 border-t border-[#E2E8F0] space-y-10">
+            {moreFromCategoryProducts.length > 0 && matchedCategory && (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#0B5FD7]">
+                      {lang === 'bn' ? 'একই ক্যাটাগরির আরও পণ্য' : 'Matched Category Picks'}
+                    </p>
+                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C]">
+                      {lang === 'bn'
+                        ? `${getCategoryTitle(matchedCategory, lang)} থেকে আরও দেখুন`
+                        : `More from ${getCategoryTitle(matchedCategory, lang)}`}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/category/${matchedCategory.slug}`)}
+                    className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[#0B5FD7] hover:underline cursor-pointer"
+                  >
+                    <span>{lang === 'bn' ? 'সব পণ্য দেখুন' : 'View all in category'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                  {moreFromCategoryProducts.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {exploreCategoriesGrid.length > 0 && (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
+                      {lang === 'bn' ? 'আরও খুঁজুন' : 'Keep Exploring'}
+                    </p>
+                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C]">
+                      {lang === 'bn' ? 'অন্যান্য ক্যাটাগরি দেখুন' : 'Explore Other Categories'}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/categories')}
+                    className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[#0B5FD7] hover:underline cursor-pointer"
+                  >
+                    <span>{lang === 'bn' ? 'সব ক্যাটাগরি' : 'All Categories'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                  {exploreCategoriesGrid.map(({ cat, count }) => {
+                    const catTitle = getCategoryTitle(cat, lang);
+                    const catSubtitle = getCategoryBannerSubtitle(cat, lang) || getCategoryGroup(cat, lang);
+                    return (
+                      <button
+                        key={cat.slug}
+                        type="button"
+                        onClick={() => navigate(`/category/${cat.slug}`)}
+                        className="group text-left bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#60A5FA] shadow-[0_2px_10px_rgba(7,22,46,0.04)] hover:shadow-[0_12px_28px_rgba(11,45,92,0.1)] transition-all duration-200 overflow-hidden flex flex-col hover:-translate-y-0.5 cursor-pointer"
+                      >
+                        <div className="relative aspect-[16/10] w-full overflow-hidden">
+                          <CategoryVisual
+                            slug={cat.slug}
+                            title={catTitle}
+                            imageUrl={cat.imageUrl}
+                            parentGroup={getCategoryGroup(cat, lang)}
+                            className="w-full h-full"
+                          />
+                          {count > 0 && (
+                            <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-white/95 text-[#0B192C] text-[10px] font-extrabold shadow-sm tabular-nums">
+                              {lang === 'bn' ? `${count}টি পণ্য` : `${count} items`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-3 sm:p-3.5 flex flex-col flex-1 gap-1">
+                          <h3 className="font-display text-sm font-bold text-[#0B192C] group-hover:text-[#0B5FD7] transition-colors line-clamp-1">
+                            {catTitle}
+                          </h3>
+                          {catSubtitle && (
+                            <p className="text-[11px] text-[#64748B] line-clamp-1">
+                              {catSubtitle}
+                            </p>
+                          )}
+                          <span className="mt-auto pt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0B5FD7]">
+                            <span>{lang === 'bn' ? 'এখনই দেখুন' : 'Shop now'}</span>
+                            <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
     </main>
   );
 };

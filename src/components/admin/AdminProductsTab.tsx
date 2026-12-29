@@ -13,6 +13,7 @@ import {
   Loader2,
   Maximize2,
   Pencil,
+  Plug,
   Plus,
   RotateCcw,
   Search,
@@ -25,6 +26,7 @@ import { ProductVisual } from '../ProductVisual';
 import { PaginationBar } from '../PaginationBar';
 import { AdminProductEditorDrawer } from './AdminProductEditorDrawer';
 import { AdminProductImportModal } from './AdminProductImportModal';
+import { SupplierProductSearchModal } from './SupplierProductSearchModal';
 import { ProductDetailDrawer, ProductImageLightbox } from './AdminProductMediaModals';
 import {
   adminDeleteProduct,
@@ -137,6 +139,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
     defaultCategorySlug?: string;
   } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [supplierSearchTargetCat, setSupplierSearchTargetCat] = useState<string | null>(null);
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const [lightboxState, setLightboxState] = useState<{
     productId: string;
@@ -194,7 +197,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
   // Keyboard shortcut: "/" focuses search input when no modal is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || editorState || importOpen || detailProductId || lightboxState) return;
+      if (e.key !== '/' || editorState || importOpen || supplierSearchTargetCat !== null || detailProductId || lightboxState) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
@@ -205,7 +208,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editorState, importOpen, detailProductId, lightboxState]);
+  }, [editorState, importOpen, supplierSearchTargetCat, detailProductId, lightboxState]);
 
   // KPI Metrics
   const kpis = useMemo(() => {
@@ -1195,6 +1198,16 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
           </button>
           <button
             type="button"
+            onClick={() =>
+              setSupplierSearchTargetCat(catFilter !== 'all' ? catFilter : '__auto__')
+            }
+            className="h-9 px-3.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-bold text-[#0B5FD7] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Plug className="w-3.5 h-3.5" />
+            <span>{isBn ? 'সাপ্লায়ার থেকে খুঁজুন' : 'Search Suppliers'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setImportOpen(true)}
             className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -1715,20 +1728,30 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
                       ) : null}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditorState({
-                        mode: 'create',
-                        product: null,
-                        defaultCategorySlug: group.slug,
-                      })
-                    }
-                    className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>{isBn ? 'এই ক্যাটাগরিতে যোগ' : 'Add here'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSupplierSearchTargetCat(group.slug)}
+                      className="h-7 px-2.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[11px] font-semibold text-[#0B5FD7] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plug className="w-3 h-3" />
+                      <span>{isBn ? 'সাপ্লায়ার খুঁজুন' : 'From Supplier'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditorState({
+                          mode: 'create',
+                          product: null,
+                          defaultCategorySlug: group.slug,
+                        })
+                      }
+                      className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{isBn ? 'এই ক্যাটাগরিতে যোগ' : 'Add here'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {!collapsed && (
@@ -1836,6 +1859,20 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
           lang={lang}
           onClose={() => setImportOpen(false)}
           onImported={onRefreshAll}
+          showToast={showToast}
+        />
+      )}
+
+      {/* Supplier Platform Live Search & Import Modal */}
+      {supplierSearchTargetCat !== null && (
+        <SupplierProductSearchModal
+          categories={categories}
+          existingProducts={products}
+          defaultTargetCategorySlug={supplierSearchTargetCat}
+          lang={lang}
+          onClose={() => setSupplierSearchTargetCat(null)}
+          onImported={onRefreshAll}
+          onEditProduct={(p) => setEditorState({ mode: 'edit', product: p })}
           showToast={showToast}
         />
       )}

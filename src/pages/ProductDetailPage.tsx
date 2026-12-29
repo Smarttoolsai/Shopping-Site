@@ -3,17 +3,20 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Flame,
   Heart,
   Maximize2,
   Minus,
   Phone,
+  Play,
   Plus,
   RefreshCcw,
   Share2,
   ShoppingCart,
   Tag,
   Truck,
+  Video,
   X,
   ZoomIn,
   ZoomOut,
@@ -23,12 +26,15 @@ import { buildCanonicalUrl, buildProductSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
 import { ProductCard } from '../components/ProductCard';
+import { StarRating } from '../components/StarRating';
+import { ProductReviewsSection } from '../components/ProductReviewsSection';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { lookupCouponByCode } from '../utils/firestoreDb';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import { evaluateCoupon } from '../utils/coupons';
-import type { CouponItem } from '../types/commerce';
+import { parseProductVideoUrl, sanitizeSafeHttpsUrl } from '../utils/productMedia';
+import type { CouponItem, RatingSummary } from '../types/commerce';
 
 function getTouchDistance(touches: React.TouchList): number {
   const dx = touches[0].clientX - touches[1].clientX;
@@ -50,9 +56,11 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     appliedCouponCode,
     setAppliedCouponCode,
     clearCoupon,
+    searchParams,
     showToast,
   } = useStore();
   const { t, lang } = useLanguage();
+  const autoOpenReview = searchParams.get('review') === '1';
 
   const product = products.find((p) => p.slug === slug || p.id === slug);
 
@@ -86,6 +94,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   });
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'description' | 'specs' | 'delivery' | 'returns'>('description');
+  const [liveReviewSummary, setLiveReviewSummary] = useState<RatingSummary | null>(null);
 
   // Coupon state on PDP (caches definition per code to avoid Firestore reads on every qty click)
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
@@ -105,9 +114,16 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     setZoomLevel(1);
     setPan({ x: 0, y: 0 });
     setQuantity(1);
+    setLiveReviewSummary(null);
     if (product) {
       setSelectedVariantId(product.variants[0]?.id);
       recordProductView(product.id);
+    }
+    if (autoOpenReview) {
+      window.setTimeout(() => {
+        const el = document.getElementById('product-reviews');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 280);
     }
   }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -232,6 +248,14 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const lineSubtotal = product.sellingPrice * quantity;
   const discountedPreview = couponInfo ? Math.max(0, lineSubtotal - couponInfo.discountAmount) : lineSubtotal;
   const productWhatsAppHref = buildProductWhatsAppUrl(product);
+  const parsedVideo = parseProductVideoUrl(product.videoUrl);
+  const safeExternalLinkUrl = sanitizeSafeHttpsUrl(product.externalLinkUrl);
+  const externalLinkLabel =
+    product.externalLinkLabel?.trim() ||
+    (lang === 'bn' ? 'অতিরিক্ত তথ্য / লিংক দেখুন' : 'View More Info');
+  const displayedRatingAvg = liveReviewSummary ? liveReviewSummary.average : Number(product.ratingAverage || 0);
+  const displayedReviewCount = liveReviewSummary ? liveReviewSummary.total : Number(product.reviewCount || 0);
+  const displayedOrderCount = Math.max(0, Number(product.orderCount || 0));
 
   const resetZoom = () => {
     setZoomLevel(1);
@@ -556,27 +580,43 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             </div>
           </div>
 
-          {/* Thumbnails */}
-          {images.length > 1 && (
+          {/* Thumbnails + Video Jump Button */}
+          {(images.length > 1 || parsedVideo) && (
             <div className="flex items-center gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-              {images.map((img, idx) => (
+              {images.length > 1 &&
+                images.map((img, idx) => (
+                  <button
+                    key={`${img.caption}-${idx}`}
+                    type="button"
+                    aria-label={`View thumbnail ${idx + 1}: ${img.caption || product.name}`}
+                    onClick={() => {
+                      setActiveImageIdx(idx);
+                      resetZoom();
+                    }}
+                    className={`w-24 aspect-[4/3] rounded-xl overflow-hidden border-2 shrink-0 transition-all btn-press ${
+                      idx === activeImageIdx
+                        ? 'border-[#FF9900] shadow-md ring-2 ring-[#FF9900]/25'
+                        : 'border-[#D5D9D9] hover:border-[#F3A847]'
+                    }`}
+                  >
+                    <ProductVisual image={img} alt={img.alt || product.name} className="w-full h-full" />
+                  </button>
+                ))}
+              {parsedVideo && (
                 <button
-                  key={`${img.caption}-${idx}`}
                   type="button"
-                  aria-label={`View thumbnail ${idx + 1}: ${img.caption || product.name}`}
                   onClick={() => {
-                    setActiveImageIdx(idx);
-                    resetZoom();
+                    const el = document.getElementById('pdp-product-video');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }}
-                  className={`w-24 aspect-[4/3] rounded-xl overflow-hidden border-2 shrink-0 transition-all btn-press ${
-                    idx === activeImageIdx
-                      ? 'border-[#FF9900] shadow-md ring-2 ring-[#FF9900]/25'
-                      : 'border-[#D5D9D9] hover:border-[#F3A847]'
-                  }`}
+                  className="w-24 aspect-[4/3] rounded-xl border-2 border-[#0B5FD7]/40 bg-gradient-to-br from-[#07162E] to-[#1E3A8A] text-white shrink-0 flex flex-col items-center justify-center gap-1 hover:border-[#0B5FD7] shadow-sm transition-all btn-press cursor-pointer"
                 >
-                  <ProductVisual image={img} alt={img.alt || product.name} className="w-full h-full" />
+                  <Play className="w-5 h-5 fill-current text-[#FFD24C]" />
+                  <span className="text-[10px] font-bold leading-none">
+                    {lang === 'bn' ? 'ভিডিও দেখুন' : 'Watch Video'}
+                  </span>
                 </button>
-              ))}
+              )}
             </div>
           )}
         </section>
@@ -603,6 +643,33 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-[#0F1111] leading-tight text-balance">
               {product.name}
             </h1>
+            {(displayedReviewCount > 0 || displayedOrderCount > 0) && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                {displayedReviewCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById('product-reviews');
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="inline-flex items-center gap-1.5 hover:underline cursor-pointer"
+                  >
+                    <StarRating value={displayedRatingAvg} size="sm" />
+                    <span className="font-extrabold text-[#0F1111] tabular-nums">
+                      {displayedRatingAvg.toFixed(1)}
+                    </span>
+                    <span className="text-[#007185] font-semibold tabular-nums">
+                      ({lang === 'bn' ? `${displayedReviewCount}টি রিভিউ` : `${displayedReviewCount} ${displayedReviewCount === 1 ? 'review' : 'reviews'}`})
+                    </span>
+                  </button>
+                )}
+                {displayedOrderCount > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] font-bold tabular-nums">
+                    {lang === 'bn' ? `${displayedOrderCount} বার অর্ডার হয়েছে` : `${displayedOrderCount} orders`}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Price Block (Amazon-style deal callout) */}
@@ -909,6 +976,18 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 <span>{lang === 'bn' ? 'শেয়ার' : 'Share'}</span>
               </button>
             </div>
+
+            {safeExternalLinkUrl && (
+              <a
+                href={safeExternalLinkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-9 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors btn-press"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{externalLinkLabel}</span>
+              </a>
+            )}
           </div>
 
           {/* Delivery & Return Info */}
@@ -941,6 +1020,74 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           </div>
         </section>
       </div>
+
+      {/* Optional Product Video Showcase */}
+      {parsedVideo && (
+        <section
+          id="pdp-product-video"
+          className="mt-8 bg-white rounded-2xl border border-[#D5D9D9] p-5 sm:p-6 shadow-sm space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#0B5FD7] flex items-center justify-center shrink-0">
+                <Video className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-[#0F1111]">
+                  {product.videoTitle || (lang === 'bn' ? 'পণ্যের ভিডিও' : 'Product Video')}
+                </h2>
+                <p className="text-xs text-[#565959]">{parsedVideo.platformLabel}</p>
+              </div>
+            </div>
+            <a
+              href={parsedVideo.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-8 px-3 rounded-lg border border-[#CBD5E1] hover:border-[#0B5FD7] text-xs font-semibold text-[#0F1111] hover:text-[#0B5FD7] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>{lang === 'bn' ? 'নতুন ট্যাবে খুলুন' : 'Open Video'}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          {(parsedVideo.kind === 'youtube' || parsedVideo.kind === 'vimeo') && parsedVideo.embedUrl ? (
+            <div className="max-w-3xl aspect-video w-full rounded-xl overflow-hidden bg-slate-950 border border-[#E2E8F0]">
+              <iframe
+                src={parsedVideo.embedUrl}
+                title={product.videoTitle || product.name}
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
+            </div>
+          ) : parsedVideo.kind === 'direct' ? (
+            <video
+              src={parsedVideo.originalUrl}
+              controls
+              preload="metadata"
+              className="max-w-3xl w-full max-h-[480px] rounded-xl bg-slate-950 border border-[#E2E8F0]"
+            />
+          ) : (
+            <div className="max-w-2xl rounded-xl border border-[#BFDBFE] bg-[#F8FAFC] p-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[#334155]">
+                {lang === 'bn'
+                  ? `এই ভিডিওটি ${parsedVideo.platformLabel}-এ সরাসরি দেখতে নিচের বাটনে ক্লিক করুন।`
+                  : `Watch this product video directly on ${parsedVideo.platformLabel}.`}
+              </p>
+              <a
+                href={parsedVideo.originalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 px-4 rounded-xl bg-[#0B5FD7] hover:bg-[#084BB0] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors btn-press"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>{lang === 'bn' ? 'ভিডিও দেখুন' : 'Watch Video'}</span>
+              </a>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Tabbed Detail Sections */}
       <section className="mt-10 bg-white rounded-2xl border border-[#D5D9D9] overflow-hidden shadow-sm">
@@ -1051,6 +1198,13 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           )}
         </div>
       </section>
+
+      {/* Customer Reviews & Ratings (Amazon / Daraz-grade) */}
+      <ProductReviewsSection
+        product={product}
+        autoOpenForm={autoOpenReview}
+        onSummaryChange={setLiveReviewSummary}
+      />
 
       {/* Related Products */}
       <section className="mt-12">

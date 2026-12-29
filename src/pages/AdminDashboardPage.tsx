@@ -30,6 +30,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Star,
   Tag,
   Trash2,
   Upload,
@@ -53,6 +54,7 @@ import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminProductsTab, type ProductsInitialIntent } from '../components/admin/AdminProductsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
+import { AdminReviewsTab } from '../components/admin/AdminReviewsTab';
 import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
@@ -113,6 +115,7 @@ type AdminTab =
   | 'appearance'
   | 'merchandising'
   | 'customers'
+  | 'reviews'
   | 'messages'
   | 'inventory'
   | 'supplier'
@@ -1177,6 +1180,7 @@ export const AdminDashboardPage: React.FC = () => {
       title: lang === 'bn' ? 'গ্রাহক ও অপারেশন' : 'Customers & Ops',
       items: [
         { id: 'customers', label: lang === 'bn' ? 'গ্রাহক' : 'Customers', icon: Users },
+        { id: 'reviews', label: lang === 'bn' ? 'রিভিউ ও রেটিং' : 'Reviews & Ratings', icon: Star },
         { id: 'messages', label: t.admin.tabContacts, icon: Mail, badge: contacts.length },
         { id: 'supplier', label: lang === 'bn' ? 'সাপ্লায়ার ও ম্যাপিং' : 'Suppliers & Mapping', icon: Plug },
       ],
@@ -2438,6 +2442,15 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'reviews' && (
+            <AdminReviewsTab
+              lang={lang}
+              showToast={showToast}
+              onSyncedProducts={loadAdminData}
+              onOpenProductPage={(slug) => navigate(`/product/${slug}`)}
+            />
           )}
 
           {tab === 'messages' && (

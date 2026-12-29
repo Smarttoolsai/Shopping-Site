@@ -106,6 +106,45 @@ export interface PublicProduct {
   seoDescription?: string;
   canonicalUrlOverride?: string;
   primaryImageAlt?: string;
+  videoUrl?: string;
+  videoTitle?: string;
+  externalLinkUrl?: string;
+  externalLinkLabel?: string;
+  orderCount?: number;
+  ratingAverage?: number;
+  reviewCount?: number;
+  ratingBreakdown?: Record<'1' | '2' | '3' | '4' | '5', number>;
+}
+
+export type ProductReviewStatus = 'published' | 'pending' | 'hidden';
+
+export interface RatingSummary {
+  average: number;
+  total: number;
+  breakdown: Record<'1' | '2' | '3' | '4' | '5', number>;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  ownerId: string;
+  reviewerName: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  images: string[];
+  variantLabel?: string;
+  orderId?: string;
+  orderNumber?: string;
+  verifiedPurchase: boolean;
+  status: ProductReviewStatus;
+  helpfulCount: number;
+  adminReply?: string;
+  adminRepliedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type KnownSupplierSource =

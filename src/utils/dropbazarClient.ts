@@ -189,6 +189,10 @@ export const dropbazarClient = {
     callProxy<{ products: DropbazarProductDto[]; meta?: Record<string, unknown> }>('products', {
       query: params,
     }),
+  getProductById: (id: number | string) =>
+    callProxy<{ product: DropbazarProductDto }>('product', {
+      query: { id: String(id).replace(/[^\d]/g, '') },
+    }),
   getPosts: (params: { boost?: boolean; page?: number; per_page?: number }) =>
     callProxy<{ posts: DropbazarPostDto[] }>('posts', {
       query: { boost: params.boost ? '1' : undefined, page: params.page, per_page: params.per_page },

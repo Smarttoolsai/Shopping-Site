@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -29,8 +30,11 @@ import type {
   OrderPaymentStatus,
   OrderStatus,
   ProductCostRecord,
+  ProductReview,
+  ProductReviewStatus,
   ProductSupplierMappingRecord,
   PublicProduct,
+  RatingSummary,
   StoreSettings,
   SupplierConfigRecord,
 } from '../types/commerce';
@@ -58,6 +62,14 @@ import {
   sanitizeImageUrl,
   slugifyText,
 } from './validation';
+import { sanitizeSafeHttpsUrl } from './productMedia';
+import {
+  buildReviewDocId,
+  computeProductOrderCounts,
+  computeRatingSummary,
+  findVerifiedDeliveredOrderForProduct,
+  sanitizeReviewImages,
+} from './reviews';
 
 const toIso = (value: unknown): string => {
   if (value instanceof Timestamp) return value.toDate().toISOString();
@@ -141,6 +153,36 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
       : {}),
     ...(typeof d.primaryImageAlt === 'string' && d.primaryImageAlt.trim()
       ? { primaryImageAlt: d.primaryImageAlt.trim() }
+      : {}),
+    ...(sanitizeSafeHttpsUrl(d.videoUrl) ? { videoUrl: sanitizeSafeHttpsUrl(d.videoUrl) } : {}),
+    ...(typeof d.videoTitle === 'string' && d.videoTitle.trim()
+      ? { videoTitle: d.videoTitle.trim() }
+      : {}),
+    ...(sanitizeSafeHttpsUrl(d.externalLinkUrl)
+      ? { externalLinkUrl: sanitizeSafeHttpsUrl(d.externalLinkUrl) }
+      : {}),
+    ...(typeof d.externalLinkLabel === 'string' && d.externalLinkLabel.trim()
+      ? { externalLinkLabel: d.externalLinkLabel.trim() }
+      : {}),
+    ...(typeof d.orderCount === 'number' && Number.isFinite(d.orderCount) && d.orderCount >= 0
+      ? { orderCount: Math.round(d.orderCount) }
+      : {}),
+    ...(typeof d.ratingAverage === 'number' && Number.isFinite(d.ratingAverage) && d.ratingAverage >= 0
+      ? { ratingAverage: Math.round(d.ratingAverage * 10) / 10 }
+      : {}),
+    ...(typeof d.reviewCount === 'number' && Number.isFinite(d.reviewCount) && d.reviewCount >= 0
+      ? { reviewCount: Math.round(d.reviewCount) }
+      : {}),
+    ...(d.ratingBreakdown && typeof d.ratingBreakdown === 'object'
+      ? {
+          ratingBreakdown: {
+            '1': Math.max(0, Math.round(Number((d.ratingBreakdown as Record<string, unknown>)['1'] || 0))),
+            '2': Math.max(0, Math.round(Number((d.ratingBreakdown as Record<string, unknown>)['2'] || 0))),
+            '3': Math.max(0, Math.round(Number((d.ratingBreakdown as Record<string, unknown>)['3'] || 0))),
+            '4': Math.max(0, Math.round(Number((d.ratingBreakdown as Record<string, unknown>)['4'] || 0))),
+            '5': Math.max(0, Math.round(Number((d.ratingBreakdown as Record<string, unknown>)['5'] || 0))),
+          },
+        }
       : {}),
     createdAt: toIso(d.createdAt),
     updatedAt: toIso(d.updatedAt),
@@ -667,6 +709,10 @@ export async function adminSaveProduct(input: {
   seoDescription?: string;
   canonicalUrlOverride?: string;
   primaryImageAlt?: string;
+  videoUrl?: string;
+  videoTitle?: string;
+  externalLinkUrl?: string;
+  externalLinkLabel?: string;
   supplierSku?: string;
   supplierSource?: string;
 }): Promise<string> {
@@ -791,6 +837,22 @@ export async function adminSaveProduct(input: {
     primaryImageAlt:
       typeof input.primaryImageAlt === 'string' && input.primaryImageAlt.trim()
         ? clip(input.primaryImageAlt.trim(), 160)
+        : undefined,
+    videoUrl: sanitizeSafeHttpsUrl(input.videoUrl)
+      ? clip(sanitizeSafeHttpsUrl(input.videoUrl), 500)
+      : undefined,
+    videoTitle:
+      typeof input.videoTitle === 'string' && input.videoTitle.trim() && sanitizeSafeHttpsUrl(input.videoUrl)
+        ? clip(input.videoTitle.trim(), 120)
+        : undefined,
+    externalLinkUrl: sanitizeSafeHttpsUrl(input.externalLinkUrl)
+      ? clip(sanitizeSafeHttpsUrl(input.externalLinkUrl), 500)
+      : undefined,
+    externalLinkLabel:
+      typeof input.externalLinkLabel === 'string' &&
+      input.externalLinkLabel.trim() &&
+      sanitizeSafeHttpsUrl(input.externalLinkUrl)
+        ? clip(input.externalLinkLabel.trim(), 80)
         : undefined,
     isSampleData: existingData ? Boolean(existingData.isSampleData) : false,
     isArchived: Boolean(input.isArchived) || input.status === 'archived',
@@ -1386,7 +1448,13 @@ export async function adminUpdateOrderReview(
         const liveOrder = orderSnap.data() as Record<string, unknown>;
         const liveStockFlag = Boolean(liveOrder.stockDeductedManually);
 
-        const productEntries: Array<{ ref: ReturnType<typeof doc>; qty: number; currentStock: number; name: string }> = [];
+        const productEntries: Array<{
+          ref: ReturnType<typeof doc>;
+          qty: number;
+          currentStock: number;
+          currentOrderCount: number;
+          name: string;
+        }> = [];
         for (const [productId, qty] of qtyByProduct.entries()) {
           if (qty <= 0) continue;
           const pRef = doc(db, 'products', productId);
@@ -1397,6 +1465,7 @@ export async function adminUpdateOrderReview(
             ref: pRef,
             qty,
             currentStock: Math.max(0, Math.round(Number(pData.stock || 0))),
+            currentOrderCount: Math.max(0, Math.round(Number(pData.orderCount || 0))),
             name: String(pData.name || productId),
           });
         }
@@ -1415,6 +1484,7 @@ export async function adminUpdateOrderReview(
           for (const entry of productEntries) {
             tx.update(entry.ref, {
               stock: Math.max(0, entry.currentStock - entry.qty),
+              orderCount: entry.currentOrderCount + 1,
               updatedAt: serverTimestamp(),
             });
           }
@@ -1425,6 +1495,7 @@ export async function adminUpdateOrderReview(
           for (const entry of productEntries) {
             tx.update(entry.ref, {
               stock: Math.max(0, entry.currentStock + entry.qty),
+              orderCount: Math.max(0, entry.currentOrderCount - 1),
               updatedAt: serverTimestamp(),
             });
           }
@@ -1844,4 +1915,386 @@ export async function adminSaveProductSupplierMapping(
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Customer Product Reviews, Verified Purchase Badges & Rating Sync
+// ---------------------------------------------------------------------------
+function mapReviewDoc(id: string, d: Record<string, unknown>): ProductReview {
+  const rawStatus = String(d.status || 'pending');
+  const status: ProductReviewStatus =
+    rawStatus === 'published' || rawStatus === 'hidden' ? rawStatus : 'pending';
+  return {
+    id,
+    productId: String(d.productId || ''),
+    productSlug: String(d.productSlug || ''),
+    productName: String(d.productName || ''),
+    ownerId: String(d.ownerId || ''),
+    reviewerName: String(d.reviewerName || 'Customer'),
+    rating: Math.min(5, Math.max(1, Math.round(Number(d.rating || 5)))),
+    ...(typeof d.title === 'string' && d.title.trim() ? { title: d.title.trim() } : {}),
+    comment: String(d.comment || ''),
+    images: sanitizeReviewImages(d.images),
+    ...(typeof d.variantLabel === 'string' && d.variantLabel.trim()
+      ? { variantLabel: d.variantLabel.trim() }
+      : {}),
+    ...(typeof d.orderId === 'string' && d.orderId.trim() ? { orderId: d.orderId.trim() } : {}),
+    ...(typeof d.orderNumber === 'string' && d.orderNumber.trim()
+      ? { orderNumber: d.orderNumber.trim() }
+      : {}),
+    verifiedPurchase: Boolean(d.verifiedPurchase),
+    status,
+    helpfulCount: Math.max(0, Math.round(Number(d.helpfulCount || 0))),
+    ...(typeof d.adminReply === 'string' && d.adminReply.trim()
+      ? { adminReply: d.adminReply.trim() }
+      : {}),
+    ...(typeof d.adminRepliedAt === 'string' && d.adminRepliedAt.trim()
+      ? { adminRepliedAt: d.adminRepliedAt.trim() }
+      : {}),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+export interface ProductReviewsLoadResult {
+  reviews: ProductReview[];
+  summary: RatingSummary;
+  rulesPending: boolean;
+}
+
+export async function fetchProductReviews(productId: string): Promise<ProductReviewsLoadResult> {
+  if (!isSafeDocumentId(productId)) {
+    return { reviews: [], summary: computeRatingSummary([]), rulesPending: false };
+  }
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'productReviews'),
+        where('productId', '==', productId),
+        where('status', '==', 'published'),
+        limit(80)
+      )
+    );
+    const reviews = snap.docs
+      .map((d) => mapReviewDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      reviews,
+      summary: computeRatingSummary(reviews),
+      rulesPending: false,
+    };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { reviews: [], summary: computeRatingSummary([]), rulesPending: true };
+    }
+    handleFirestoreError(err, OperationType.LIST, `productReviews?productId=${productId}`);
+  }
+}
+
+export async function fetchCustomerOwnReview(
+  productId: string,
+  userId: string
+): Promise<ProductReview | null> {
+  if (!isSafeDocumentId(productId) || !isSafeDocumentId(userId)) return null;
+  const reviewId = buildReviewDocId(productId, userId);
+  try {
+    const snap = await getDoc(doc(db, 'productReviews', reviewId));
+    if (!snap.exists()) return null;
+    return mapReviewDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch (err) {
+    if (isPermissionDenied(err)) return null;
+    return null;
+  }
+}
+
+export async function fetchHasVotedHelpful(reviewId: string, userId: string): Promise<boolean> {
+  if (!isSafeDocumentId(reviewId) || !isSafeDocumentId(userId)) return false;
+  try {
+    const snap = await getDoc(doc(db, 'productReviews', reviewId, 'helpfulVotes', userId));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function submitProductReview(input: {
+  productId: string;
+  productSlug: string;
+  productName: string;
+  userId: string;
+  reviewerName: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  images?: string[];
+  existingReview?: ProductReview | null;
+}): Promise<ProductReview> {
+  if (!isSafeDocumentId(input.productId) || !isSafeDocumentId(input.userId)) {
+    throw new Error('Invalid product or user identifier.');
+  }
+  const cleanRating = Math.min(5, Math.max(1, Math.round(Number(input.rating))));
+  const cleanComment = clip(input.comment, 1200);
+  if (cleanComment.length < 10) {
+    throw new Error('Review comment must be at least 10 characters.');
+  }
+  const cleanTitle = clip(input.title || '', 120);
+  const cleanImages = sanitizeReviewImages(input.images);
+  const cleanName = clip(input.reviewerName || 'Customer', 80);
+  const reviewId = buildReviewDocId(input.productId, input.userId);
+  const reviewRef = doc(db, 'productReviews', reviewId);
+
+  if (input.existingReview) {
+    const patch = stripUndefined({
+      rating: cleanRating,
+      ...(cleanTitle ? { title: cleanTitle } : {}),
+      comment: cleanComment,
+      images: cleanImages,
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      await updateDoc(reviewRef, patch);
+      return {
+        ...input.existingReview,
+        rating: cleanRating,
+        title: cleanTitle || undefined,
+        comment: cleanComment,
+        images: cleanImages,
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `productReviews/${reviewId}`);
+    }
+  }
+
+  // Check if customer has a real Delivered order containing this product
+  let verifiedOrderMatch: { order: Order; variantLabel?: string } | null = null;
+  try {
+    const customerOrders = await fetchCustomerOrders(input.userId);
+    verifiedOrderMatch = findVerifiedDeliveredOrderForProduct(customerOrders, input.productId);
+  } catch {
+    verifiedOrderMatch = null;
+  }
+
+  const verifiedPurchase = Boolean(verifiedOrderMatch);
+  const status: ProductReviewStatus = verifiedPurchase ? 'published' : 'pending';
+  const payload = stripUndefined({
+    id: reviewId,
+    productId: input.productId,
+    productSlug: clip(input.productSlug || input.productId, 140),
+    productName: clip(input.productName, 180),
+    ownerId: input.userId,
+    reviewerName: cleanName.length >= 2 ? cleanName : 'Customer',
+    rating: cleanRating,
+    ...(cleanTitle ? { title: cleanTitle } : {}),
+    comment: cleanComment,
+    images: cleanImages,
+    ...(verifiedOrderMatch?.variantLabel
+      ? { variantLabel: clip(verifiedOrderMatch.variantLabel, 80) }
+      : {}),
+    ...(verifiedOrderMatch
+      ? {
+          orderId: verifiedOrderMatch.order.id,
+          orderNumber: clip(verifiedOrderMatch.order.orderNumber, 40),
+        }
+      : {}),
+    verifiedPurchase,
+    status,
+    helpfulCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(reviewRef, payload);
+    const nowIso = new Date().toISOString();
+    return {
+      id: reviewId,
+      productId: input.productId,
+      productSlug: input.productSlug,
+      productName: input.productName,
+      ownerId: input.userId,
+      reviewerName: cleanName,
+      rating: cleanRating,
+      title: cleanTitle || undefined,
+      comment: cleanComment,
+      images: cleanImages,
+      variantLabel: verifiedOrderMatch?.variantLabel,
+      orderId: verifiedOrderMatch?.order.id,
+      orderNumber: verifiedOrderMatch?.order.orderNumber,
+      verifiedPurchase,
+      status,
+      helpfulCount: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `productReviews/${reviewId}`);
+  }
+}
+
+export async function voteReviewHelpful(reviewId: string, userId: string): Promise<void> {
+  if (!isSafeDocumentId(reviewId) || !isSafeDocumentId(userId)) {
+    throw new Error('Invalid review or user ID.');
+  }
+  const voteRef = doc(db, 'productReviews', reviewId, 'helpfulVotes', userId);
+  const reviewRef = doc(db, 'productReviews', reviewId);
+  try {
+    const batch = writeBatch(db);
+    batch.set(voteRef, { voterId: userId, createdAt: serverTimestamp() });
+    batch.update(reviewRef, { helpfulCount: increment(1) });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `productReviews/${reviewId}/helpfulVotes/${userId}`);
+  }
+}
+
+export async function deleteProductReview(reviewId: string): Promise<void> {
+  if (!isSafeDocumentId(reviewId)) throw new Error('Invalid review ID.');
+  try {
+    await deleteDoc(doc(db, 'productReviews', reviewId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `productReviews/${reviewId}`);
+  }
+}
+
+export interface AdminReviewsLoadResult {
+  reviews: ProductReview[];
+  rulesPending: boolean;
+}
+
+export async function adminFetchAllReviews(): Promise<AdminReviewsLoadResult> {
+  try {
+    const snap = await getDocs(query(collection(db, 'productReviews'), limit(250)));
+    const reviews = snap.docs
+      .map((d) => mapReviewDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { reviews, rulesPending: false };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { reviews: [], rulesPending: true };
+    }
+    handleFirestoreError(err, OperationType.LIST, 'productReviews');
+  }
+}
+
+async function syncSingleProductRatingSummary(productId: string): Promise<RatingSummary> {
+  const snap = await getDocs(
+    query(
+      collection(db, 'productReviews'),
+      where('productId', '==', productId),
+      where('status', '==', 'published'),
+      limit(200)
+    )
+  );
+  const reviews = snap.docs.map((d) => mapReviewDoc(d.id, d.data() as Record<string, unknown>));
+  const summary = computeRatingSummary(reviews);
+  await updateDoc(doc(db, 'products', productId), {
+    ratingAverage: summary.average,
+    reviewCount: summary.total,
+    ratingBreakdown: summary.breakdown,
+    updatedAt: serverTimestamp(),
+  });
+  return summary;
+}
+
+export async function adminModerateReview(
+  review: ProductReview,
+  patch: {
+    status?: ProductReviewStatus;
+    adminReply?: string;
+  }
+): Promise<RatingSummary> {
+  if (!isSafeDocumentId(review.id)) throw new Error('Invalid review ID.');
+  const nowIso = new Date().toISOString();
+  const payload = stripUndefined({
+    ...(patch.status ? { status: patch.status } : {}),
+    ...(patch.adminReply !== undefined
+      ? {
+          adminReply: clip(patch.adminReply, 600),
+          adminRepliedAt: nowIso,
+        }
+      : {}),
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await updateDoc(doc(db, 'productReviews', review.id), payload);
+    return await syncSingleProductRatingSummary(review.productId);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `productReviews/${review.id}`);
+  }
+}
+
+export async function adminDeleteReviewAndSync(review: ProductReview): Promise<RatingSummary> {
+  await deleteProductReview(review.id);
+  return await syncSingleProductRatingSummary(review.productId);
+}
+
+export async function adminSyncAllOrderCountsAndRatings(): Promise<{
+  productsUpdated: number;
+  totalOrdersScanned: number;
+  totalPublishedReviews: number;
+}> {
+  const [productsSnap, ordersSnap, reviewsSnap] = await Promise.all([
+    getDocs(query(collection(db, 'products'), limit(500))),
+    getDocs(query(collection(db, 'orders'), limit(500))),
+    getDocs(query(collection(db, 'productReviews'), limit(500))),
+  ]);
+
+  const orders = ordersSnap.docs.map((d) => mapOrderDoc(d.id, d.data() as Record<string, unknown>));
+  const orderCounts = computeProductOrderCounts(orders);
+
+  const reviewsByProduct = new Map<string, ProductReview[]>();
+  let totalPublishedReviews = 0;
+  for (const docSnap of reviewsSnap.docs) {
+    const rev = mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+    if (rev.status === 'published') totalPublishedReviews += 1;
+    const list = reviewsByProduct.get(rev.productId) || [];
+    list.push(rev);
+    reviewsByProduct.set(rev.productId, list);
+  }
+
+  let productsUpdated = 0;
+  let batch = writeBatch(db);
+  let batchOps = 0;
+
+  for (const pSnap of productsSnap.docs) {
+    const productId = pSnap.id;
+    const existingData = pSnap.data() as Record<string, unknown>;
+    const nextOrderCount = orderCounts.get(productId) || 0;
+    const summary = computeRatingSummary(reviewsByProduct.get(productId) || []);
+
+    const changed =
+      Number(existingData.orderCount || 0) !== nextOrderCount ||
+      Number(existingData.ratingAverage || 0) !== summary.average ||
+      Number(existingData.reviewCount || 0) !== summary.total;
+
+    if (!changed) continue;
+
+    batch.update(doc(db, 'products', productId), {
+      orderCount: nextOrderCount,
+      ratingAverage: summary.average,
+      reviewCount: summary.total,
+      ratingBreakdown: summary.breakdown,
+      updatedAt: serverTimestamp(),
+    });
+    batchOps += 1;
+    productsUpdated += 1;
+
+    if (batchOps >= 400) {
+      await batch.commit();
+      batch = writeBatch(db);
+      batchOps = 0;
+    }
+  }
+
+  if (batchOps > 0) {
+    await batch.commit();
+  }
+
+  return {
+    productsUpdated,
+    totalOrdersScanned: orders.length,
+    totalPublishedReviews,
+  };
+}
+
 

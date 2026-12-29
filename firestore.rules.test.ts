@@ -244,4 +244,18 @@ test('Storage rules enforce default deny and firebase.json targets named DB and 
   const collections = indexes.indexes.map((i: { collectionGroup: string }) => i.collectionGroup);
   assert.ok(collections.includes('receipts'));
   assert.ok(collections.includes('coupons'));
+  assert.ok(collections.includes('productReviews'));
 });
+
+test('/productReviews enforces deterministic ID, verified Delivered purchase check, HTTPS photos, and atomic helpful votes', () => {
+  assert.match(rulesText, /function isValidVerifiedOrderForReview\(orderId, ownerUid\)/);
+  assert.match(rulesText, /get\(orderPath\)\.data\.ownerId == ownerUid/);
+  assert.match(rulesText, /get\(orderPath\)\.data\.status == 'Delivered'/);
+  assert.match(rulesText, /data\.id == 'rev_' \+ data\.productId \+ '_' \+ request\.auth\.uid/);
+  assert.match(rulesText, /data\.status == 'pending'/);
+  const revSec = rulesText.slice(rulesText.indexOf('match /productReviews/{reviewId}'));
+  assert.match(revSec, /match \/helpfulVotes\/\{voterId\}/);
+  assert.match(revSec, /existsAfter\(/);
+  assert.match(revSec, /getAfter\(/);
+});
+

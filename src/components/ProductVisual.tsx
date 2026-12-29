@@ -120,6 +120,7 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({
         src={image.url}
         alt={image.alt || alt}
         loading={loading}
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         style={transformStyle}

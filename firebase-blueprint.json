@@ -61,7 +61,10 @@
         "originalPrice": { "type": "number" },
         "stock": { "type": "number" },
         "isArchived": { "type": "boolean" },
-        "isSampleData": { "type": "boolean" }
+        "isSampleData": { "type": "boolean" },
+        "orderCount": { "type": "number" },
+        "ratingAverage": { "type": "number" },
+        "reviewCount": { "type": "number" }
       },
       "required": ["id", "slug", "name", "categorySlug", "sellingPrice", "stock", "isArchived"]
     },
@@ -426,6 +429,43 @@
         "receivedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "provider", "deliveryId", "event", "receivedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Customer product review and 1-5 star rating. Verified Delivered buyers publish immediately; other verified users submit pending reviews for admin moderation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productSlug": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 120 },
+        "comment": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "variantLabel": { "type": "string", "maxLength": 80 },
+        "orderId": { "type": "string", "maxLength": 105 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "verifiedPurchase": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "pending", "hidden"] },
+        "helpfulCount": { "type": "number" },
+        "adminReply": { "type": "string", "maxLength": 600 },
+        "adminRepliedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productSlug", "productName", "ownerId", "reviewerName", "rating", "comment", "verifiedPurchase", "status", "helpfulCount", "createdAt", "updatedAt"]
+    },
+    "ReviewHelpfulVote": {
+      "title": "ReviewHelpfulVote",
+      "description": "One-per-user helpfulness vote paired atomically with helpfulCount increment on parent review.",
+      "type": "object",
+      "properties": {
+        "voterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voterId", "createdAt"]
     }
   },
   "firestore": {
@@ -524,6 +564,14 @@
     "/webhookEvents/{eventId}": {
       "schema": { "$ref": "WebhookEvent" },
       "description": "Server-only supplier webhook delivery deduplication log; all direct client reads and writes forbidden."
+    },
+    "/productReviews/{reviewId}": {
+      "schema": { "$ref": "ProductReview" },
+      "description": "Publicly readable when status='published'; verified delivered buyers publish directly, non-verified submissions stay pending for admin moderation."
+    },
+    "/productReviews/{reviewId}/helpfulVotes/{voterId}": {
+      "schema": { "$ref": "ReviewHelpfulVote" },
+      "description": "Per-user helpful vote preventing duplicate votes; paired atomically with parent review helpfulCount +1."
     }
   }
 }
