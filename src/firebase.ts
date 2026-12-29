@@ -25,13 +25,19 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 // Opt-in Firebase App Check preparation (inactive until VITE_FIREBASE_APP_CHECK_SITE_KEY is set).
+// Uses Fraud Defense / reCAPTCHA Enterprise by default since Firebase deprecated new Classic reCAPTCHA registrations.
 // Does NOT enforce App Check on Firebase Console automatically.
 const appCheckSiteKey = (import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY || '').trim();
+const appCheckProviderType = String(import.meta.env.VITE_FIREBASE_APP_CHECK_PROVIDER || 'enterprise').trim().toLowerCase();
 if (typeof window !== 'undefined' && appCheckSiteKey) {
   import('firebase/app-check')
-    .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+    .then(({ initializeAppCheck, ReCaptchaEnterpriseProvider, ReCaptchaV3Provider }) => {
+      const provider =
+        appCheckProviderType === 'v3'
+          ? new ReCaptchaV3Provider(appCheckSiteKey)
+          : new ReCaptchaEnterpriseProvider(appCheckSiteKey);
       initializeAppCheck(app, {
-        provider: new ReCaptchaV3Provider(appCheckSiteKey),
+        provider,
         isTokenAutoRefreshEnabled: true,
       });
     })

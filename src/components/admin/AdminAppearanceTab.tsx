@@ -215,6 +215,7 @@ export const AdminAppearanceTab: React.FC<AdminAppearanceTabProps> = ({ showToas
                         }`}
                       />
                       <ImageUploadButton
+                        folder="banners"
                         onUploaded={(url) => updateSlide(idx, { imageUrl: url })}
                         onError={(msg) => showToast(msg, 'error')}
                       />

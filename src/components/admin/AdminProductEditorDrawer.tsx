@@ -225,6 +225,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     () => mode !== 'create'
   );
   const [autoCatSuggestion, setAutoCatSuggestion] = useState<AutoCategoryResult | null>(null);
+  const [uploadedFileUrl, setUploadedFileUrl] = useState('');
 
   useEffect(() => {
     setForm(
@@ -236,6 +237,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     );
     setCategoryLockedManually(mode !== 'create');
     setAutoCatSuggestion(null);
+    setUploadedFileUrl('');
     setSection('basics');
   }, [product, mode, defaultCategorySlug, categories]);
 
@@ -1118,6 +1120,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                       <div className="flex items-center gap-1 shrink-0">
                         <ImageUploadButton
                           compact
+                          folder="products"
                           onUploaded={(url) =>
                             setForm((p) => {
                               const next = [...p.images];
@@ -1211,15 +1214,31 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {isBn ? 'ভিডিও URL (https://)' : 'Video URL (https://)'}
                     </label>
-                    <input
-                      type="url"
-                      value={form.videoUrl}
-                      onChange={(e) => setForm((p) => ({ ...p, videoUrl: e.target.value }))}
-                      placeholder="https://www.youtube.com/watch?v=... বা https://.../demo.mp4"
-                      className={`w-full h-9 px-3 rounded-lg border text-xs bg-white ${
-                        videoUrlValid ? 'border-slate-300' : 'border-red-400 bg-red-50'
-                      }`}
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="url"
+                        value={form.videoUrl}
+                        onChange={(e) => setForm((p) => ({ ...p, videoUrl: e.target.value }))}
+                        placeholder="https://www.youtube.com/watch?v=... বা https://.../demo.mp4"
+                        className={`flex-1 min-w-[200px] h-9 px-3 rounded-lg border text-xs bg-white ${
+                          videoUrlValid ? 'border-slate-300' : 'border-red-400 bg-red-50'
+                        }`}
+                      />
+                      <ImageUploadButton
+                        compact
+                        folder="videos"
+                        kind="video"
+                        label={isBn ? 'ভিডিও আপলোড' : 'Upload Video'}
+                        onUploaded={(url) => {
+                          setForm((p) => ({ ...p, videoUrl: url }));
+                          showToast(
+                            isBn ? 'ভিডিও সফলভাবে আপলোড হয়েছে।' : 'Video uploaded successfully.',
+                            'success'
+                          );
+                        }}
+                        onError={(msg) => showToast(msg, 'error')}
+                      />
+                    </div>
                     {!videoUrlValid && (
                       <p className="text-[11px] font-semibold text-red-600 mt-1">
                         {isBn
@@ -1289,6 +1308,64 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                           : `This ${parsedVideoPreview.platformLabel} link will appear as a clean “Watch Video” button on the product page.`}
                       </p>
                     )}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">
+                      {isBn ? 'PDF / যেকোনো ফাইল আপলোড (Cloudflare R2)' : 'PDF / File Upload (Cloudflare R2)'}
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      {isBn
+                        ? 'PDF ম্যানুয়াল, সাইজ চার্ট, ক্যাটালগ, ছবি বা ভিডিও আপলোড করে HTTPS লিংক কপি করুন।'
+                        : 'Upload a PDF manual, size guide, catalog, image, or video and copy its HTTPS link.'}
+                    </p>
+                  </div>
+                  <ImageUploadButton
+                    compact
+                    folder="documents"
+                    kind="any"
+                    label={isBn ? 'PDF / ফাইল আপলোড' : 'Upload PDF / File'}
+                    onUploaded={(url) => {
+                      setUploadedFileUrl(url);
+                      showToast(
+                        isBn ? 'ফাইল আপলোড সম্পন্ন হয়েছে। লিংক কপি করুন।' : 'File uploaded. Ready to copy link.',
+                        'success'
+                      );
+                    }}
+                    onError={(msg) => showToast(msg, 'error')}
+                  />
+                </div>
+                {uploadedFileUrl && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 border border-slate-200 p-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={uploadedFileUrl}
+                      className="flex-1 min-w-[200px] h-8 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-700 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(uploadedFileUrl);
+                        showToast(isBn ? 'লিংক কপি হয়েছে।' : 'Link copied.', 'success');
+                      }}
+                      className="h-8 px-3 rounded-lg bg-[#0B5FD7] hover:bg-[#094DB0] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {isBn ? 'কপি' : 'Copy'}
+                    </button>
+                    <a
+                      href={uploadedFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      {isBn ? 'খুলুন' : 'Open'}
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
                   </div>
                 )}
               </div>

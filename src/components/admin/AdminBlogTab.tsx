@@ -199,6 +199,7 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
                 }`}
               />
               <ImageUploadButton
+                folder="blog"
                 onUploaded={(url) => setForm((f) => ({ ...f, coverImageUrl: url }))}
                 onError={(msg) => showToast(msg, 'error')}
               />
@@ -210,8 +211,8 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
             )}
             <p className="text-[11px] text-[#64748B]">
               {lang === 'bn'
-                ? 'সরাসরি আপলোডের জন্য Cloudinary/ImgBB env variable যোগ করুন অথবা HTTPS লিংক পেস্ট করুন।'
-                : 'Use direct upload (Cloudinary/ImgBB env vars) or paste an external HTTPS image / bundled asset path.'}
+                ? 'সরাসরি আপলোডের জন্য Cloudflare R2 (অথবা Cloudinary/ImgBB) ব্যবহার করুন অথবা HTTPS লিংক পেস্ট করুন।'
+                : 'Use direct upload (Cloudflare R2, Cloudinary, or ImgBB) or paste an external HTTPS image / bundled asset path.'}
             </p>
             {form.coverImageUrl && coverUrlValid && (
               <div className="w-48 aspect-[16/9] rounded-xl overflow-hidden border border-[#E2E8F0] bg-[#F1F5F9]">

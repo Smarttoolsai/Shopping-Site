@@ -638,11 +638,12 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                   <input
                     value={form.imageUrl}
                     onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                    placeholder="https://... or /src/assets/images/..."
+                    placeholder="https://... or /assets/..."
                     className="flex-1 h-10 px-3 rounded-lg border border-[#CBD5E1]"
                   />
                   <ImageUploadButton
                     compact
+                    folder="categories"
                     onUploaded={(url) => {
                       setForm((p) => ({ ...p, imageUrl: url }));
                       showToast(lang === 'bn' ? 'ছবি আপলোড হয়েছে।' : 'Image uploaded.', 'success');

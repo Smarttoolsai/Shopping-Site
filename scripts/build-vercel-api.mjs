@@ -52,6 +52,10 @@ const endpoints = [
     entry: 'server/vercel/notifyAdmin.ts',
     outfile: 'api/admin/notify.js',
   },
+  {
+    entry: 'server/vercel/mediaUpload.ts',
+    outfile: 'api/media/upload.js',
+  },
 ];
 
 for (const { entry, outfile } of endpoints) {

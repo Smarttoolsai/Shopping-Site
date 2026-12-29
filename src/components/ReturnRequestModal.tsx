@@ -184,6 +184,7 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
               </span>
               {images.length < 4 && (
                 <ImageUploadButton
+                  folder="returns"
                   label={isBn ? 'ছবি আপলোড' : 'Upload Photo'}
                   onUploaded={(url) => setImages((prev) => (prev.length < 4 ? [...prev, url] : prev))}
                   onError={(message) => showToast(message, 'error')}

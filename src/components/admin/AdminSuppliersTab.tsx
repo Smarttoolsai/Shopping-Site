@@ -524,7 +524,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                           <a
                             href={rule.website}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="text-[#1D4ED8] hover:underline"
                             title={rule.website}
                           >

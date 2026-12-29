@@ -570,6 +570,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                 <>
                   <ImageUploadButton
                     compact
+                    folder="reviews"
                     onUploaded={(url) =>
                       setImages((prev) => sanitizeReviewImages([...prev, url]))
                     }

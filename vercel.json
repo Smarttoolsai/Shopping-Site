@@ -10,7 +10,7 @@
   },
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
-    { "source": "/((?!api/|assets/|google3319a66ccc325155\\.html|robots\\.txt).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|src/assets/|google3319a66ccc325155\\.html|robots\\.txt|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|apple-touch-icon\\.png).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
