@@ -105,7 +105,21 @@ export const CompareBar: React.FC = () => {
 
   if (items.length === 0) return null;
 
-  const isProductPage = pathname.startsWith('/product/');
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const isShoppingRoute =
+    cleanPath === '/' ||
+    cleanPath === '/categories' ||
+    cleanPath.startsWith('/category/') ||
+    cleanPath === '/collections' ||
+    cleanPath.startsWith('/collections/') ||
+    cleanPath === '/deals' ||
+    cleanPath.startsWith('/deals/') ||
+    cleanPath === '/search' ||
+    cleanPath === '/wishlist' ||
+    cleanPath.startsWith('/product/');
+  if (!isShoppingRoute) return null;
+
+  const isProductPage = cleanPath.startsWith('/product/');
   const lowestPrice = Math.min(...items.map((p) => p.sellingPrice));
 
   const handleAdd = (p: PublicProduct) => {

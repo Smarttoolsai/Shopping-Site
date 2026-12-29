@@ -25,9 +25,14 @@ export const CartDrawer: React.FC = () => {
     removeFromCart,
     addToCart,
     navigate,
+    pathname,
   } = useStore();
   const { t, lang } = useLanguage();
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);

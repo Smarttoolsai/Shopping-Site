@@ -163,10 +163,23 @@ const AppRouter: React.FC = () => {
     page = <NotFoundPage />;
   }
 
+  const isAdminRoute = clean === '/admin' || clean.startsWith('/admin/');
+
   if (isAuthScreen) {
     return (
       <div className="h-dvh w-full overflow-hidden bg-[#131921] text-[#0F1111]">
         <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
+        <ToastContainer />
+      </div>
+    );
+  }
+
+  if (isAdminRoute) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F1F5F9] text-[#0F1111]">
+        <div className="flex-1">
+          <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
+        </div>
         <ToastContainer />
       </div>
     );

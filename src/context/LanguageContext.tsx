@@ -885,8 +885,8 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     admin: {
       title: 'Admin Dashboard',
       subtitle: 'Manual order review, verified pricing, inventory, and store settings.',
-      manualModeBannerTitle: 'Manual Operation Mode (No ShopeMart API Connected)',
-      manualModeBannerDesc: 'Supplier API sync is not active. Verify product prices, stock, and courier charges manually before confirming orders.',
+      manualModeBannerTitle: 'Multi-Supplier Verification Active',
+      manualModeBannerDesc: 'Orders may source from multiple suppliers (e.g. DropbazarBD or manual vendors). Verify stock, price, and delivery charge before confirming.',
       tabOverview: 'Overview',
       tabOrders: 'Orders',
       tabProducts: 'Products',
@@ -1347,8 +1347,8 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     admin: {
       title: 'অ্যাডমিন ড্যাশবোর্ড',
       subtitle: 'ম্যানুয়াল অর্ডার যাচাই, মূল্য নিশ্চিতকরণ, স্টক ও স্টোর সেটিংস।',
-      manualModeBannerTitle: 'ম্যানুয়াল অপারেশন মোড (ShopeMart API সংযুক্ত নেই)',
-      manualModeBannerDesc: 'সাপ্লায়ার API সিঙ্ক সক্রিয় নেই। অর্ডার নিশ্চিত করার আগে মূল্য, স্টক ও কুরিয়ার চার্জ ম্যানুয়ালি যাচাই করুন।',
+      manualModeBannerTitle: 'মাল্টি-সাপ্লায়ার যাচাই চালু আছে',
+      manualModeBannerDesc: 'অর্ডারের পণ্য একাধিক সাপ্লায়ার (যেমন DropbazarBD বা ম্যানুয়াল ভেন্ডর) থেকে আসতে পারে। অর্ডার কনফার্ম করার আগে স্টক, দাম ও ডেলিভারি চার্জ যাচাই করুন।',
       tabOverview: 'সারসংক্ষেপ',
       tabOrders: 'অর্ডারসমূহ',
       tabProducts: 'পণ্যসমূহ',

@@ -104,7 +104,14 @@ export const Header: React.FC = () => {
   } = useStore();
   const { lang, setLang, toggleLang, t } = useLanguage();
 
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.sessionStorage.getItem('bazarmart_announcement_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState('all');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -362,7 +369,14 @@ export const Header: React.FC = () => {
               </a>
               <button
                 type="button"
-                onClick={() => setBannerDismissed(true)}
+                onClick={() => {
+                  setBannerDismissed(true);
+                  try {
+                    window.sessionStorage.setItem('bazarmart_announcement_dismissed', '1');
+                  } catch {
+                    // ignore storage errors
+                  }
+                }}
                 aria-label="Dismiss announcement"
                 className="text-white/60 hover:text-white p-0.5 btn-press"
               >
