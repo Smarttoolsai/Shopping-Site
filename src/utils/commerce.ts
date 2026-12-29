@@ -217,7 +217,17 @@ export function filterAndSortProducts(
         p.categorySlug.toLowerCase() === cat ||
         p.subcategory.toLowerCase().includes(cat.replace(/-/g, ' '));
       if (cat === 'fashion') {
-        if (!['fashion-clothing', 'mens-fashion', 'womens-fashion', 'kids-collection'].includes(p.categorySlug)) {
+        if (
+          ![
+            'fashion-clothing',
+            'mens-fashion',
+            'womens-fashion',
+            'couple-combo-fashion',
+            'unisex-fashion',
+            'family-combo-sets',
+            'kids-collection',
+          ].includes(p.categorySlug)
+        ) {
           return false;
         }
       } else if (cat === 'electronics-group') {

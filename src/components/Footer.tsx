@@ -134,6 +134,7 @@ export const Footer: React.FC = () => {
                   { label: lang === 'bn' ? 'উইন্টার ফ্যাশন ও শীতবস্ত্র' : 'Winter Fashion', to: '/category/winter-collection' },
                   { label: lang === 'bn' ? 'মেন্স ফ্যাশন' : "Men's Fashion", to: '/category/mens-fashion' },
                   { label: lang === 'bn' ? 'ওমেন্স ফ্যাশন' : "Women's Fashion", to: '/category/womens-fashion' },
+                  { label: lang === 'bn' ? 'কাপল ও কম্বো ফ্যাশন' : 'Couple & Combo Fashion', to: '/category/couple-combo-fashion' },
                   { label: lang === 'bn' ? 'কিডস কালেকশন' : 'Kids Collection', to: '/category/kids-collection' },
                   { label: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding', to: '/category/bedding-blankets' },
                   { label: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances', to: '/category/winter-appliances' },

@@ -40,6 +40,8 @@ const MEGA_MENU_GROUPS = [
       { label: 'Winter Fashion & Warm Wear', labelBn: 'উইন্টার ফ্যাশন ও শীতবস্ত্র', to: '/category/winter-collection' },
       { label: "Men's Fashion", labelBn: 'মেন্স ফ্যাশন', to: '/category/mens-fashion' },
       { label: "Women's Fashion", labelBn: 'ওমেন্স ফ্যাশন', to: '/category/womens-fashion' },
+      { label: 'Couple & Combo Fashion', labelBn: 'কাপল ও কম্বো ফ্যাশন', to: '/category/couple-combo-fashion' },
+      { label: 'Unisex Fashion', labelBn: 'ইউনিসেক্স ফ্যাশন', to: '/category/unisex-fashion' },
       { label: 'Kids Collection', labelBn: 'কিডস কালেকশন', to: '/category/kids-collection' },
       { label: 'Modest Fashion & Borka', labelBn: 'মডেস্ট ফ্যাশন ও বোরকা', to: '/category/modest-fashion' },
       { label: 'Footwear & Shoes', labelBn: 'জুতা ও ফুটওয়্যার', to: '/category/footwear' },

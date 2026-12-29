@@ -37,7 +37,8 @@ export function supportsSizeChart(categorySlug: string): boolean {
     s.includes('shoe') ||
     s.includes('modest') ||
     s.includes('saree') ||
-    s.includes('borka')
+    s.includes('borka') ||
+    s.includes('combo')
   );
 }
 

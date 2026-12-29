@@ -63,7 +63,7 @@ function normalizeForMatch(raw: string): string {
       return '';
     })
     .replace(/['’"`]/g, '')
-    .replace(/[_/|\\,;:()[\]{}.!?\-+]+/g, ' ')
+    .replace(/[_/|\\,;:()[\]{}.!?\-+&]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -185,8 +185,56 @@ const CATEGORY_KEYWORD_RULES: KeywordRule[] = [
     exclude: ['shoe', 'loafer', 'sneaker', 'জুতা', 'watch', 'wallet', 'belt', 'ঘড়ি', 'ওয়ালেট', 'বেল্ট', 'perfume', 'পারফিউম', 'trimmer', 'ট্রিমার', 'kids', 'baby', 'কিডস', 'বাচ্চা', 'women', 'ladies', 'লেডিস'],
   },
   {
+    slug: 'couple-combo-fashion',
+    strong: [
+      'panjabi saree', 'panjabi and saree', 'saree panjabi', 'saree and panjabi',
+      'panjabi three piece', 'panjabi 3 piece', 'panjabi and three piece',
+      'couple combo', 'couple set', 'couple dress', 'couple hoodie',
+      'couple sweatshirt', 'couple tshirt', 'couple t shirt', 'couple outfit',
+      'couple wear', 'matching couple', 'shirt kurti combo', 'shirt and kurti',
+      'men and women', 'his and hers', 'bride groom', 'bride and groom', 'bridal couple',
+      'পাঞ্জাবি ও শাড়ি', 'পাঞ্জাবি ও শাড়ি', 'পাঞ্জাবি শাড়ি', 'পাঞ্জাবি শাড়ি',
+      'শাড়ি ও পাঞ্জাবি', 'শাড়ি ও পাঞ্জাবি', 'পাঞ্জাবি থ্রি পিস', 'পাঞ্জাবি ও থ্রি পিস',
+      'কাপল সেট', 'কাপল ড্রেস', 'কাপল কম্বো', 'কাপল হুডি', 'কাপল টি শার্ট',
+      'কাপল টিশার্ট', 'কাপল আউটফিট', 'মেন ও ওমেন', 'মেন এবং ওমেন',
+      'ছেলে ও মেয়েদের কম্বো', 'ছেলে ও মেয়েদের কম্বো', 'বর কনে', 'বর ও কনে',
+    ],
+    weak: ['couple', 'matching set', 'কাপল', 'ম্যাচিং সেট'],
+    exclude: [
+      'watch', 'wallet', 'perfume', 'mug', 'frame', 'keychain', 'gift box', 'gift set',
+      'ঘড়ি', 'ঘড়ি', 'ওয়ালেট', 'ওয়ালেট', 'পারফিউম', 'মগ', 'ফ্রেম', 'গিফট বক্স', 'গিফট সেট',
+    ],
+  },
+  {
+    slug: 'family-combo-sets',
+    strong: [
+      'family combo', 'family set', 'family matching', 'family hoodie',
+      'family dress', 'family outfit', 'family pack', 'family eid combo',
+      'mom dad baby', 'father mother kids',
+      'ফ্যামিলি কম্বো', 'ফ্যামিলি সেট', 'ফ্যামিলি ম্যাচিং', 'ফ্যামিলি ড্রেস',
+      'ফ্যামিলি হুডি', 'পরিবারের কম্বো', 'মা বাবা বাচ্চা',
+    ],
+    weak: ['family', 'ফ্যামিলি'],
+    exclude: ['bedsheet', 'blanket', 'mosquito net', 'dinner set', 'বেডশিট', 'কম্বল', 'মশারি', 'ডিনার সেট'],
+  },
+  {
+    slug: 'unisex-fashion',
+    strong: [
+      'unisex hoodie', 'unisex t shirt', 'unisex tshirt', 'unisex sweatshirt',
+      'unisex jacket', 'unisex shirt', 'unisex wear', 'unisex fashion',
+      'unisex clothing', 'unisex oversized', 'unisex drop shoulder',
+      'unisex', 'ইউনিসেক্স',
+    ],
+    weak: ['both men and women', 'ছেলে ও মেয়ে উভয়', 'ছেলে ও মেয়ে উভয়', 'নারী ও পুরুষ'],
+    exclude: [
+      'watch', 'perfume', 'attar', 'bag', 'backpack', 'shoe', 'sneaker',
+      'sunglass', 'trimmer', 'wallet', 'belt',
+      'ঘড়ি', 'ঘড়ি', 'পারফিউম', 'আতর', 'ব্যাগ', 'জুতা', 'সানগ্লাস', 'ট্রিমার', 'ওয়ালেট', 'বেল্ট',
+    ],
+  },
+  {
     slug: 'fashion-clothing',
-    strong: ['couple set', 'couple dress', 'couple combo', 'linen wear', 'linen shirt', 'cotton trousers', 'unisex', 'কাপল সেট', 'কাপল ড্রেস', 'লিনেন'],
+    strong: ['linen wear', 'linen shirt', 'cotton trousers', 'লিনেন'],
     weak: ['apparel', 'clothing', 'fashion', 'outfit', 'cotton', 'পোশাক', 'ফ্যাশন'],
   },
   {
