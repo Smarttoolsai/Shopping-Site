@@ -7,6 +7,7 @@ import { toggleCompareProduct, useCompareIds } from './CompareBar';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
+import { getLocalizedProductName } from '../utils/aiDraftPricing';
 
 interface ProductCardProps {
   product: PublicProduct;
@@ -53,6 +54,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const wished = isWishlisted(product.id);
   const compared = compareIds.includes(product.id);
   const inStock = product.stock > 0;
+  const displayName = getLocalizedProductName(product, lang);
   const primaryImage = product.images[0];
   const defaultVariant = product.variants[0];
 
@@ -61,7 +63,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     setHeartPop(false);
     window.requestAnimationFrame(() => setHeartPop(true));
     window.setTimeout(() => setHeartPop(false), 340);
-    toggleWishlist(product.id, product.name);
+    toggleWishlist(product.id, displayName);
   };
 
   const handleAdd = (e: React.MouseEvent) => {
@@ -72,11 +74,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       variantId: defaultVariant?.id,
       variantLabel: defaultVariant?.label,
       quantity: 1,
-      name: product.name,
+      name: displayName,
       sellingPrice: product.sellingPrice,
       originalPrice: product.originalPrice,
       imageUrl: primaryImage?.url || '',
-      imageAlt: primaryImage?.alt || product.name,
+      imageAlt: primaryImage?.alt || displayName,
       slug: product.slug,
       maxStock: product.stock,
       svgKind: primaryImage?.svgKind,
@@ -93,12 +95,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <button
           type="button"
           onClick={() => navigate(`/product/${product.slug}`)}
-          aria-label={`View details for ${product.name}`}
+          aria-label={`View details for ${displayName}`}
           className="w-full h-full block text-left relative"
         >
           <ProductVisual
             image={primaryImage}
-            alt={product.name}
+            alt={displayName}
             className="w-full h-full"
             imgClassName="group-hover:scale-105 transition-transform duration-300"
           />
@@ -106,7 +108,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <div className="hidden md:block absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
               <ProductVisual
                 image={product.images[1]}
-                alt={`${product.name} alternate view`}
+                alt={`${displayName} alternate view`}
                 className="w-full h-full"
                 imgClassName="scale-100 group-hover:scale-105 transition-transform duration-500"
               />
@@ -146,11 +148,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             aria-label={
               wished
                 ? lang === 'bn'
-                  ? `উইশলিস্ট থেকে ${product.name} সরান`
-                  : `Remove ${product.name} from wishlist`
+                  ? `উইশলিস্ট থেকে ${displayName} সরান`
+                  : `Remove ${displayName} from wishlist`
                 : lang === 'bn'
-                  ? `উইশলিস্টে ${product.name} যোগ করুন`
-                  : `Save ${product.name} to wishlist`
+                  ? `উইশলিস্টে ${displayName} যোগ করুন`
+                  : `Save ${displayName} to wishlist`
             }
             className={`w-8 h-8 rounded-full flex items-center justify-center border shadow-sm transition-all btn-press cursor-pointer ${
               wished
@@ -169,7 +171,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               e.stopPropagation();
               openQuickView(product);
             }}
-            aria-label={lang === 'bn' ? `দ্রুত দেখুন: ${product.name}` : `Quick view ${product.name}`}
+            aria-label={lang === 'bn' ? `দ্রুত দেখুন: ${displayName}` : `Quick view ${displayName}`}
             className="w-8 h-8 rounded-full bg-white/95 border border-[#E2E8F0] text-[#334155] hover:text-[#0B5FD7] hover:border-[#60A5FA] flex items-center justify-center shadow-sm transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 btn-press cursor-pointer"
           >
             <Eye className="w-4 h-4" />
@@ -178,16 +180,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              toggleCompareProduct(product.id, product.name, showToast, lang);
+              toggleCompareProduct(product.id, displayName, showToast, lang);
             }}
             aria-label={
               compared
                 ? lang === 'bn'
-                  ? `তুলনা থেকে ${product.name} সরান`
-                  : `Remove ${product.name} from compare`
+                  ? `তুলনা থেকে ${displayName} সরান`
+                  : `Remove ${displayName} from compare`
                 : lang === 'bn'
-                  ? `তুলনায় ${product.name} যোগ করুন`
-                  : `Compare ${product.name}`
+                  ? `তুলনায় ${displayName} যোগ করুন`
+                  : `Compare ${displayName}`
             }
             aria-pressed={compared}
             className={`hidden sm:flex w-8 h-8 rounded-full border items-center justify-center shadow-sm transition-all btn-press cursor-pointer ${
@@ -229,7 +231,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             }}
             className="hover:text-[#0B5FD7] transition-colors"
           >
-            {product.name}
+            {displayName}
           </a>
         </h3>
 

@@ -64,6 +64,11 @@ const normalizeForDirtyCheck = (s: StoreSettings) =>
     freeDeliveryEnabled: Boolean(s.freeDeliveryEnabled),
     deliveryRatesConfirmed: Boolean(s.deliveryRatesConfirmed),
     deliveryRatesNote: s.deliveryRatesNote || '',
+    pricingMarginType: s.pricingMarginType === 'fixed' ? 'fixed' : 'percent',
+    pricingMarginValue:
+      typeof s.pricingMarginValue === 'number' && Number.isFinite(s.pricingMarginValue)
+        ? s.pricingMarginValue
+        : 30,
     defaultReturnDays: Number(s.defaultReturnDays || 0),
     announcementText: s.announcementText || '',
     showAnnouncementBar: s.showAnnouncementBar !== false,
@@ -670,6 +675,88 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 }
                 className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:border-[#1D4ED8] focus:outline-none"
               />
+            </div>
+
+            <div className="pt-4 mt-4 border-t border-[#E2E8F0] space-y-3">
+              <div>
+                <h3 className="text-xs font-bold text-[#0F172A]">
+                  {isBn
+                    ? 'AI ডিফল্ট প্রাইসিং মার্জিন (প্রাইভেট)'
+                    : 'Default AI Pricing Margin (private settings/private)'}
+                </h3>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  {isBn
+                    ? 'সাপ্লায়ার খরচের সাথে এই মার্জিন যোগ করে বিক্রয়মূল্য ১০ টাকার গুণিতকে রাউন্ড আপ হবে। কাস্টমার এটি দেখতে পায় না।'
+                    : 'Used by AI draft pricing: sale price = supplier cost + margin, rounded up to nearest ৳10. Never shown to customers.'}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {isBn ? 'মার্জিনের ধরন' : 'Margin Type'}
+                  </label>
+                  <select
+                    value={settings.pricingMarginType === 'fixed' ? 'fixed' : 'percent'}
+                    onChange={(e) =>
+                      onChange((s) => ({
+                        ...s,
+                        pricingMarginType: e.target.value === 'fixed' ? 'fixed' : 'percent',
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:border-[#1D4ED8] focus:outline-none"
+                  >
+                    <option value="percent">{isBn ? 'শতাংশ (%)' : 'Percentage (%)'}</option>
+                    <option value="fixed">{isBn ? 'নির্দিষ্ট টাকা (৳)' : 'Fixed Amount (৳)'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                    {settings.pricingMarginType === 'fixed'
+                      ? isBn
+                        ? 'মার্জিন পরিমাণ (৳)'
+                        : 'Margin Amount (BDT)'
+                      : isBn
+                      ? 'মার্জিন হার (%)'
+                      : 'Margin Percent (%)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={settings.pricingMarginType === 'fixed' ? 1000000 : 1000}
+                    step="1"
+                    value={
+                      typeof settings.pricingMarginValue === 'number' &&
+                      Number.isFinite(settings.pricingMarginValue)
+                        ? settings.pricingMarginValue
+                        : 30
+                    }
+                    onChange={(e) => {
+                      const v = Math.max(0, Number(e.target.value) || 0);
+                      onChange((s) => ({ ...s, pricingMarginValue: v }));
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:border-[#1D4ED8] focus:outline-none"
+                  />
+                </div>
+              </div>
+              {(() => {
+                const mType = settings.pricingMarginType === 'fixed' ? 'fixed' : 'percent';
+                const mVal =
+                  typeof settings.pricingMarginValue === 'number' &&
+                  Number.isFinite(settings.pricingMarginValue) &&
+                  settings.pricingMarginValue >= 0
+                    ? settings.pricingMarginValue
+                    : 30;
+                const sampleCost = 650;
+                const raw = mType === 'fixed' ? sampleCost + mVal : sampleCost + (sampleCost * mVal) / 100;
+                const rounded = Math.ceil(Math.round(raw * 100) / 100 / 10) * 10;
+                return (
+                  <p className="text-[11px] font-medium text-[#0F766E] bg-[#F0FDFA] border border-[#99F6E4] rounded-lg px-3 py-2 tabular-nums">
+                    {isBn
+                      ? `উদাহরণ: সাপ্লায়ার খরচ ৳${sampleCost} + ${mType === 'fixed' ? `৳${mVal}` : `${mVal}%`} = ৳${Math.round(raw)} → রাউন্ড আপ ৳${rounded}`
+                      : `Example: supplier cost ৳${sampleCost} + ${mType === 'fixed' ? `৳${mVal}` : `${mVal}%`} = ৳${Math.round(raw)} → rounded up to ৳${rounded}`}
+                  </p>
+                );
+              })()}
             </div>
           </div>
 

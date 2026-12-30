@@ -80,11 +80,13 @@ export interface PublicProduct {
   sku: string;
   slug: string;
   name: string;
+  nameBn?: string;
   categorySlug: string;
   categoryName: string;
   subcategory: string;
   brand: string;
   description: string;
+  descriptionBn?: string;
   features: string[];
   specs: ProductSpec[];
   sellingPrice: number;
@@ -93,6 +95,7 @@ export interface PublicProduct {
   images: ProductImage[];
   variants: ProductVariant[];
   tags: Array<'featured' | 'bestseller' | 'new' | 'deal' | 'recommended'>;
+  seoTags?: string[];
   deliveryEstimateDhaka: string;
   deliveryEstimateOutside: string;
   returnWindowDays: number;
@@ -335,6 +338,8 @@ export interface CustomerProfile {
   createdAt: string;
 }
 
+export type PricingMarginType = 'percent' | 'fixed';
+
 export interface StoreSettings {
   storeName: string;
   tagline: string;
@@ -347,6 +352,8 @@ export interface StoreSettings {
   freeDeliveryEnabled?: boolean;
   deliveryRatesConfirmed?: boolean;
   deliveryRatesNote?: string;
+  pricingMarginType?: PricingMarginType;
+  pricingMarginValue?: number;
   defaultReturnDays: number;
   announcementText: string;
   showAnnouncementBar?: boolean;

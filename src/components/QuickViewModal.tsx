@@ -5,6 +5,10 @@ import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from './ProductVisual';
 import { openCartDrawer } from './CartDrawer';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
+import {
+  getLocalizedProductDescription,
+  getLocalizedProductName,
+} from '../utils/aiDraftPricing';
 
 export const QuickViewModal: React.FC = () => {
   const {
@@ -48,12 +52,14 @@ export const QuickViewModal: React.FC = () => {
   const wished = isWishlisted(quickViewProduct.id);
   const activeImage = quickViewProduct.images[activeImgIdx] || quickViewProduct.images[0];
   const inStock = quickViewProduct.stock > 0;
+  const displayName = getLocalizedProductName(quickViewProduct, lang);
+  const displayDescription = getLocalizedProductDescription(quickViewProduct, lang);
 
   const handleToggleWishlist = () => {
     setHeartPop(false);
     window.requestAnimationFrame(() => setHeartPop(true));
     window.setTimeout(() => setHeartPop(false), 340);
-    toggleWishlist(quickViewProduct.id, quickViewProduct.name);
+    toggleWishlist(quickViewProduct.id, displayName);
   };
 
   return (
@@ -61,7 +67,7 @@ export const QuickViewModal: React.FC = () => {
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={`Quick view: ${quickViewProduct.name}`}
+      aria-label={`Quick view: ${displayName}`}
     >
       <div
         className="fixed inset-0 bg-[#0F141B]/60 backdrop-blur-[2px] animate-backdrop-in"
@@ -82,7 +88,7 @@ export const QuickViewModal: React.FC = () => {
           <div className="relative aspect-[4/3] md:flex-1 bg-[#EEF2F6]">
             <ProductVisual
               image={activeImage}
-              alt={quickViewProduct.name}
+              alt={displayName}
               className="w-full h-full"
             />
             {discount > 0 && (
@@ -105,7 +111,7 @@ export const QuickViewModal: React.FC = () => {
                       : 'border-[#E5E7EB] opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <ProductVisual image={img} alt={img.alt || quickViewProduct.name} className="w-full h-full" />
+                  <ProductVisual image={img} alt={img.alt || displayName} className="w-full h-full" />
                 </button>
               ))}
             </div>
@@ -125,7 +131,7 @@ export const QuickViewModal: React.FC = () => {
               </span>
             </p>
             <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0F1111] leading-snug pr-6">
-              {quickViewProduct.name}
+              {displayName}
             </h2>
             <div className="flex items-baseline gap-2.5 flex-wrap">
               <span className="text-2xl font-extrabold text-[#B12704] tabular-nums">
@@ -138,7 +144,7 @@ export const QuickViewModal: React.FC = () => {
               )}
             </div>
             <p className="text-xs sm:text-sm text-[#374151] leading-relaxed line-clamp-3">
-              {quickViewProduct.description}
+              {displayDescription}
             </p>
 
             {quickViewProduct.variants.length > 0 && (
@@ -205,11 +211,11 @@ export const QuickViewModal: React.FC = () => {
                     variantId: selectedVariant?.id,
                     variantLabel: selectedVariant?.label,
                     quantity,
-                    name: quickViewProduct.name,
+                    name: displayName,
                     sellingPrice: quickViewProduct.sellingPrice,
                     originalPrice: quickViewProduct.originalPrice,
                     imageUrl: quickViewProduct.images[0]?.url || '',
-                    imageAlt: quickViewProduct.name,
+                    imageAlt: displayName,
                     slug: quickViewProduct.slug,
                     maxStock: quickViewProduct.stock,
                     svgKind: quickViewProduct.images[0]?.svgKind,

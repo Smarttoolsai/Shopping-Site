@@ -2,16 +2,19 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, BarChart3, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatBDT } from '../../utils/commerce';
-import type { AdminProduct, Order } from '../../types/commerce';
+import type { AdminProduct, Order, OrderFinancialSnapshot } from '../../types/commerce';
+import { paisaToBdt } from '../../utils/money';
 
 interface AdminAnalyticsPanelProps {
   orders: Order[];
   products: AdminProduct[];
+  snapshotsByOrderId?: Map<string, OrderFinancialSnapshot>;
 }
 
 export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
   orders,
   products,
+  snapshotsByOrderId,
 }) => {
   const { lang } = useLanguage();
   const isBn = lang === 'bn';
@@ -109,6 +112,7 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
     );
     for (const o of orders) {
       if (o.status === 'Cancelled' || o.status === 'Returned') continue;
+      const snap = snapshotsByOrderId?.get(o.id);
       for (const it of o.items) {
         const cur = agg.get(it.productId) || {
           name: it.name,
@@ -117,7 +121,11 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
           estProfit: 0,
           missingCostQty: 0,
         };
-        const unitCost = costMap.get(it.productId) ?? null;
+        const snapItem = snap?.items.find((s) => s.productId === it.productId);
+        const unitCost =
+          snapItem && snapItem.supplierUnitCostPaisa !== null
+            ? paisaToBdt(snapItem.supplierUnitCostPaisa)
+            : costMap.get(it.productId) ?? null;
         const qty = it.quantity || 0;
         cur.qty += qty;
         cur.revenue += it.lineTotal || 0;
@@ -130,7 +138,7 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
       }
     }
     return [...agg.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
-  }, [orders, products]);
+  }, [orders, products, snapshotsByOrderId]);
 
   const profitSummary = useMemo(() => {
     const costMap = new Map(
@@ -145,8 +153,13 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
     let missingCostItems = 0;
     for (const o of orders) {
       if (o.status === 'Cancelled' || o.status === 'Returned') continue;
+      const snap = snapshotsByOrderId?.get(o.id);
       for (const it of o.items) {
-        const unitCost = costMap.get(it.productId) ?? null;
+        const snapItem = snap?.items.find((s) => s.productId === it.productId);
+        const unitCost =
+          snapItem && snapItem.supplierUnitCostPaisa !== null
+            ? paisaToBdt(snapItem.supplierUnitCostPaisa)
+            : costMap.get(it.productId) ?? null;
         if (unitCost === null) {
           missingCostItems += 1;
           continue;
@@ -155,7 +168,7 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({
       }
     }
     return { estTotalProfit: Math.round(profit), missingCostItems };
-  }, [orders, products]);
+  }, [orders, products, snapshotsByOrderId]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

@@ -27,8 +27,10 @@ import type {
   CouponItem,
   CustomerProfile,
   Order,
+  OrderFinancialSnapshot,
   OrderPaymentStatus,
   OrderStatus,
+  PricingMarginType,
   ProductCostRecord,
   ProductReview,
   ProductReviewStatus,
@@ -38,6 +40,13 @@ import type {
   StoreSettings,
   SupplierConfigRecord,
 } from '../types/commerce';
+import {
+  DEFAULT_MARGIN_TYPE,
+  DEFAULT_MARGIN_VALUE,
+  normalizeSeoTags,
+} from './aiDraftPricing';
+import { buildOrderFinancialSnapshot } from './financialSnapshots';
+import { bdtToPaisa } from './money';
 import {
   getDefaultSuppliers,
   validateProductSupplierMapping,
@@ -116,11 +125,15 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
     sku: String(d.sku || ''),
     slug: String(d.slug || id),
     name: String(d.name || ''),
+    ...(typeof d.nameBn === 'string' && d.nameBn.trim() ? { nameBn: d.nameBn.trim() } : {}),
     categorySlug: String(d.categorySlug || 'lifestyle-products'),
     categoryName: String(d.categoryName || ''),
     subcategory: String(d.subcategory || ''),
     brand: String(d.brand || 'BazarMart BD'),
     description: String(d.description || ''),
+    ...(typeof d.descriptionBn === 'string' && d.descriptionBn.trim()
+      ? { descriptionBn: d.descriptionBn.trim() }
+      : {}),
     features: Array.isArray(d.features) ? d.features.map(String) : [],
     specs: Array.isArray(d.specs) ? (d.specs as PublicProduct['specs']) : [],
     sellingPrice: Number(d.sellingPrice || 0),
@@ -131,6 +144,7 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
       : [],
     variants: Array.isArray(d.variants) ? (d.variants as PublicProduct['variants']) : [],
     tags: Array.isArray(d.tags) ? (d.tags as PublicProduct['tags']) : [],
+    ...(Array.isArray(d.seoTags) ? { seoTags: normalizeSeoTags(d.seoTags) } : {}),
     deliveryEstimateDhaka: String(d.deliveryEstimateDhaka || 'Pending confirmation'),
     deliveryEstimateOutside: String(d.deliveryEstimateOutside || 'Pending confirmation'),
     returnWindowDays: Number(d.returnWindowDays ?? 7),
@@ -682,6 +696,7 @@ export async function adminFetchAllProducts(): Promise<AdminProduct[]> {
 export async function adminSaveProduct(input: {
   id?: string;
   name: string;
+  nameBn?: string;
   sku?: string;
   brand?: string;
   subcategory?: string;
@@ -693,6 +708,7 @@ export async function adminSaveProduct(input: {
   applicableExpenses: number;
   stock: number;
   description: string;
+  descriptionBn?: string;
   imageUrl?: string;
   images?: PublicProduct['images'];
   features?: string[];
@@ -702,6 +718,7 @@ export async function adminSaveProduct(input: {
   deliveryEstimateOutside?: string;
   returnWindowDays?: number;
   tags: PublicProduct['tags'];
+  seoTags?: string[];
   status?: PublicProduct['status'];
   isArchived?: boolean;
   slug?: string;
@@ -797,11 +814,19 @@ export async function adminSaveProduct(input: {
     sku: clip(input.sku || `BM-${id.slice(-6).toUpperCase()}`, 64),
     slug: clip(requestedSlug || existingData?.slug || slug, 140),
     name: clip(input.name, 180),
+    nameBn:
+      typeof input.nameBn === 'string' && input.nameBn.trim()
+        ? clip(input.nameBn.trim(), 180)
+        : undefined,
     categorySlug: clip(input.categorySlug, 80),
     categoryName: clip(input.categoryName, 80),
     subcategory: clip(input.subcategory || '', 80),
     brand: clip(input.brand || 'BazarMart BD', 80),
     description: clip(input.description || '', 1500),
+    descriptionBn:
+      typeof input.descriptionBn === 'string' && input.descriptionBn.trim()
+        ? clip(input.descriptionBn.trim(), 1500)
+        : undefined,
     features,
     specs,
     sellingPrice: Math.max(1, Math.round(Number(input.sellingPrice) || 1)),
@@ -813,6 +838,12 @@ export async function adminSaveProduct(input: {
     images,
     variants,
     tags: input.tags.slice(0, 5),
+    seoTags:
+      input.seoTags !== undefined
+        ? normalizeSeoTags(input.seoTags)
+        : Array.isArray(existingData?.seoTags)
+        ? normalizeSeoTags(existingData.seoTags)
+        : undefined,
     deliveryEstimateDhaka: clip(
       input.deliveryEstimateDhaka ?? existingData?.deliveryEstimateDhaka ?? 'Pending confirmation',
       60
@@ -1727,9 +1758,19 @@ export async function adminSaveStoreSettings(settings: StoreSettings): Promise<v
     updatedAt: serverTimestamp(),
   });
 
+  const marginType: PricingMarginType =
+    settings.pricingMarginType === 'fixed' ? 'fixed' : DEFAULT_MARGIN_TYPE;
+  const rawMarginVal = Number(settings.pricingMarginValue);
+  const marginValue =
+    Number.isFinite(rawMarginVal) && rawMarginVal >= 0 && rawMarginVal <= 1_000_000
+      ? Math.round(rawMarginVal * 100) / 100
+      : DEFAULT_MARGIN_VALUE;
+
   const privateSettings = {
     id: 'private',
     deliveryRatesNote: clip(settings.deliveryRatesNote || '', 300),
+    pricingMarginType: marginType,
+    pricingMarginValue: marginValue,
     updatedAt: serverTimestamp(),
   };
 
@@ -1743,13 +1784,253 @@ export async function adminSaveStoreSettings(settings: StoreSettings): Promise<v
   }
 }
 
-export async function adminFetchPrivateSettingsNote(): Promise<string> {
+export interface PrivateSettingsRecord {
+  deliveryRatesNote: string;
+  pricingMarginType: PricingMarginType;
+  pricingMarginValue: number;
+}
+
+export async function adminFetchPrivateSettings(): Promise<PrivateSettingsRecord> {
   try {
     const snap = await getDoc(doc(db, 'settings', 'private'));
-    if (!snap.exists()) return '';
-    return String((snap.data() as Record<string, unknown>).deliveryRatesNote || '');
+    if (!snap.exists()) {
+      return {
+        deliveryRatesNote: '',
+        pricingMarginType: DEFAULT_MARGIN_TYPE,
+        pricingMarginValue: DEFAULT_MARGIN_VALUE,
+      };
+    }
+    const d = snap.data() as Record<string, unknown>;
+    const pricingMarginType: PricingMarginType =
+      d.pricingMarginType === 'fixed' ? 'fixed' : DEFAULT_MARGIN_TYPE;
+    const rawVal = Number(d.pricingMarginValue);
+    const pricingMarginValue =
+      Number.isFinite(rawVal) && rawVal >= 0 && rawVal <= 1_000_000
+        ? rawVal
+        : DEFAULT_MARGIN_VALUE;
+    return {
+      deliveryRatesNote: String(d.deliveryRatesNote || ''),
+      pricingMarginType,
+      pricingMarginValue,
+    };
   } catch {
-    return '';
+    return {
+      deliveryRatesNote: '',
+      pricingMarginType: DEFAULT_MARGIN_TYPE,
+      pricingMarginValue: DEFAULT_MARGIN_VALUE,
+    };
+  }
+}
+
+export async function adminFetchPrivateSettingsNote(): Promise<string> {
+  const rec = await adminFetchPrivateSettings();
+  return rec.deliveryRatesNote;
+}
+
+// ---------------------------------------------------------------------------
+// ADMIN-ONLY ORDER FINANCIAL SNAPSHOTS (/orderFinancialSnapshots/{orderId})
+// Option B: Never expose supplier costs on customer-readable /orders/{orderId}.
+// Never overwrite an already-saved supplier cost automatically.
+// ---------------------------------------------------------------------------
+
+function mapOrderStatusToCanonical(status: OrderStatus): OrderFinancialSnapshot['orderStatus'] {
+  switch (status) {
+    case 'Confirmed':
+      return 'confirmed';
+    case 'Processing':
+      return 'processing';
+    case 'Shipped':
+      return 'shipped';
+    case 'Delivered':
+      return 'delivered';
+    case 'Cancelled':
+      return 'cancelled';
+    case 'Returned':
+      return 'returned';
+    case 'Pending':
+    case 'pending_manual_review':
+    default:
+      return 'pending';
+  }
+}
+
+export async function adminFetchAllOrderFinancialSnapshots(): Promise<{
+  snapshots: Map<string, OrderFinancialSnapshot>;
+  rulesPending: boolean;
+}> {
+  const snapshots = new Map<string, OrderFinancialSnapshot>();
+  try {
+    const snap = await getDocs(query(collection(db, 'orderFinancialSnapshots'), limit(250)));
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      const mapped: OrderFinancialSnapshot = {
+        ...(data as unknown as OrderFinancialSnapshot),
+        id: docSnap.id,
+        orderId: String(data.orderId || docSnap.id),
+        snapshotCreatedAt: toIso(data.snapshotCreatedAt),
+        updatedAt: toIso(data.updatedAt),
+      };
+      snapshots.set(docSnap.id, mapped);
+    }
+    return { snapshots, rulesPending: false };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { snapshots, rulesPending: true };
+    }
+    throw err;
+  }
+}
+
+export async function adminSnapshotOrderCostIfMissing(
+  order: Order,
+  products: AdminProduct[],
+  options?: {
+    /** Explicit admin-entered unit costs in BDT (allows intentional overwrite/fill). */
+    manualItemCostsBdt?: Record<string, number | null>;
+    /** Explicit admin-entered actual delivery cost in BDT. */
+    manualDeliveryCostBdt?: number | null;
+    /** Force saving even if snapshot already exists (used only for manual admin edits). */
+    manualOverride?: boolean;
+  }
+): Promise<{ snapshot: OrderFinancialSnapshot | null; rulesPending?: boolean }> {
+  if (!isSafeDocumentId(order.id)) {
+    throw new Error('Invalid order ID.');
+  }
+
+  const ref = doc(db, 'orderFinancialSnapshots', order.id);
+  let existingData: Record<string, unknown> | null = null;
+  try {
+    const existingSnap = await getDoc(ref);
+    existingData = existingSnap.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { snapshot: null, rulesPending: true };
+    }
+    throw err;
+  }
+
+  const existingItems = Array.isArray(existingData?.items)
+    ? (existingData.items as OrderFinancialSnapshot['items'])
+    : [];
+  const productById = new Map(products.map((p) => [p.id, p]));
+
+  const hasSavedMissing = existingItems.some(
+    (it) => it.supplierUnitCostPaisa === null || it.supplierUnitCostPaisa === undefined
+  );
+  if (
+    existingData &&
+    !options?.manualOverride &&
+    !hasSavedMissing &&
+    existingItems.length === order.items.length
+  ) {
+    // Already snapshotted with complete saved costs — NEVER overwrite automatically.
+    return {
+      snapshot: {
+        ...(existingData as unknown as OrderFinancialSnapshot),
+        id: order.id,
+        orderId: order.id,
+        snapshotCreatedAt: toIso(existingData.snapshotCreatedAt),
+        updatedAt: toIso(existingData.updatedAt),
+      },
+    };
+  }
+
+  const manualMap = options?.manualItemCostsBdt || {};
+  const snapshotItemsInput = order.items.map((item, idx) => {
+    const existingItem =
+      existingItems.find((e) => e.productId === item.productId) || existingItems[idx];
+
+    // Precedence:
+    // 1. Explicit manual override passed by admin right now
+    // 2. Previously saved non-null snapshot cost (NEVER overwritten automatically)
+    // 3. Current product's private supplierCost (> 0)
+    // 4. null (honest missing cost)
+    let supplierUnitCostPaisa: number | null = null;
+    if (options?.manualOverride && Object.prototype.hasOwnProperty.call(manualMap, item.productId)) {
+      const m = manualMap[item.productId];
+      supplierUnitCostPaisa =
+        typeof m === 'number' && Number.isFinite(m) && m > 0 ? bdtToPaisa(Math.round(m)) : null;
+    } else if (
+      existingItem &&
+      typeof existingItem.supplierUnitCostPaisa === 'number' &&
+      Number.isFinite(existingItem.supplierUnitCostPaisa)
+    ) {
+      supplierUnitCostPaisa = Math.max(0, Math.round(existingItem.supplierUnitCostPaisa));
+    } else {
+      const prod = productById.get(item.productId);
+      if (prod && typeof prod.supplierCost === 'number' && prod.supplierCost > 0) {
+        supplierUnitCostPaisa = bdtToPaisa(Math.round(prod.supplierCost));
+      }
+    }
+
+    return {
+      productId: item.productId,
+      quantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
+      sellingUnitPricePaisa: bdtToPaisa(Math.max(0, Number(item.unitPrice) || 0)),
+      supplierUnitCostPaisa,
+    };
+  });
+
+  const existingDeliveryCostPaisa =
+    typeof existingData?.deliveryCostPaisa === 'number' &&
+    Number.isFinite(existingData.deliveryCostPaisa)
+      ? Math.max(0, Math.round(existingData.deliveryCostPaisa))
+      : null;
+
+  let deliveryCostPaisa: number | null = existingDeliveryCostPaisa;
+  if (options?.manualOverride && options.manualDeliveryCostBdt !== undefined) {
+    deliveryCostPaisa =
+      typeof options.manualDeliveryCostBdt === 'number' &&
+      Number.isFinite(options.manualDeliveryCostBdt) &&
+      options.manualDeliveryCostBdt >= 0
+        ? bdtToPaisa(Math.round(options.manualDeliveryCostBdt))
+        : null;
+  } else if (
+    deliveryCostPaisa === null &&
+    typeof order.actualDeliveryCost === 'number' &&
+    Number.isFinite(order.actualDeliveryCost) &&
+    order.actualDeliveryCost >= 0
+  ) {
+    deliveryCostPaisa = bdtToPaisa(Math.round(order.actualDeliveryCost));
+  }
+
+  const built = buildOrderFinancialSnapshot({
+    orderId: order.id,
+    orderNumber: clip(order.orderNumber || order.id, 40),
+    items: snapshotItemsInput,
+    discountPaisa: bdtToPaisa(Math.max(0, Number(order.discountAmount) || 0)),
+    couponCode: order.couponCode ? clip(order.couponCode, 40) : undefined,
+    customerDeliveryChargePaisa: bdtToPaisa(Math.max(0, Number(order.deliveryCharge) || 0)),
+    deliveryCostPaisa,
+    orderStatus: mapOrderStatusToCanonical(order.status),
+    paymentCollected: order.status === 'Delivered' || order.paymentStatus === 'paid',
+    nowIso: existingData?.snapshotCreatedAt
+      ? toIso(existingData.snapshotCreatedAt)
+      : new Date().toISOString(),
+  });
+
+  const payload = stripUndefined({
+    ...built,
+    id: order.id,
+    orderId: order.id,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(ref, payload);
+    return {
+      snapshot: {
+        ...built,
+        id: order.id,
+        orderId: order.id,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return { snapshot: null, rulesPending: true };
+    }
+    handleFirestoreError(err, OperationType.WRITE, `orderFinancialSnapshots/${order.id}`);
   }
 }
 

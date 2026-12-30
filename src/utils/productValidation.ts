@@ -1,4 +1,5 @@
 import type { AdminProduct, ProductStatus, PublicProduct } from '../types/commerce';
+import { hasSizeVariant, isSizeRequiredCategory } from './aiDraftPricing';
 import { bdtToPaisa } from './money';
 import { isSafeDocumentId, isValidImageUrl } from './validation';
 
@@ -187,7 +188,12 @@ export interface PublishValidationResult {
 export function validateProductForPublish(
   draft: Partial<AdminProduct>,
   existingProducts: Array<{ id: string; sku?: string }> = [],
-  options?: { excludeProductId?: string; requireImageForPublish?: boolean }
+  options?: {
+    excludeProductId?: string;
+    requireImageForPublish?: boolean;
+    validCategorySlugs?: string[];
+    requireSizesForApparel?: boolean;
+  }
 ): PublishValidationResult {
   const blockingErrors: string[] = [];
   const warnings: string[] = [];
@@ -219,6 +225,14 @@ export function validateProductForPublish(
   const categorySlug = String(draft.categorySlug || '').trim();
   if (!categorySlug) {
     blockingErrors.push('Select a product category before publishing.');
+  } else if (
+    Array.isArray(options?.validCategorySlugs) &&
+    options.validCategorySlugs.length > 0 &&
+    !options.validCategorySlugs.includes(categorySlug)
+  ) {
+    blockingErrors.push(
+      `Category "${categorySlug}" does not exist. Choose one of the existing store categories.`
+    );
   }
 
   const sku = normalizeSku(draft.sku);
@@ -264,6 +278,16 @@ export function validateProductForPublish(
       blockingErrors.push(`Duplicate variant ID "${v.id}".`);
     }
     seenVariantIds.add(v.id);
+  }
+
+  if (
+    options?.requireSizesForApparel &&
+    isSizeRequiredCategory(categorySlug, draft.categoryName) &&
+    !hasSizeVariant(variants)
+  ) {
+    blockingErrors.push(
+      'This category requires at least one size variant before going live. Add real sizes manually or from supplier data.'
+    );
   }
 
   const profitPreview = calculateProductProfitPreviewPaisa({

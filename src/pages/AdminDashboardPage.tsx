@@ -30,6 +30,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Star,
   Tag,
   Trash2,
@@ -55,6 +56,8 @@ import { AdminInventoryTab } from '../components/admin/AdminInventoryTab';
 import { AdminFinancialsPanel } from '../components/admin/AdminFinancialsPanel';
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminProductsTab, type ProductsInitialIntent } from '../components/admin/AdminProductsTab';
+import { AdminAiAssistantTab } from '../components/admin/AdminAiAssistantTab';
+import { computeAggregateSalesSummary } from '../utils/aiAssistantClient';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminReviewsTab } from '../components/admin/AdminReviewsTab';
 import { AdminGrowthHubTab } from '../components/admin/AdminGrowthHubTab';
@@ -78,11 +81,13 @@ import {
   adminFetchAllCategories,
   adminFetchAllCoupons,
   adminFetchAllOrders,
+  adminFetchAllOrderFinancialSnapshots,
   adminFetchAllProducts,
   adminFetchContacts,
   adminFetchCustomers,
-  adminFetchPrivateSettingsNote,
+  adminFetchPrivateSettings,
   adminSaveStoreSettings,
+  adminSnapshotOrderCostIfMissing,
   adminUpdateOrderReview,
   adminUpdateProductStock,
   fetchPublicStoreSettings,
@@ -97,6 +102,7 @@ import {
 import {
   ORDER_STATUSES,
   type AdminProduct,
+  type OrderFinancialSnapshot,
   type OrderReceipt,
   type BlogPost,
   type Category,
@@ -113,6 +119,7 @@ type AdminTab =
   | 'overview'
   | 'orders'
   | 'products'
+  | 'ai-assistant'
   | 'categories'
   | 'coupons'
   | 'blog'
@@ -246,6 +253,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [receiptsByOrderId, setReceiptsByOrderId] = useState<Record<string, OrderReceipt[]>>({});
   const [persistedReceiptIds, setPersistedReceiptIds] = useState<string[]>([]);
   const [receiptsRulesPending, setReceiptsRulesPending] = useState(false);
+  const [snapshotsByOrderId, setSnapshotsByOrderId] = useState<Map<string, OrderFinancialSnapshot>>(
+    () => new Map()
+  );
+  const [snapshotsRulesPending, setSnapshotsRulesPending] = useState(false);
 
   const [custSearch, setCustSearch] = useState('');
   const [msgSearch, setMsgSearch] = useState('');
@@ -264,7 +275,7 @@ export const AdminDashboardPage: React.FC = () => {
     setDataLoading(true);
     setLoadError(null);
     try {
-      const [prods, cats, ords, cpns, posts, custs, msgs, cfg, privateNote, receiptsRes] = await Promise.all([
+      const [prods, cats, ords, cpns, posts, custs, msgs, cfg, privateSettings, receiptsRes, snapshotsRes] = await Promise.all([
         adminFetchAllProducts(),
         adminFetchAllCategories(),
         adminFetchAllOrders(),
@@ -273,8 +284,9 @@ export const AdminDashboardPage: React.FC = () => {
         adminFetchCustomers(),
         adminFetchContacts(),
         fetchPublicStoreSettings(),
-        adminFetchPrivateSettingsNote(),
+        adminFetchPrivateSettings(),
         adminFetchAllReceiptsMap(),
+        adminFetchAllOrderFinancialSnapshots(),
       ]);
       setProducts(prods);
       setCategories(cats);
@@ -286,10 +298,14 @@ export const AdminDashboardPage: React.FC = () => {
       setReceiptsByOrderId(receiptsRes.byOrderId);
       setPersistedReceiptIds(receiptsRes.persistedReceiptIds);
       setReceiptsRulesPending(receiptsRes.rulesPending);
+      setSnapshotsByOrderId(snapshotsRes.snapshots);
+      setSnapshotsRulesPending(snapshotsRes.rulesPending);
       const baseCfg = cfg || publicSettingsRef.current;
-      const mergedCfg = {
+      const mergedCfg: StoreSettings = {
         ...baseCfg,
-        deliveryRatesNote: privateNote || baseCfg.deliveryRatesNote || '',
+        deliveryRatesNote: privateSettings.deliveryRatesNote || baseCfg.deliveryRatesNote || '',
+        pricingMarginType: privateSettings.pricingMarginType,
+        pricingMarginValue: privateSettings.pricingMarginValue,
       };
       setSettingsForm(mergedCfg);
       setBaselineSettings(mergedCfg);
@@ -314,6 +330,12 @@ export const AdminDashboardPage: React.FC = () => {
   const adminMergedCategories = useMemo(
     () => mergeCategoriesWithCatalog(categories, { includeArchived: true }),
     [categories]
+  );
+
+  // Strictly aggregate unit counts per product/category (no customer PII, order IDs, or payments)
+  const assistantSalesSummary = useMemo(
+    () => computeAggregateSalesSummary(orders, products),
+    [orders, products]
   );
 
   const stats = useMemo(() => {
@@ -589,6 +611,22 @@ export const AdminDashboardPage: React.FC = () => {
 
       let receiptSuffix = '';
       let receiptFailed = false;
+      if (draft.status === 'Confirmed') {
+        try {
+          const snapRes = await adminSnapshotOrderCostIfMissing(updatedOrderForReceipt, products);
+          if (snapRes.rulesPending) {
+            setSnapshotsRulesPending(true);
+          } else if (snapRes.snapshot) {
+            setSnapshotsByOrderId((prev) => {
+              const next = new Map(prev);
+              next.set(snapRes.snapshot!.orderId, snapRes.snapshot!);
+              return next;
+            });
+          }
+        } catch (snapErr) {
+          console.error(`[Admin] Cost snapshot failed for order ${order.id}:`, snapErr);
+        }
+      }
       if (canIssueReceipt(draft.status, 'confirmation')) {
         try {
           const confirmRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'confirmation');
@@ -745,6 +783,20 @@ export const AdminDashboardPage: React.FC = () => {
               },
             ],
           };
+          try {
+            const snapRes = await adminSnapshotOrderCostIfMissing(updatedOrderForReceipt, products);
+            if (snapRes.rulesPending) {
+              setSnapshotsRulesPending(true);
+            } else if (snapRes.snapshot) {
+              setSnapshotsByOrderId((prev) => {
+                const next = new Map(prev);
+                next.set(snapRes.snapshot!.orderId, snapRes.snapshot!);
+                return next;
+              });
+            }
+          } catch (snapErr) {
+            console.error(`[Admin] Cost snapshot failed for order ${order.id}:`, snapErr);
+          }
           const recRes = await adminEnsureReceiptForOrder(updatedOrderForReceipt, 'confirmation');
           if (recRes.created) {
             receiptNote = lang === 'bn' ? ' কনফার্মেশন রশিদ তৈরি হয়েছে।' : ' Confirmation receipt created.';
@@ -1194,6 +1246,7 @@ export const AdminDashboardPage: React.FC = () => {
       title: lang === 'bn' ? 'ক্যাটালগ' : 'Catalog',
       items: [
         { id: 'products', label: t.admin.tabProducts, icon: Package, badge: stats.totalProducts - stats.archivedCount },
+        { id: 'ai-assistant', label: lang === 'bn' ? 'AI অ্যাসিস্ট্যান্ট' : 'AI Assistant', icon: Sparkles },
         { id: 'categories', label: t.admin.tabCategories, icon: FolderTree },
         { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts, tone: 'warn' },
         { id: 'merchandising', label: lang === 'bn' ? 'কালেকশন ও ডিলস' : 'Collections & Deals', icon: Layers },
@@ -1455,9 +1508,56 @@ export const AdminDashboardPage: React.FC = () => {
                 ))}
               </div>
 
-              <AdminFinancialsPanel orders={orders} products={products} lang={lang} />
+              <AdminFinancialsPanel
+                orders={orders}
+                products={products}
+                snapshotsByOrderId={snapshotsByOrderId}
+                snapshotsRulesPending={snapshotsRulesPending}
+                onSaveOrderCosts={async (order, manualItemCostsBdt, manualDeliveryCostBdt) => {
+                  try {
+                    const res = await adminSnapshotOrderCostIfMissing(order, products, {
+                      manualItemCostsBdt,
+                      manualDeliveryCostBdt,
+                      manualOverride: true,
+                    });
+                    if (res.rulesPending) {
+                      setSnapshotsRulesPending(true);
+                      showToast(
+                        lang === 'bn'
+                          ? 'firestore.rules প্রকাশিত না হওয়া পর্যন্ত অর্ডার খরচ স্ন্যাপশট সংরক্ষণ করা যাবে না।'
+                          : 'Publish the updated firestore.rules before saving order cost snapshots.',
+                        'error'
+                      );
+                      return;
+                    }
+                    if (res.snapshot) {
+                      setSnapshotsByOrderId((prev) => {
+                        const next = new Map(prev);
+                        next.set(res.snapshot!.orderId, res.snapshot!);
+                        return next;
+                      });
+                      showToast(
+                        lang === 'bn'
+                          ? `${order.orderNumber}-এর সাপ্লায়ার খরচ স্ন্যাপশট সংরক্ষিত হয়েছে।`
+                          : `Saved cost snapshot for ${order.orderNumber}.`,
+                        'success'
+                      );
+                    }
+                  } catch (err) {
+                    showToast(
+                      err instanceof Error ? err.message : 'Failed to save order cost snapshot.',
+                      'error'
+                    );
+                  }
+                }}
+                lang={lang}
+              />
 
-              <AdminAnalyticsPanel orders={orders} products={products} />
+              <AdminAnalyticsPanel
+                orders={orders}
+                products={products}
+                snapshotsByOrderId={snapshotsByOrderId}
+              />
 
               <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-3">
                 <h2 className="font-display text-base font-bold text-[#0F172A]">
@@ -1642,6 +1742,31 @@ export const AdminDashboardPage: React.FC = () => {
               onPatchLocalProduct={handlePatchLocalProduct}
               onRemoveLocalProduct={handleRemoveLocalProduct}
               onOpenLivePage={(p) => navigate(`/product/${encodeURIComponent(p.slug || p.id)}`)}
+              pricingMarginType={settingsForm.pricingMarginType === 'fixed' ? 'fixed' : 'percent'}
+              pricingMarginValue={
+                typeof settingsForm.pricingMarginValue === 'number' &&
+                Number.isFinite(settingsForm.pricingMarginValue)
+                  ? settingsForm.pricingMarginValue
+                  : 30
+              }
+              showToast={showToast}
+            />
+          )}
+
+          {tab === 'ai-assistant' && (
+            <AdminAiAssistantTab
+              products={products}
+              categories={adminMergedCategories}
+              salesSummary={assistantSalesSummary}
+              pricingMarginType={settingsForm.pricingMarginType === 'fixed' ? 'fixed' : 'percent'}
+              pricingMarginValue={
+                typeof settingsForm.pricingMarginValue === 'number' &&
+                Number.isFinite(settingsForm.pricingMarginValue)
+                  ? settingsForm.pricingMarginValue
+                  : 30
+              }
+              lang={lang}
+              onRefreshAll={syncAll}
               showToast={showToast}
             />
           )}

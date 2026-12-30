@@ -32,6 +32,8 @@ import {
   sendNewOrderAdminAlert,
 } from './server/services/courierAndNotifyHandlers';
 import { handleR2MediaRequest } from './server/services/r2MediaHandler';
+import { handleAiProductDraftRequest } from './server/services/aiProductGenerator';
+import { handleAiAssistantRequest } from './server/services/aiAssistantService';
 import { isInsideDhaka } from './src/config/bangladeshLocations';
 import {
   calculateDeliveryCharge,
@@ -169,6 +171,38 @@ app.all('/api/admin/notify', async (req, res) => {
   const result = await handleNotifyAdminRequest({
     method,
     action,
+    body,
+    authHeader: req.headers.authorization,
+  });
+  res.status(result.statusCode).json(result.body);
+});
+
+const aiDraftLimiter = createRateLimiter('ai-product-draft', 20, 60_000);
+app.post('/api/admin/ai-product-draft', aiDraftLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const result = await handleAiProductDraftRequest({
+    method: 'POST',
+    body,
+    authHeader: req.headers.authorization,
+  });
+  res.status(result.statusCode).json(result.body);
+});
+
+const aiAssistantLimiter = createRateLimiter('ai-assistant', 20, 60_000);
+app.post('/api/admin/ai-assistant', aiAssistantLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const result = await handleAiAssistantRequest({
+    method: 'POST',
     body,
     authHeader: req.headers.authorization,
   });

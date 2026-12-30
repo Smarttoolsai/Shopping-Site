@@ -30,7 +30,20 @@ import {
   suggestProductCategory,
   type AutoCategoryResult,
 } from '../../utils/autoCategorizer';
-import type { AdminProduct, Category, PublicProduct } from '../../types/commerce';
+import {
+  generateSingleAiProductDraft,
+} from '../../utils/aiProductDraftClient';
+import {
+  DEFAULT_MARGIN_TYPE,
+  DEFAULT_MARGIN_VALUE,
+  normalizeSeoTags,
+} from '../../utils/aiDraftPricing';
+import type {
+  AdminProduct,
+  Category,
+  PricingMarginType,
+  PublicProduct,
+} from '../../types/commerce';
 
 const PRODUCT_TAGS = ['featured', 'bestseller', 'new', 'deal', 'recommended'] as const;
 
@@ -57,6 +70,7 @@ type ProductSpecDraft = {
 interface ProductFormState {
   id: string;
   name: string;
+  nameBn: string;
   sku: string;
   brand: string;
   subcategory: string;
@@ -69,6 +83,7 @@ interface ProductFormState {
   supplierSource: string;
   stock: string;
   description: string;
+  descriptionBn: string;
   images: ProductImageDraft[];
   features: string[];
   specs: ProductSpecDraft[];
@@ -77,6 +92,7 @@ interface ProductFormState {
   deliveryEstimateOutside: string;
   returnWindowDays: string;
   tags: string[];
+  seoTagsText: string;
   status: 'draft' | 'active' | 'inactive' | 'out_of_stock' | 'archived';
   isArchived: boolean;
   slug: string;
@@ -99,6 +115,7 @@ function buildInitialForm(
     return {
       id: '',
       name: '',
+      nameBn: '',
       sku: '',
       brand: '',
       subcategory: '',
@@ -111,6 +128,7 @@ function buildInitialForm(
       supplierSource: 'manual',
       stock: '10',
       description: '',
+      descriptionBn: '',
       images: [{ url: '', alt: '' }],
       features: [],
       specs: [],
@@ -119,6 +137,7 @@ function buildInitialForm(
       deliveryEstimateOutside: '3-5 working days',
       returnWindowDays: '7',
       tags: ['new'],
+      seoTagsText: '',
       status: 'active',
       isArchived: false,
       slug: '',
@@ -142,6 +161,7 @@ function buildInitialForm(
   return {
     id: isDup ? '' : product.id,
     name: isDup ? `${product.name} (Copy)` : product.name,
+    nameBn: isDup ? '' : product.nameBn || '',
     sku: isDup ? (product.sku ? `${product.sku}-COPY` : '') : product.sku,
     brand: product.brand || '',
     subcategory: product.subcategory || '',
@@ -154,6 +174,7 @@ function buildInitialForm(
     supplierSource: String(product.supplierSource || 'manual'),
     stock: String(product.stock ?? 0),
     description: product.description || '',
+    descriptionBn: product.descriptionBn || '',
     images: gallery,
     features: Array.isArray(product.features) ? [...product.features] : [],
     specs: Array.isArray(product.specs)
@@ -172,6 +193,7 @@ function buildInitialForm(
     deliveryEstimateOutside: product.deliveryEstimateOutside || '',
     returnWindowDays: String(product.returnWindowDays ?? 7),
     tags: [...(product.tags || [])],
+    seoTagsText: Array.isArray(product.seoTags) ? product.seoTags.join(', ') : '',
     status: isDup
       ? 'draft'
       : product.isArchived
@@ -200,6 +222,8 @@ interface AdminProductEditorDrawerProps {
   onClose: () => void;
   onSaved: (savedId: string, created: boolean) => Promise<void>;
   onOpenLivePage?: (product: AdminProduct) => void;
+  pricingMarginType?: PricingMarginType;
+  pricingMarginValue?: number;
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -213,6 +237,8 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
   onClose,
   onSaved,
   onOpenLivePage,
+  pricingMarginType = DEFAULT_MARGIN_TYPE,
+  pricingMarginValue = DEFAULT_MARGIN_VALUE,
   showToast,
 }) => {
   const isBn = lang === 'bn';
@@ -226,6 +252,21 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
   );
   const [autoCatSuggestion, setAutoCatSuggestion] = useState<AutoCategoryResult | null>(null);
   const [uploadedFileUrl, setUploadedFileUrl] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiPreview, setAiPreview] = useState<{
+    nameEn: string;
+    nameBn: string;
+    descriptionEn: string;
+    descriptionBn: string;
+    seoTitle: string;
+    seoDescription: string;
+    slug: string;
+    seoTagsText: string;
+    categorySlug: string;
+    sellingPrice: string;
+    spellingFixes: string[];
+    warnings: string[];
+  } | null>(null);
 
   useEffect(() => {
     setForm(
@@ -313,12 +354,16 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     applicableExpensesBdt: form.applicableExpenses ? Number(form.applicableExpenses) : 0,
   });
 
+  const validCategorySlugs = categories.filter((c) => !c.isArchived && c.slug !== 'ebooks').map((c) => c.slug);
+  const selectedCategory = categories.find((c) => c.slug === form.categorySlug);
+
   const publishCheck = validateProductForPublish(
     {
       id: form.id || undefined,
       name: form.name,
       sku: form.sku || undefined,
       categorySlug: form.categorySlug,
+      categoryName: selectedCategory?.name,
       sellingPrice: Number(form.sellingPrice || 0),
       originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
       supplierCost: Number(form.supplierCost || 0),
@@ -331,11 +376,88 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
       isArchived: form.isArchived,
     },
     existingProducts,
-    { excludeProductId: form.id || undefined, requireImageForPublish: true }
+    {
+      excludeProductId: form.id || undefined,
+      requireImageForPublish: true,
+      validCategorySlugs,
+      requireSizesForApparel: true,
+    }
   );
 
   const duplicateSkus = findDuplicateSkus(existingProducts);
-  const selectedCategory = categories.find((c) => c.slug === form.categorySlug);
+
+  const handleGenerateAiDraft = async () => {
+    setAiBusy(true);
+    try {
+      const result = await generateSingleAiProductDraft({
+        product: {
+          id: form.id || undefined,
+          name: form.name,
+          description: form.description,
+          categorySlug: form.categorySlug,
+          categoryName: selectedCategory?.name,
+          brand: form.brand,
+          features: form.features,
+          specs: form.specs,
+          variants: form.variants,
+          images: form.images.filter((i) => i.url.trim()),
+          supplierCost: Number(form.supplierCost || 0),
+          stock: Number(form.stock || 0),
+        },
+        categories,
+        margin: { type: pricingMarginType, value: pricingMarginValue },
+      });
+
+      setAiPreview({
+        nameEn: result.nameEn || form.name,
+        nameBn: result.nameBn || '',
+        descriptionEn: result.descriptionEn || form.description,
+        descriptionBn: result.descriptionBn || '',
+        seoTitle: result.seoTitle || '',
+        seoDescription: result.seoDescription || '',
+        slug: result.slug || form.slug,
+        seoTagsText: (result.seoTags || []).join(', '),
+        categorySlug: result.categorySlug || form.categorySlug,
+        sellingPrice:
+          typeof result.suggestedSellingPrice === 'number' && result.suggestedSellingPrice > 0
+            ? String(result.suggestedSellingPrice)
+            : form.sellingPrice,
+        spellingFixes: result.spellingFixes || [],
+        warnings: result.warnings || [],
+      });
+      showToast(
+        isBn
+          ? 'AI ড্রাফট প্রস্তুত হয়েছে। নিচে রিভিউ ও এডিট করুন।'
+          : 'AI draft generated. Review and edit below before applying.',
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : isBn ? 'AI তৈরি ব্যর্থ হয়েছে।' : 'AI generation failed.',
+        'error'
+      );
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const applyAiPreviewToForm = (nextFormOverride?: ProductFormState): ProductFormState => {
+    const base = nextFormOverride || form;
+    if (!aiPreview) return base;
+    return {
+      ...base,
+      name: aiPreview.nameEn.trim() || base.name,
+      nameBn: aiPreview.nameBn.trim(),
+      description: aiPreview.descriptionEn.trim(),
+      descriptionBn: aiPreview.descriptionBn.trim(),
+      seoTitle: aiPreview.seoTitle.trim(),
+      seoDescription: aiPreview.seoDescription.trim(),
+      slug: aiPreview.slug.trim() || base.slug,
+      seoTagsText: aiPreview.seoTagsText,
+      categorySlug: aiPreview.categorySlug || base.categorySlug,
+      sellingPrice: aiPreview.sellingPrice || base.sellingPrice,
+    };
+  };
 
   const handleGenerateSku = () => {
     const prefix = (form.categorySlug || 'BM')
@@ -348,13 +470,17 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     setForm((p) => ({ ...p, sku: `BM-${prefix}-${rand}` }));
   };
 
-  const handleSave = async (overrideStatus?: 'draft' | 'active') => {
-    if (!form.name.trim()) {
+  const handleSave = async (
+    overrideStatus?: 'draft' | 'active',
+    explicitForm?: ProductFormState
+  ) => {
+    const f = explicitForm || form;
+    if (!f.name.trim()) {
       setSection('basics');
       showToast(isBn ? 'পণ্যের নাম লিখুন।' : 'Product name is required.', 'error');
       return;
     }
-    if (!Number(form.sellingPrice) || Number(form.sellingPrice) <= 0) {
+    if (!Number(f.sellingPrice) || Number(f.sellingPrice) <= 0) {
       setSection('basics');
       showToast(isBn ? 'সঠিক বিক্রয় মূল্য দিন।' : 'Selling price must be greater than zero.', 'error');
       return;
@@ -390,22 +516,23 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
       return;
     }
 
-    const nextStatus = overrideStatus || (form.isArchived ? 'archived' : form.status);
+    const nextStatus = overrideStatus || (f.isArchived ? 'archived' : f.status);
     const nextArchived = nextStatus === 'archived';
+    const targetCategory = categories.find((c) => c.slug === f.categorySlug);
 
-    const cleanedImages = form.images
+    const cleanedImages = f.images
       .map((img) => ({
         url: img.url.trim(),
-        alt: img.alt.trim() || form.name.trim(),
+        alt: img.alt.trim() || f.name.trim(),
       }))
       .filter((img) => Boolean(img.url))
       .slice(0, 6);
-    const cleanedFeatures = form.features.map((f) => f.trim()).filter(Boolean).slice(0, 12);
-    const cleanedSpecs = form.specs
+    const cleanedFeatures = f.features.map((feat) => feat.trim()).filter(Boolean).slice(0, 12);
+    const cleanedSpecs = f.specs
       .map((s) => ({ label: s.label.trim(), value: s.value.trim() }))
       .filter((s) => s.label && s.value)
       .slice(0, 20);
-    const cleanedVariants = form.variants
+    const cleanedVariants = f.variants
       .map((v, idx) => ({
         id: v.id || `var-${idx + 1}`,
         type: v.type,
@@ -416,31 +543,37 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
       .filter((v) => v.label)
       .slice(0, 16);
     const parsedReturnDays =
-      form.returnWindowDays.trim() === ''
+      f.returnWindowDays.trim() === ''
         ? undefined
-        : Math.min(365, Math.max(0, Math.round(Number(form.returnWindowDays) || 0)));
+        : Math.min(365, Math.max(0, Math.round(Number(f.returnWindowDays) || 0)));
 
     const wantsPublic = !nextArchived && (nextStatus === 'active' || nextStatus === 'out_of_stock');
     if (wantsPublic) {
       const check = validateProductForPublish(
         {
-          id: form.id || undefined,
-          name: form.name,
-          sku: form.sku || undefined,
-          categorySlug: form.categorySlug,
-          sellingPrice: Number(form.sellingPrice),
-          originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
-          supplierCost: Number(form.supplierCost || 0),
-          applicableExpenses: Number(form.applicableExpenses || 0),
-          stock: Number(form.stock || 0),
-          description: form.description,
+          id: f.id || undefined,
+          name: f.name,
+          sku: f.sku || undefined,
+          categorySlug: f.categorySlug,
+          categoryName: targetCategory?.name,
+          sellingPrice: Number(f.sellingPrice),
+          originalPrice: f.originalPrice ? Number(f.originalPrice) : undefined,
+          supplierCost: Number(f.supplierCost || 0),
+          applicableExpenses: Number(f.applicableExpenses || 0),
+          stock: Number(f.stock || 0),
+          description: f.description,
           images: cleanedImages,
           variants: cleanedVariants,
           status: nextStatus,
           isArchived: nextArchived,
         },
         existingProducts,
-        { excludeProductId: form.id || undefined, requireImageForPublish: true }
+        {
+          excludeProductId: f.id || undefined,
+          requireImageForPublish: true,
+          validCategorySlugs,
+          requireSizesForApparel: true,
+        }
       );
       if (!check.canPublish) {
         showToast(
@@ -452,11 +585,11 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
       }
     }
 
-    if (form.slug.trim()) {
+    if (f.slug.trim()) {
       const slugCheck = validateSeoSlug(
-        form.slug,
+        f.slug,
         existingProducts.map((item) => ({ id: item.id, slug: item.slug })),
-        form.id || undefined
+        f.id || undefined
       );
       if (!slugCheck.valid) {
         setSection('seo');
@@ -464,7 +597,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
         return;
       }
     }
-    if (!isValidCanonicalOverride(form.canonicalUrlOverride)) {
+    if (!isValidCanonicalOverride(f.canonicalUrlOverride)) {
       setSection('seo');
       showToast('Canonical URL override must start with https:// or be left empty.', 'error');
       return;
@@ -473,41 +606,44 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     setBusy(true);
     try {
       const savedId = await adminSaveProduct({
-        id: form.id || undefined,
-        name: form.name.trim(),
-        sku: form.sku.trim() || undefined,
-        brand: form.brand.trim() || undefined,
-        subcategory: form.subcategory.trim() || undefined,
-        categorySlug: form.categorySlug,
-        categoryName: selectedCategory?.name || form.categorySlug,
-        sellingPrice: Number(form.sellingPrice),
-        originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
-        supplierCost: Number(form.supplierCost || 0),
-        applicableExpenses: Number(form.applicableExpenses || 0),
-        supplierSku: form.supplierSku.trim() || undefined,
-        supplierSource: form.supplierSource || 'manual',
-        stock: Number(form.stock || 0),
-        description: form.description,
+        id: f.id || undefined,
+        name: f.name.trim(),
+        nameBn: f.nameBn.trim() || undefined,
+        sku: f.sku.trim() || undefined,
+        brand: f.brand.trim() || undefined,
+        subcategory: f.subcategory.trim() || undefined,
+        categorySlug: f.categorySlug,
+        categoryName: targetCategory?.name || f.categorySlug,
+        sellingPrice: Number(f.sellingPrice),
+        originalPrice: f.originalPrice ? Number(f.originalPrice) : undefined,
+        supplierCost: Number(f.supplierCost || 0),
+        applicableExpenses: Number(f.applicableExpenses || 0),
+        supplierSku: f.supplierSku.trim() || undefined,
+        supplierSource: f.supplierSource || 'manual',
+        stock: Number(f.stock || 0),
+        description: f.description,
+        descriptionBn: f.descriptionBn.trim() || undefined,
         imageUrl: cleanedImages[0]?.url || '',
         images: cleanedImages,
         features: cleanedFeatures,
         specs: cleanedSpecs,
         variants: cleanedVariants,
-        deliveryEstimateDhaka: form.deliveryEstimateDhaka.trim() || undefined,
-        deliveryEstimateOutside: form.deliveryEstimateOutside.trim() || undefined,
+        deliveryEstimateDhaka: f.deliveryEstimateDhaka.trim() || undefined,
+        deliveryEstimateOutside: f.deliveryEstimateOutside.trim() || undefined,
         returnWindowDays: parsedReturnDays,
-        tags: form.tags as PublicProduct['tags'],
+        tags: f.tags as PublicProduct['tags'],
+        seoTags: normalizeSeoTags(f.seoTagsText),
         status: nextStatus,
         isArchived: nextArchived,
-        slug: form.slug.trim() || undefined,
-        seoTitle: form.seoTitle.trim() || undefined,
-        seoDescription: form.seoDescription.trim() || undefined,
-        primaryImageAlt: form.primaryImageAlt.trim() || undefined,
-        canonicalUrlOverride: form.canonicalUrlOverride.trim() || undefined,
-        videoUrl: form.videoUrl.trim() || undefined,
-        videoTitle: form.videoTitle.trim() || undefined,
-        externalLinkUrl: form.externalLinkUrl.trim() || undefined,
-        externalLinkLabel: form.externalLinkLabel.trim() || undefined,
+        slug: f.slug.trim() || undefined,
+        seoTitle: f.seoTitle.trim() || undefined,
+        seoDescription: f.seoDescription.trim() || undefined,
+        primaryImageAlt: f.primaryImageAlt.trim() || undefined,
+        canonicalUrlOverride: f.canonicalUrlOverride.trim() || undefined,
+        videoUrl: f.videoUrl.trim() || undefined,
+        videoTitle: f.videoTitle.trim() || undefined,
+        externalLinkUrl: f.externalLinkUrl.trim() || undefined,
+        externalLinkLabel: f.externalLinkLabel.trim() || undefined,
       });
 
       const isCreate = !form.id;
@@ -679,17 +815,248 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
             </div>
           )}
 
+          {/* AI Draft Generator Bar & Editable Preview */}
+          <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <p className="font-bold text-[#0B1F3A] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0B5FD7]" />
+                  <span>{isBn ? 'AI দিয়ে প্রোডাক্ট ড্রাফট তৈরি' : 'AI Draft Content Assistant'}</span>
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  {isBn
+                    ? `আসল তথ্য ও ছবি থেকে বাংলা/ইংরেজি শিরোনাম, বিবরণ, SEO এবং মার্জিন (${pricingMarginType === 'fixed' ? `৳${pricingMarginValue}` : `${pricingMarginValue}%`}) অনুযায়ী মূল্য তৈরি করবে।`
+                    : `Generates EN/BN title, description, SEO, seoTags, and category from real data + images. Margin: ${pricingMarginType === 'fixed' ? `৳${pricingMarginValue}` : `${pricingMarginValue}%`} (rounded up to ৳10).`}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={aiBusy || busy}
+                onClick={() => void handleGenerateAiDraft()}
+                className="h-9 px-3.5 rounded-lg bg-[#0B5FD7] hover:bg-[#084BB0] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                {aiBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>{aiBusy ? (isBn ? 'তৈরি হচ্ছে...' : 'Generating...') : 'AI দিয়ে তৈরি করুন'}</span>
+              </button>
+            </div>
+
+            {aiPreview && (
+              <div className="rounded-xl border border-blue-200 bg-white p-3.5 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900">
+                    {isBn ? 'এডিটেবল প্রিভিউ (অটো-পাবলিশ হবে না)' : 'Editable AI Preview (Not auto-published)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAiPreview(null)}
+                    className="text-slate-500 hover:text-slate-800 text-[11px] font-semibold cursor-pointer"
+                  >
+                    {isBn ? 'বন্ধ করুন' : 'Dismiss'}
+                  </button>
+                </div>
+
+                {aiPreview.spellingFixes.length > 0 && (
+                  <div className="rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-[11px] text-blue-900">
+                    <strong>{isBn ? 'বানান ঠিক করা হয়েছে:' : 'Spelling fixes:'}</strong>{' '}
+                    {aiPreview.spellingFixes.join(', ')}
+                  </div>
+                )}
+
+                {aiPreview.warnings.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 space-y-0.5">
+                    <p className="font-bold">{isBn ? 'অনুপস্থিত তথ্যের সতর্কতা:' : 'Missing data warnings:'}</p>
+                    {aiPreview.warnings.map((w, i) => (
+                      <p key={i}>· {w}</p>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">English Title</label>
+                    <input
+                      value={aiPreview.nameEn}
+                      onChange={(e) => setAiPreview((p) => (p ? { ...p, nameEn: e.target.value } : p))}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">বাংলা শিরোনাম</label>
+                    <input
+                      value={aiPreview.nameBn}
+                      onChange={(e) => setAiPreview((p) => (p ? { ...p, nameBn: e.target.value } : p))}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">
+                      {isBn ? 'ক্যাটাগরি (বিদ্যমান তালিকা থেকে)' : 'Category (existing only)'}
+                    </label>
+                    <select
+                      value={aiPreview.categorySlug}
+                      onChange={(e) =>
+                        setAiPreview((p) => (p ? { ...p, categorySlug: e.target.value } : p))
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    >
+                      <option value="">{isBn ? 'নির্বাচন করুন...' : 'Select category...'}</option>
+                      {categories
+                        .filter((c) => !c.isArchived && c.slug !== 'ebooks')
+                        .map((c) => (
+                          <option key={c.id} value={c.slug}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">
+                      {isBn ? 'প্রস্তাবিত বিক্রয় মূল্য (৳, ১০৳ রাউন্ড আপ)' : 'Suggested Sale Price (৳)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={aiPreview.sellingPrice}
+                      onChange={(e) =>
+                        setAiPreview((p) => (p ? { ...p, sellingPrice: e.target.value } : p))
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">English Description</label>
+                    <textarea
+                      rows={3}
+                      value={aiPreview.descriptionEn}
+                      onChange={(e) =>
+                        setAiPreview((p) => (p ? { ...p, descriptionEn: e.target.value } : p))
+                      }
+                      className="w-full p-2 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">বাংলা বিবরণ</label>
+                    <textarea
+                      rows={3}
+                      value={aiPreview.descriptionBn}
+                      onChange={(e) =>
+                        setAiPreview((p) => (p ? { ...p, descriptionBn: e.target.value } : p))
+                      }
+                      className="w-full p-2 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">Meta Title</label>
+                    <input
+                      value={aiPreview.seoTitle}
+                      onChange={(e) => setAiPreview((p) => (p ? { ...p, seoTitle: e.target.value } : p))}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-0.5">URL Slug</label>
+                    <input
+                      value={aiPreview.slug}
+                      onChange={(e) => setAiPreview((p) => (p ? { ...p, slug: e.target.value } : p))}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-700 mb-0.5">Meta Description</label>
+                    <input
+                      value={aiPreview.seoDescription}
+                      onChange={(e) =>
+                        setAiPreview((p) => (p ? { ...p, seoDescription: e.target.value } : p))
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-700 mb-0.5">
+                      {isBn
+                        ? 'SEO ট্যাগ (স্টোরফ্রন্ট tags থেকে আলাদা)'
+                        : 'SEO Tags (separate from storefront tags)'}
+                    </label>
+                    <input
+                      value={aiPreview.seoTagsText}
+                      onChange={(e) =>
+                        setAiPreview((p) => (p ? { ...p, seoTagsText: e.target.value } : p))
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600">
+                  {isBn
+                    ? `সাপ্লায়ার সাইজ/স্টক অপরিবর্তিত আছে: ${form.variants.filter((v) => v.type === 'size').map((v) => v.label).join(', ') || 'কোনো সাইজ নেই'} · স্টক ${form.stock || 0}`
+                    : `Real supplier sizes/stock kept unchanged: ${form.variants.filter((v) => v.type === 'size').map((v) => v.label).join(', ') || 'none'} · stock ${form.stock || 0}`}
+                </p>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = applyAiPreviewToForm();
+                      setForm(next);
+                      setCategoryLockedManually(true);
+                      setAiPreview(null);
+                      showToast(
+                        isBn
+                          ? 'প্রিভিউ ফর্মে যুক্ত হয়েছে (এখনও ড্রাফট)।'
+                          : 'Applied AI preview to form (still draft).',
+                        'info'
+                      );
+                    }}
+                    className="h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    {isBn ? 'ফর্মে প্রয়োগ করুন (ড্রাফট)' : 'Apply to Form (Draft)'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const next = applyAiPreviewToForm();
+                      setForm(next);
+                      setCategoryLockedManually(true);
+                      void handleSave('active', next);
+                    }}
+                    className="h-8 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Live করুন
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {section === 'basics' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {isBn ? 'পণ্যের নাম *' : 'Product Name *'}
+                  {isBn ? 'পণ্যের নাম (ইংরেজি) *' : 'Product Name (English) *'}
                 </label>
                 <input
                   required
                   value={form.name}
                   onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                   placeholder={isBn ? 'যেমন: প্রিমিয়াম লেদার ওয়ালেট' : 'e.g. Premium Leather Wallet'}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isBn ? 'পণ্যের নাম (বাংলা — ঐচ্ছিক)' : 'Product Name (Bangla — optional)'}
+                </label>
+                <input
+                  value={form.nameBn}
+                  maxLength={180}
+                  onChange={(e) => setForm((p) => ({ ...p, nameBn: e.target.value }))}
+                  placeholder={isBn ? 'বাংলা মোডে স্টোরফ্রন্টে এটি দেখাবে' : 'Shown on storefront in Bangla mode (falls back to English)'}
                   className="w-full h-10 px-3 rounded-lg border border-slate-300 focus:border-[#0B5FD7] focus:outline-none"
                 />
               </div>
@@ -1431,7 +1798,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="drawer-prod-desc" className="font-semibold text-slate-700">
-                    {isBn ? 'বিস্তারিত বিবরণ' : 'Full Description'}
+                    {isBn ? 'বিস্তারিত বিবরণ (ইংরেজি)' : 'Full Description (English)'}
                   </label>
                   <span className="text-slate-500 tabular-nums">{form.description.length}/1500</span>
                 </div>
@@ -1442,6 +1809,23 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                   value={form.description}
                   onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                   placeholder={isBn ? 'পণ্যের মান, ব্যবহারবিধি ও গুরুত্বপূর্ণ তথ্য লিখুন...' : 'Write product quality, usage details, and key info...'}
+                  className="w-full p-3 rounded-lg border border-slate-300 text-sm focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="drawer-prod-desc-bn" className="font-semibold text-slate-700">
+                    {isBn ? 'বিস্তারিত বিবরণ (বাংলা — ঐচ্ছিক)' : 'Full Description (Bangla — optional)'}
+                  </label>
+                  <span className="text-slate-500 tabular-nums">{form.descriptionBn.length}/1500</span>
+                </div>
+                <textarea
+                  id="drawer-prod-desc-bn"
+                  rows={4}
+                  maxLength={1500}
+                  value={form.descriptionBn}
+                  onChange={(e) => setForm((p) => ({ ...p, descriptionBn: e.target.value }))}
+                  placeholder={isBn ? 'বাংলা মোডে স্টোরফ্রন্টে দেখাবে (ফাঁকা থাকলে ইংরেজি দেখাবে)...' : 'Shown in Bangla storefront mode (falls back to English if empty)...'}
                   className="w-full p-3 rounded-lg border border-slate-300 text-sm focus:border-[#0B5FD7] focus:outline-none"
                 />
               </div>
@@ -1684,6 +2068,21 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                 </div>
               </div>
 
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                <label htmlFor="drawer-prod-seo-tags" className="block text-xs font-bold text-slate-900">
+                  {isBn
+                    ? 'SEO ট্যাগ (seoTags — উপরের স্টোরফ্রন্ট ট্যাগ থেকে আলাদা)'
+                    : 'SEO Tags (seoTags — separate from storefront tags above)'}
+                </label>
+                <input
+                  id="drawer-prod-seo-tags"
+                  value={form.seoTagsText}
+                  onChange={(e) => setForm((p) => ({ ...p, seoTagsText: e.target.value }))}
+                  placeholder="panjabi, cotton panjabi, eid collection (max 12, comma-separated)"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs focus:border-[#0B5FD7] focus:outline-none"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <AdminProductSeoFields
                   value={{
@@ -1750,6 +2149,17 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
             >
               {isBn ? 'ড্রাফট হিসেবে সেভ' : 'Save as Draft'}
             </button>
+            {(form.status === 'draft' || form.isArchived) && (
+              <button
+                type="button"
+                disabled={busy || !prodImageUrlValid}
+                onClick={() => void handleSave('active')}
+                className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Live করুন</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={busy || !prodImageUrlValid}

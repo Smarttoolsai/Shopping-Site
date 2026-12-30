@@ -177,6 +177,10 @@ service cloud.firestore {
       return img is map && (!('url' in img) || isValidOptionalUrl(img.url));
     }
 
+    function isValidSeoTag(tag) {
+      return tag is string && tag.size() >= 1 && tag.size() <= 40;
+    }
+
     // Validation Blueprint: PublicProduct (NO private supplier costs/SKUs/sources!)
     function isValidProduct(data, productId) {
       return data.keys().hasAll(['id', 'slug', 'name', 'categorySlug', 'sellingPrice', 'stock', 'isArchived']) &&
@@ -193,6 +197,7 @@ service cloud.firestore {
         data.name is string &&
         data.name.size() >= 1 &&
         data.name.size() <= 180 &&
+        (!('nameBn' in data) || (data.nameBn is string && data.nameBn.size() <= 180)) &&
         data.categorySlug is string &&
         data.categorySlug.size() >= 1 &&
         data.categorySlug.size() <= 80 &&
@@ -204,6 +209,7 @@ service cloud.firestore {
         isNonNegNumber(data.stock, 1000000) &&
         data.isArchived is bool &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
+        (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 1500)) &&
         (!('images' in data) || (
           data.images is list &&
           data.images.size() <= 6 &&
@@ -215,6 +221,22 @@ service cloud.firestore {
           (data.images.size() < 6 || isValidProductImage(data.images[5]))
         )) &&
         (!('tags' in data) || (data.tags is list && data.tags.size() <= 5)) &&
+        (!('seoTags' in data) || (
+          data.seoTags is list &&
+          data.seoTags.size() <= 12 &&
+          (data.seoTags.size() < 1 || isValidSeoTag(data.seoTags[0])) &&
+          (data.seoTags.size() < 2 || isValidSeoTag(data.seoTags[1])) &&
+          (data.seoTags.size() < 3 || isValidSeoTag(data.seoTags[2])) &&
+          (data.seoTags.size() < 4 || isValidSeoTag(data.seoTags[3])) &&
+          (data.seoTags.size() < 5 || isValidSeoTag(data.seoTags[4])) &&
+          (data.seoTags.size() < 6 || isValidSeoTag(data.seoTags[5])) &&
+          (data.seoTags.size() < 7 || isValidSeoTag(data.seoTags[6])) &&
+          (data.seoTags.size() < 8 || isValidSeoTag(data.seoTags[7])) &&
+          (data.seoTags.size() < 9 || isValidSeoTag(data.seoTags[8])) &&
+          (data.seoTags.size() < 10 || isValidSeoTag(data.seoTags[9])) &&
+          (data.seoTags.size() < 11 || isValidSeoTag(data.seoTags[10])) &&
+          (data.seoTags.size() < 12 || isValidSeoTag(data.seoTags[11]))
+        )) &&
         (!('features' in data) || (data.features is list && data.features.size() <= 12)) &&
         (!('specs' in data) || (data.specs is list && data.specs.size() <= 20)) &&
         (!('variants' in data) || (data.variants is list && data.variants.size() <= 16));
@@ -461,9 +483,11 @@ service cloud.firestore {
       return settingId in ['store', 'private'] &&
         (
           (settingId == 'private' &&
-            data.keys().hasOnly(['id', 'deliveryRatesNote', 'updatedAt']) &&
+            data.keys().hasOnly(['id', 'deliveryRatesNote', 'pricingMarginType', 'pricingMarginValue', 'updatedAt']) &&
             (!('id' in data) || data.id == 'private') &&
-            (!('deliveryRatesNote' in data) || (data.deliveryRatesNote is string && data.deliveryRatesNote.size() <= 300))) ||
+            (!('deliveryRatesNote' in data) || (data.deliveryRatesNote is string && data.deliveryRatesNote.size() <= 300)) &&
+            (!('pricingMarginType' in data) || data.pricingMarginType in ['percent', 'fixed']) &&
+            (!('pricingMarginValue' in data) || isNonNegNumber(data.pricingMarginValue, 1000000))) ||
           (settingId == 'store' &&
             data.keys().hasOnly([
               'id', 'storeName', 'tagline', 'domain', 'currencyCode', 'currencySymbol',
@@ -478,6 +502,8 @@ service cloud.firestore {
               'updatedAt'
             ]) &&
             !('deliveryRatesNote' in data) &&
+            !('pricingMarginType' in data) &&
+            !('pricingMarginValue' in data) &&
             (!('id' in data) || data.id == 'store') &&
             (!('storeName' in data) || (data.storeName is string && data.storeName.size() <= 80)) &&
             (!('deliveryChargeInsideDhaka' in data) || isNonNegNumber(data.deliveryChargeInsideDhaka, 100000)) &&
@@ -1245,6 +1271,99 @@ service cloud.firestore {
       allow delete: if isValidId(notifId) && (
         isAdmin() || (isVerified() && existing().ownerId == request.auth.uid)
       );
+    }
+
+    // -----------------------------------------------------------------------
+    // 18. ADMIN-ONLY ORDER FINANCIAL SNAPSHOTS (/orderFinancialSnapshots/{orderId})
+    // Option B: Stores immutable per-order supplier costs strictly isolated from
+    // customer-readable /orders/{orderId}.
+    // -----------------------------------------------------------------------
+    function isNullableNonNegInt(val, maxVal) {
+      return val == null || (val is int && val >= 0 && val <= maxVal);
+    }
+
+    function isNullableInt(val, minVal, maxVal) {
+      return val == null || (val is int && val >= minVal && val <= maxVal);
+    }
+
+    function isValidFinancialSnapshotItem(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'productId', 'quantity', 'sellingUnitPricePaisa', 'lineRevenuePaisa',
+          'supplierUnitCostPaisa', 'lineSupplierCostPaisa', 'missingCost'
+        ]) &&
+        item.keys().hasOnly([
+          'productId', 'variantId', 'quantity', 'sellingUnitPricePaisa', 'lineRevenuePaisa',
+          'supplierUnitCostPaisa', 'lineSupplierCostPaisa', 'missingCost'
+        ]) &&
+        item.productId is string && isValidId(item.productId) &&
+        (!('variantId' in item) || (item.variantId is string && item.variantId.size() <= 128)) &&
+        item.quantity is int && item.quantity >= 1 && item.quantity <= 10000 &&
+        item.sellingUnitPricePaisa is int && item.sellingUnitPricePaisa >= 0 && item.sellingUnitPricePaisa <= 1000000000 &&
+        item.lineRevenuePaisa is int && item.lineRevenuePaisa >= 0 && item.lineRevenuePaisa <= 10000000000 &&
+        isNullableNonNegInt(item.supplierUnitCostPaisa, 1000000000) &&
+        isNullableNonNegInt(item.lineSupplierCostPaisa, 10000000000) &&
+        item.missingCost is bool;
+    }
+
+    function isValidOrderFinancialSnapshot(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'orderNumber', 'currency', 'calculationVersion',
+          'items', 'grossRevenuePaisa', 'discountPaisa', 'couponImpactPaisa',
+          'customerDeliveryChargePaisa', 'netRevenuePaisa',
+          'supplierCostPaisa', 'deliveryCostPaisa', 'refundAmountPaisa', 'returnChargePaisa',
+          'grossProfitPaisa', 'netProfitPaisa', 'hasMissingCost',
+          'missingCostProductIds', 'appliedAdjustmentIds',
+          'paymentCollected', 'orderStatus', 'snapshotCreatedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderId', 'orderNumber', 'currency', 'calculationVersion',
+          'items', 'grossRevenuePaisa', 'discountPaisa', 'couponCode', 'couponImpactPaisa',
+          'customerDeliveryChargePaisa', 'netRevenuePaisa',
+          'supplierCostPaisa', 'deliveryCostPaisa', 'refundAmountPaisa', 'returnChargePaisa',
+          'grossProfitPaisa', 'productGrossProfitPaisa', 'deliveryMarginPaisa', 'netProfitPaisa',
+          'hasMissingCost', 'missingCostProductIds', 'appliedAdjustmentIds',
+          'paymentCollected', 'orderStatus', 'snapshotCreatedAt', 'updatedAt'
+        ]) &&
+        data.id is string && isValidId(data.id) && data.id == orderId &&
+        data.orderId is string && isValidId(data.orderId) && data.orderId == orderId &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40 &&
+        data.currency == 'BDT' &&
+        data.calculationVersion is int && data.calculationVersion >= 1 && data.calculationVersion <= 10 &&
+        data.items is list && data.items.size() <= 30 &&
+        (data.items.size() < 1 || isValidFinancialSnapshotItem(data.items[0])) &&
+        data.grossRevenuePaisa is int && data.grossRevenuePaisa >= 0 && data.grossRevenuePaisa <= 10000000000 &&
+        data.discountPaisa is int && data.discountPaisa >= 0 && data.discountPaisa <= 10000000000 &&
+        (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 40)) &&
+        data.couponImpactPaisa is int && data.couponImpactPaisa >= 0 && data.couponImpactPaisa <= 10000000000 &&
+        data.customerDeliveryChargePaisa is int && data.customerDeliveryChargePaisa >= 0 && data.customerDeliveryChargePaisa <= 1000000000 &&
+        data.netRevenuePaisa is int && data.netRevenuePaisa >= 0 && data.netRevenuePaisa <= 10000000000 &&
+        isNullableNonNegInt(data.supplierCostPaisa, 10000000000) &&
+        isNullableNonNegInt(data.deliveryCostPaisa, 1000000000) &&
+        data.refundAmountPaisa is int && data.refundAmountPaisa >= 0 && data.refundAmountPaisa <= 10000000000 &&
+        data.returnChargePaisa is int && data.returnChargePaisa >= 0 && data.returnChargePaisa <= 1000000000 &&
+        isNullableInt(data.grossProfitPaisa, -10000000000, 10000000000) &&
+        (!('productGrossProfitPaisa' in data) || isNullableInt(data.productGrossProfitPaisa, -10000000000, 10000000000)) &&
+        (!('deliveryMarginPaisa' in data) || isNullableInt(data.deliveryMarginPaisa, -1000000000, 1000000000)) &&
+        isNullableInt(data.netProfitPaisa, -10000000000, 10000000000) &&
+        data.hasMissingCost is bool &&
+        data.missingCostProductIds is list && data.missingCostProductIds.size() <= 30 &&
+        data.appliedAdjustmentIds is list && data.appliedAdjustmentIds.size() <= 50 &&
+        data.paymentCollected is bool &&
+        data.orderStatus in [
+          'pending', 'confirmed', 'processing', 'packed', 'ready_for_dispatch',
+          'shipped', 'out_for_delivery', 'delivered', 'cancelled', 'returned', 'refunded', 'failed'
+        ] &&
+        data.snapshotCreatedAt is string && data.snapshotCreatedAt.size() >= 1 && data.snapshotCreatedAt.size() <= 64 &&
+        data.updatedAt == request.time;
+    }
+
+    match /orderFinancialSnapshots/{orderId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrderFinancialSnapshot(incoming(), orderId);
+      allow delete: if false;
     }
 
     // -----------------------------------------------------------------------

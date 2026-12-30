@@ -56,6 +56,14 @@ const endpoints = [
     entry: 'server/vercel/mediaUpload.ts',
     outfile: 'api/media/upload.js',
   },
+  {
+    entry: 'server/vercel/aiProductDraft.ts',
+    outfile: 'api/admin/ai-product-draft.js',
+  },
+  {
+    entry: 'server/vercel/aiAssistant.ts',
+    outfile: 'api/admin/ai-assistant.js',
+  },
 ];
 
 for (const { entry, outfile } of endpoints) {

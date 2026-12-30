@@ -27,6 +27,7 @@ import { PaginationBar } from '../PaginationBar';
 import { AdminProductEditorDrawer } from './AdminProductEditorDrawer';
 import { AdminProductImportModal } from './AdminProductImportModal';
 import { SupplierProductSearchModal } from './SupplierProductSearchModal';
+import { BulkAiDraftModal } from './BulkAiDraftModal';
 import { ProductDetailDrawer, ProductImageLightbox } from './AdminProductMediaModals';
 import {
   adminDeleteProduct,
@@ -37,7 +38,12 @@ import { validateProductReadiness } from '../../utils/supplierHelpers';
 import { escapeCsvCell } from '../../utils/validation';
 import { toCustomerSafeError } from '../../utils/authErrors';
 import { suggestProductCategory } from '../../utils/autoCategorizer';
-import type { AdminProduct, Category, PublicProduct } from '../../types/commerce';
+import type {
+  AdminProduct,
+  Category,
+  PricingMarginType,
+  PublicProduct,
+} from '../../types/commerce';
 
 export type ProductsInitialIntent =
   | 'create'
@@ -82,6 +88,8 @@ interface AdminProductsTabProps {
   onPatchLocalProduct: (productId: string, patch: Partial<AdminProduct>) => void;
   onRemoveLocalProduct: (productId: string) => void;
   onOpenLivePage: (product: AdminProduct) => void;
+  pricingMarginType?: PricingMarginType;
+  pricingMarginValue?: number;
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -98,6 +106,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
   onPatchLocalProduct,
   onRemoveLocalProduct,
   onOpenLivePage,
+  pricingMarginType = 'percent',
+  pricingMarginValue = 30,
   showToast,
 }) => {
   const isBn = lang === 'bn';
@@ -139,6 +149,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
     defaultCategorySlug?: string;
   } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [bulkAiDrafts, setBulkAiDrafts] = useState<AdminProduct[] | null>(null);
   const [supplierSearchTargetCat, setSupplierSearchTargetCat] = useState<string | null>(null);
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const [lightboxState, setLightboxState] = useState<{
@@ -1631,6 +1642,38 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
               <Sparkles className="w-3 h-3" />
               <span>{isBn ? 'অটো ক্যাটাগরি' : 'Auto-Categorize'}</span>
             </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => {
+                const selectedDrafts = products.filter(
+                  (p) => selectedIds.has(p.id) && (p.status === 'draft' || p.isArchived)
+                );
+                if (selectedDrafts.length === 0) {
+                  showToast(
+                    isBn
+                      ? 'শুধু ড্রাফট পণ্যের জন্য AI জেনারেট করুন — কমপক্ষে ১টি ড্রাফট নির্বাচন করুন।'
+                      : 'Select at least 1 draft product for bulk AI generation.',
+                    'error'
+                  );
+                  return;
+                }
+                if (selectedDrafts.length > 10) {
+                  showToast(
+                    isBn
+                      ? 'একসাথে সর্বোচ্চ ১০টি ড্রাফট তৈরি করা যাবে।'
+                      : 'Maximum 10 drafts can be generated at a time.',
+                    'error'
+                  );
+                  return;
+                }
+                setBulkAiDrafts(selectedDrafts);
+              }}
+              className="h-7 px-2.5 rounded-md bg-[#0B5FD7] hover:bg-[#084BB0] text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>AI দিয়ে তৈরি করুন</span>
+            </button>
             {confirmBulkDelete ? (
               <>
                 <button
@@ -1847,6 +1890,22 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
             await onRefreshAll();
           }}
           onOpenLivePage={onOpenLivePage}
+          pricingMarginType={pricingMarginType}
+          pricingMarginValue={pricingMarginValue}
+          showToast={showToast}
+        />
+      )}
+
+      {/* Bulk AI Draft Modal (max 10 drafts, never auto-publishes) */}
+      {bulkAiDrafts && (
+        <BulkAiDraftModal
+          drafts={bulkAiDrafts}
+          categories={categories}
+          pricingMarginType={pricingMarginType}
+          pricingMarginValue={pricingMarginValue}
+          lang={lang}
+          onClose={() => setBulkAiDrafts(null)}
+          onSavedAny={onRefreshAll}
           showToast={showToast}
         />
       )}

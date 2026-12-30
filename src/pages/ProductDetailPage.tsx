@@ -42,6 +42,10 @@ import { toCustomerSafeError } from '../utils/authErrors';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import { evaluateCoupon } from '../utils/coupons';
 import { parseProductVideoUrl, sanitizeSafeHttpsUrl } from '../utils/productMedia';
+import {
+  getLocalizedProductDescription,
+  getLocalizedProductName,
+} from '../utils/aiDraftPricing';
 import type { CouponItem, RatingSummary } from '../types/commerce';
 
 function getTouchDistance(touches: React.TouchList): number {
@@ -459,7 +463,9 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           {product.categoryName}
         </button>
         <span>/</span>
-        <span className="text-[#0F1111] font-semibold truncate max-w-[300px]">{product.name}</span>
+        <span className="text-[#0F1111] font-semibold truncate max-w-[300px]">
+          {getLocalizedProductName(product, lang)}
+        </span>
       </nav>
 
       {/* Main Split: Gallery (Left) + Contiguous Purchase Module (Right) */}
@@ -677,7 +683,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               </span>
             </div>
             <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-[#0F1111] leading-tight text-balance">
-              {product.name}
+              {getLocalizedProductName(product, lang)}
             </h1>
             {(displayedReviewCount > 0 || displayedOrderCount > 0) && (
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
@@ -1231,7 +1237,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
         <div className="p-6 lg:p-8 text-sm text-[#374151] leading-relaxed animate-fade-up" key={activeTab}>
           {activeTab === 'description' && (
             <div className="max-w-3xl space-y-4">
-              <p>{product.description}</p>
+              <p>{getLocalizedProductDescription(product, lang)}</p>
               <div>
                 <h2 className="font-display text-base font-bold text-[#0F1111] mb-2">
                   {lang === 'bn' ? 'প্রধান বৈশিষ্ট্য' : 'Key Highlights'}
@@ -1354,7 +1360,9 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       <div className="fixed inset-x-0 bottom-[var(--mobile-nav-top)] z-30 bg-white/95 backdrop-blur-md border-t border-[#CBD5E1] px-3 py-2 lg:hidden shadow-[0_-4px_16px_rgba(7,22,46,0.08)]">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <p className="text-[11px] text-[#526277] truncate">{product.name}</p>
+            <p className="text-[11px] text-[#526277] truncate">
+              {getLocalizedProductName(product, lang)}
+            </p>
             <p className="text-base font-extrabold text-[#C81E3A] tabular-nums">
               {formatBDT(product.sellingPrice)}
             </p>
