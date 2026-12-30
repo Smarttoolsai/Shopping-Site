@@ -108,6 +108,18 @@ export function escapeCsvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Defer revocation so mobile browsers/Safari finish initiating the download
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export interface MigrationBundleCounts {
   products: number;
   productCosts: number;

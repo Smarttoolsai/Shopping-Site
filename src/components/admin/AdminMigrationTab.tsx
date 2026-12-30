@@ -187,10 +187,29 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-[#0F172A]">
-              One-Time Non-Destructive Firestore Migration
+              {lang === 'bn'
+                ? 'এককালীন নিরাপদ Firestore মাইগ্রেশন'
+                : 'One-Time Non-Destructive Firestore Migration'}
             </h2>
             <p className="text-xs sm:text-sm text-[#475569] mt-0.5 leading-relaxed">
-              Load or download the verified <code className="font-mono text-xs bg-[#F1F5F9] px-1.5 py-0.5 rounded">data/migration/firestore-migration-bundle.json</code> bundle securely using your allowlisted admin session. Every document ID is checked first: existing records are <strong>never overwritten</strong>.
+              {lang === 'bn' ? (
+                <>
+                  আপনার অ্যাডমিন সেশন দিয়ে ভেরিফায়েড{' '}
+                  <code className="font-mono text-xs bg-[#F1F5F9] px-1.5 py-0.5 rounded">
+                    data/migration/firestore-migration-bundle.json
+                  </code>{' '}
+                  বান্ডেল লোড বা ডাউনলোড করুন। প্রতিটি ডকুমেন্ট ID আগে যাচাই করা হয় — বিদ্যমান রেকর্ড{' '}
+                  <strong>কখনোই ওভাররাইট হবে না</strong>।
+                </>
+              ) : (
+                <>
+                  Load or download the verified{' '}
+                  <code className="font-mono text-xs bg-[#F1F5F9] px-1.5 py-0.5 rounded">
+                    data/migration/firestore-migration-bundle.json
+                  </code>{' '}
+                  bundle securely using your allowlisted admin session. Every document ID is checked first: existing records are <strong>never overwritten</strong>.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -198,13 +217,24 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
         <div className="bg-[#FFFBEB] border border-[#FCD34D] rounded-xl p-4 text-xs text-[#78350F] space-y-1.5">
           <p className="font-bold flex items-center gap-1.5">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>Safety Guarantees</span>
+            <span>{lang === 'bn' ? 'নিরাপত্তা নিশ্চয়তা' : 'Safety Guarantees'}</span>
           </p>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Zero auto-seeding runs on storefront page load.</li>
-            <li>Preserves exact document IDs, including archived legacy ebook records.</li>
-            <li>Splits supplier costs into admin-only <code className="font-mono">productCosts</code> and private notes into <code className="font-mono">settings/private</code>.</li>
-            <li>Bundle stays private behind Firebase ID token + live <code className="font-mono">/admins/&#123;uid&#125;</code> verification and SHA-256 checking.</li>
+            {lang === 'bn' ? (
+              <>
+                <li>স্টোরফ্রন্ট পেজ লোডে কোনো অটো-সিডিং চলে না।</li>
+                <li>আর্কাইভড ই-বুক রেকর্ডসহ প্রতিটি ডকুমেন্ট ID হুবহু সংরক্ষিত থাকে।</li>
+                <li>সাপ্লায়ার খরচ আলাদা করে অ্যাডমিন-অনলি <code className="font-mono">productCosts</code> এবং প্রাইভেট নোট <code className="font-mono">settings/private</code>-এ রাখা হয়।</li>
+                <li>বান্ডেলটি Firebase ID টোকেন, লাইভ <code className="font-mono">/admins/&#123;uid&#125;</code> যাচাই ও SHA-256 চেকের মাধ্যমে সুরক্ষিত থাকে।</li>
+              </>
+            ) : (
+              <>
+                <li>Zero auto-seeding runs on storefront page load.</li>
+                <li>Preserves exact document IDs, including archived legacy ebook records.</li>
+                <li>Splits supplier costs into admin-only <code className="font-mono">productCosts</code> and private notes into <code className="font-mono">settings/private</code>.</li>
+                <li>Bundle stays private behind Firebase ID token + live <code className="font-mono">/admins/&#123;uid&#125;</code> verification and SHA-256 checking.</li>
+              </>
+            )}
           </ul>
         </div>
 
@@ -217,7 +247,13 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
           >
             <FileJson className="w-4 h-4" />
             <span>
-              {loadingFromServer ? 'Loading & Verifying...' : 'Load Verified Bundle (Preview)'}
+              {loadingFromServer
+                ? lang === 'bn'
+                  ? 'লোড ও যাচাই হচ্ছে...'
+                  : 'Loading & Verifying...'
+                : lang === 'bn'
+                  ? 'ভেরিফায়েড বান্ডেল লোড (প্রিভিউ)'
+                  : 'Load Verified Bundle (Preview)'}
             </span>
           </button>
 
@@ -229,13 +265,27 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
           >
             <Download className="w-4 h-4" />
             <span>
-              {downloading ? 'Verifying & Downloading...' : 'Download Verified Bundle (.json)'}
+              {downloading
+                ? lang === 'bn'
+                  ? 'যাচাই ও ডাউনলোড হচ্ছে...'
+                  : 'Verifying & Downloading...'
+                : lang === 'bn'
+                  ? 'ভেরিফায়েড বান্ডেল ডাউনলোড (.json)'
+                  : 'Download Verified Bundle (.json)'}
             </span>
           </button>
 
           <label className="h-11 px-5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#EFF6FF] text-xs sm:text-sm font-bold text-[#0F172A] inline-flex items-center gap-2 cursor-pointer">
             <Upload className="w-4 h-4" />
-            <span>{fileName ? `Loaded: ${fileName}` : 'Or Select Local JSON'}</span>
+            <span>
+              {fileName
+                ? lang === 'bn'
+                  ? `লোড হয়েছে: ${fileName}`
+                  : `Loaded: ${fileName}`
+                : lang === 'bn'
+                  ? 'অথবা লোকাল JSON বাছাই করুন'
+                  : 'Or Select Local JSON'}
+            </span>
             <input
               type="file"
               accept="application/json,.json"
@@ -252,7 +302,15 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
               className="h-11 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 disabled:opacity-60"
             >
               <Database className="w-4 h-4" />
-              <span>{running ? 'Importing...' : 'Run Non-Destructive Import'}</span>
+              <span>
+                {running
+                  ? lang === 'bn'
+                    ? 'ইমপোর্ট হচ্ছে...'
+                    : 'Importing...'
+                  : lang === 'bn'
+                    ? 'নিরাপদ ইমপোর্ট চালান'
+                    : 'Run Non-Destructive Import'}
+              </span>
             </button>
           )}
         </div>
@@ -284,12 +342,20 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
                 <AlertTriangle className="w-4 h-4 text-red-600" />
               )}
               <span>
-                Bundle Validation: {validation.valid ? 'Passed' : `${validation.errors.length} issue(s) found`}
+                {lang === 'bn' ? 'বান্ডেল যাচাই:' : 'Bundle Validation:'}{' '}
+                {validation.valid
+                  ? lang === 'bn'
+                    ? 'সফল'
+                    : 'Passed'
+                  : lang === 'bn'
+                    ? `${validation.errors.length}টি সমস্যা পাওয়া গেছে`
+                    : `${validation.errors.length} issue(s) found`}
               </span>
             </h3>
             {bundle?.exportedAt && (
               <span className="text-[11px] text-[#64748B] font-mono">
-                Exported: {bundle.exportedAt.slice(0, 19).replace('T', ' ')}
+                {lang === 'bn' ? 'এক্সপোর্ট:' : 'Exported:'}{' '}
+                {bundle.exportedAt.slice(0, 19).replace('T', ' ')}
               </span>
             )}
           </div>
@@ -325,17 +391,27 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
       {report && (
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
           <h3 className="font-display text-base font-bold text-[#0F172A]">
-            Live Firestore Verification Report
+            {lang === 'bn' ? 'লাইভ Firestore যাচাই রিপোর্ট' : 'Live Firestore Verification Report'}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-xs sm:text-sm min-w-[520px]">
               <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569]">
                 <tr>
-                  <th className="py-2.5 px-3 text-left font-semibold">Collection</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Source Bundle</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Created</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Skipped Existing</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Live Total</th>
+                  <th className="py-2.5 px-3 text-left font-semibold">
+                    {lang === 'bn' ? 'কালেকশন' : 'Collection'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {lang === 'bn' ? 'সোর্স বান্ডেল' : 'Source Bundle'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {lang === 'bn' ? 'নতুন তৈরি' : 'Created'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {lang === 'bn' ? 'বাদ (বিদ্যমান)' : 'Skipped Existing'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {lang === 'bn' ? 'লাইভ মোট' : 'Live Total'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">

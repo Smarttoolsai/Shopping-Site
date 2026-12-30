@@ -57,6 +57,7 @@ import {
 } from '../../utils/merchandisingStore';
 import { CATEGORY_EXPANSION_TEMPLATES } from '../../utils/merchandisingTemplates';
 import { getDhakaDateParts, resolveActiveSeason } from '../../utils/seasonalScheduling';
+import { triggerBlobDownload } from '../../utils/validation';
 
 interface AdminMerchandisingTabProps {
   products: PublicProduct[];
@@ -163,12 +164,10 @@ export const AdminMerchandisingTab: React.FC<AdminMerchandisingTabProps> = ({
 
   const handleExport = () => {
     const blob = new Blob([exportMerchandisingJson(state)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bazarmart-merchandising-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(
+      blob,
+      `bazarmart-merchandising-${new Date().toISOString().slice(0, 10)}.json`
+    );
     showToast('Exported merchandising configuration JSON.', 'success');
   };
 

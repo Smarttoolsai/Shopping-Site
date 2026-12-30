@@ -28,6 +28,7 @@ import {
 import { auth } from '../../firebase';
 import { DEFAULT_FEATURE_FLAGS } from '../../config/featureFlags';
 import { formatBDT } from '../../utils/commerce';
+import { triggerBlobDownload } from '../../utils/validation';
 import {
   loadAdvanceDeliveryConfig,
   saveAdvanceDeliveryConfig,
@@ -241,12 +242,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       const blob = new Blob([JSON.stringify(payload, null, 2)], {
         type: 'application/json;charset=utf-8;',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `bazarmart-settings-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(
+        blob,
+        `bazarmart-settings-backup-${new Date().toISOString().slice(0, 10)}.json`
+      );
       showToast(
         isBn ? 'সেটিংস ব্যাকআপ JSON ডাউনলোড হয়েছে।' : 'Settings backup JSON downloaded.',
         'success'

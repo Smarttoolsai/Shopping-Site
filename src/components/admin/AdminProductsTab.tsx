@@ -35,7 +35,7 @@ import {
 } from '../../utils/firestoreDb';
 import { calculateExpectedProfit, formatBDT } from '../../utils/commerce';
 import { validateProductReadiness } from '../../utils/supplierHelpers';
-import { escapeCsvCell } from '../../utils/validation';
+import { escapeCsvCell, triggerBlobDownload } from '../../utils/validation';
 import { toCustomerSafeError } from '../../utils/authErrors';
 import { suggestProductCategory } from '../../utils/autoCategorizer';
 import type {
@@ -589,13 +589,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
     const csv = [headers, ...rows]
       .map((row) => row.map((cell) => escapeCsvCell(cell)).join(','))
       .join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bazarmart-products-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    triggerBlobDownload(blob, `bazarmart-products-${new Date().toISOString().slice(0, 10)}.csv`);
     showToast(
       isBn ? `${list.length}টি পণ্য CSV হিসেবে এক্সপোর্ট হয়েছে।` : `Exported ${list.length} product(s) to CSV.`,
       'success'

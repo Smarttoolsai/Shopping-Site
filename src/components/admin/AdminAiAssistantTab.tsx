@@ -100,15 +100,20 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
     [activeCategories]
   );
 
-  const [messages, setMessages] = useState<AssistantChatMessage[]>([
+  const getWelcomeText = useCallback(
+    (currentLang: 'bn' | 'en') =>
+      currentLang === 'bn'
+        ? 'হ্যালো! আমি আপনার প্রোডাক্ট AI অ্যাসিস্ট্যান্ট। বাংলা বা Banglish-এ লিখুন — আমি সাপ্লায়ার পণ্য খুঁজে র‍্যাঙ্ক করব, ড্রাফট তৈরি করব, অথবা live পণ্যের দাম/টাইটেল/মিডিয়া/স্ট্যাটাস পরিবর্তনের প্রিভিউ দেখাব। আপনার ক্লিক ছাড়া কিছুই সেভ বা Live হবে না।'
+        : 'Hi! Write commands in Bangla or Banglish. I can find & rank unlisted supplier products, prepare full product drafts, and preview edits or publish/unpublish/archive changes. Nothing changes without your click.',
+    []
+  );
+
+  const [messages, setMessages] = useState<AssistantChatMessage[]>(() => [
     {
       id: 'welcome',
       role: 'assistant',
       timestamp: new Date().toISOString(),
-      text:
-        lang === 'bn'
-          ? 'হ্যালো! আমি আপনার প্রোডাক্ট AI অ্যাসিস্ট্যান্ট। বাংলা বা Banglish-এ লিখুন — আমি সাপ্লায়ার পণ্য খুঁজে র‍্যাঙ্ক করব, ড্রাফট তৈরি করব, অথবা live পণ্যের দাম/টাইটেল/মিডিয়া/স্ট্যাটাস পরিবর্তনের প্রিভিউ দেখাব। আপনার ক্লিক ছাড়া কিছুই সেভ বা Live হবে না।'
-          : 'Hi! Write commands in Bangla or Banglish. I can find & rank unlisted supplier products, prepare full product drafts, and preview edits or publish/unpublish/archive changes. Nothing changes without your click.',
+      text: getWelcomeText(lang),
     },
   ]);
   const [input, setInput] = useState('');
@@ -372,6 +377,7 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
     let okCount = 0;
     let blockedCount = 0;
     let failedCount = 0;
+    let firstError = '';
 
     for (const draft of targets) {
       const merged = mergeDraftWithEdits(draft);
@@ -429,8 +435,9 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
           after: finalSnapshot,
         });
         okCount++;
-      } catch {
+      } catch (err) {
         failedCount++;
+        if (!firstError && err instanceof Error) firstError = err.message;
       }
     }
 
@@ -447,7 +454,13 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
         okCount > 0 ? 'info' : 'error'
       );
     } else if (failedCount > 0) {
-      showToast(`${okCount} saved, ${failedCount} failed.`, 'error');
+      const errSuffix = firstError ? ` (${firstError})` : '';
+      showToast(
+        lang === 'bn'
+          ? `${okCount}টি সেভ হয়েছে, ${failedCount}টি ব্যর্থ${errSuffix}।`
+          : `${okCount} saved, ${failedCount} failed${errSuffix}.`,
+        'error'
+      );
     } else {
       showToast(
         publishLive
@@ -473,6 +486,7 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
     let okCount = 0;
     let blockedCount = 0;
     let failCount = 0;
+    let firstError = '';
 
     for (const edit of targets) {
       if (!edit.canSaveLive) {
@@ -494,17 +508,19 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
           after: edit.after,
         });
         okCount++;
-      } catch {
+      } catch (err) {
         failCount++;
+        if (!firstError && err instanceof Error) firstError = err.message;
       }
     }
 
     if (okCount > 0) await onRefreshAll();
     setBusyKey(null);
+    const errSuffix = failCount > 0 && firstError ? ` (${firstError})` : '';
     showToast(
       lang === 'bn'
-        ? `${okCount}টি পণ্য আপডেট হয়েছে${blockedCount ? `, ${blockedCount}টি ব্লকড` : ''}${failCount ? `, ${failCount}টি ব্যর্থ` : ''}।`
-        : `${okCount} updated${blockedCount ? `, ${blockedCount} blocked` : ''}${failCount ? `, ${failCount} failed` : ''}.`,
+        ? `${okCount}টি পণ্য আপডেট হয়েছে${blockedCount ? `, ${blockedCount}টি ব্লকড` : ''}${failCount ? `, ${failCount}টি ব্যর্থ` : ''}${errSuffix}।`
+        : `${okCount} updated${blockedCount ? `, ${blockedCount} blocked` : ''}${failCount ? `, ${failCount} failed` : ''}${errSuffix}.`,
       failCount > 0 || blockedCount > 0 ? 'info' : 'success'
     );
   };
@@ -523,6 +539,7 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
     let okCount = 0;
     let blockedCount = 0;
     let failCount = 0;
+    let firstError = '';
 
     for (const ch of targets) {
       if (!ch.canApply) {
@@ -544,15 +561,19 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
           after: ch.after,
         });
         okCount++;
-      } catch {
+      } catch (err) {
         failCount++;
+        if (!firstError && err instanceof Error) firstError = err.message;
       }
     }
 
     if (okCount > 0) await onRefreshAll();
     setBusyKey(null);
+    const errSuffix = failCount > 0 && firstError ? ` (${firstError})` : '';
     showToast(
-      `${okCount} updated${blockedCount ? `, ${blockedCount} blocked` : ''}${failCount ? `, ${failCount} failed` : ''}.`,
+      lang === 'bn'
+        ? `${okCount}টি আপডেট হয়েছে${blockedCount ? `, ${blockedCount}টি ব্লকড` : ''}${failCount ? `, ${failCount}টি ব্যর্থ` : ''}${errSuffix}।`
+        : `${okCount} updated${blockedCount ? `, ${blockedCount} blocked` : ''}${failCount ? `, ${failCount} failed` : ''}${errSuffix}.`,
       failCount > 0 || blockedCount > 0 ? 'info' : 'success'
     );
   };
@@ -836,6 +857,28 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {/* Inline Provider Connection Warning (visible even when panel is collapsed) */}
+      {providersError && !showProviders && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{providersError}</span>
+          </span>
+          <button
+            type="button"
+            disabled={providersLoading}
+            onClick={() => void refreshProviders()}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-[11px] font-bold text-amber-900 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <RefreshCw className={`w-3 h-3 ${providersLoading ? 'animate-spin' : ''}`} />
+            <span>{lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Multi-Provider Smart Routing & Failover Panel (Read-Only Keys) */}
       {showProviders && (
@@ -1129,7 +1172,7 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
                       : 'bg-white text-slate-800 border border-slate-200'
                 }`}
               >
-                {msg.text}
+                {msg.id === 'welcome' ? getWelcomeText(lang) : msg.text}
               </div>
 
               {!isUser && msg.meta && (

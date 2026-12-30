@@ -6,6 +6,7 @@ import {
   buildInventoryRecord,
   DEFAULT_LOW_STOCK_THRESHOLD,
 } from '../../utils/inventoryEngine';
+import { escapeCsvCell, triggerBlobDownload } from '../../utils/validation';
 import { PaginationBar } from '../PaginationBar';
 
 interface AdminInventoryTabProps {
@@ -120,7 +121,6 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
 
   const handleExportCsv = () => {
     const header = ['Product ID', 'Name', 'SKU', 'Category', 'On Hand', 'Reserved', 'Available', 'Status', 'Archived'];
-    const escapeCell = (val: string | number | boolean) => `"${String(val).replace(/"/g, '""')}"`;
     const rows = filtered.map(({ product, inv }) => [
       product.id,
       product.name,
@@ -132,14 +132,9 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
       inv.availability,
       product.isArchived ? 'Yes' : 'No',
     ]);
-    const csv = [header, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n');
+    const csv = [header, ...rows].map((r) => r.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bazarmart-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `bazarmart-inventory-${new Date().toISOString().slice(0, 10)}.csv`);
     showToast(lang === 'bn' ? 'ইনভেন্টরি CSV ডাউনলোড হয়েছে।' : 'Inventory CSV downloaded.', 'success');
   };
 

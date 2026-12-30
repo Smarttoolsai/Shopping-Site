@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { auth } from '../../firebase';
-import { escapeCsvCell } from '../../utils/validation';
+import { escapeCsvCell, triggerBlobDownload } from '../../utils/validation';
 import { formatBDT } from '../../utils/commerce';
 import { toCanonicalOrderStatus } from '../../utils/orderLifecycle';
 import { adminUpdateOrderCourierInfo } from '../../utils/firestoreDb';
@@ -348,12 +348,10 @@ export const AdminCourierReportsTab: React.FC<AdminCourierReportsTabProps> = ({
     // UTF-8 BOM ensures Bengali text opens properly in Microsoft Excel
     const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bazarmart-pnl-${period}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(
+      blob,
+      `bazarmart-pnl-${period}-${new Date().toISOString().slice(0, 10)}.csv`
+    );
   };
 
   const exportFinancialPdf = () => {

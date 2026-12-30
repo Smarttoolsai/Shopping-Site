@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminSaveProduct } from '../../utils/firestoreDb';
-import { isValidImageUrl } from '../../utils/validation';
+import { isValidImageUrl, triggerBlobDownload } from '../../utils/validation';
 import { normalizeSku } from '../../utils/productValidation';
 import { formatBDT } from '../../utils/commerce';
 import {
@@ -355,12 +355,7 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
       'Smart Bluetooth Earbuds,BM-AUD-202,electronics-gadgets,1190,1590,780,40,AudioCore,"deal|bestseller",draft,,Low latency wireless earbuds with charging case.',
     ].join('\r\n');
     const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'bazarmart-product-import-sample.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, 'bazarmart-product-import-sample.csv');
   };
 
   const downloadSampleJson = () => {
@@ -384,12 +379,7 @@ export const AdminProductImportModal: React.FC<AdminProductImportModalProps> = (
       2
     );
     const blob = new Blob([sample], { type: 'application/json;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'bazarmart-product-import-sample.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, 'bazarmart-product-import-sample.json');
   };
 
   const handleImport = async () => {

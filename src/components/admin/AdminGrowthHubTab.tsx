@@ -19,7 +19,7 @@ import {
   adminMarkStockNotified,
   adminUpdateReturnRequest,
 } from '../../utils/growthFeaturesDb';
-import { escapeCsvCell } from '../../utils/validation';
+import { escapeCsvCell, triggerBlobDownload } from '../../utils/validation';
 import { toCustomerSafeError } from '../../utils/authErrors';
 import type {
   CustomerReturnRequest,
@@ -138,13 +138,8 @@ export const AdminGrowthHubTab: React.FC<AdminGrowthHubTabProps> = ({ lang, show
       escapeCsvCell(r.createdAt),
     ]);
     const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `restock-subscribers-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    triggerBlobDownload(blob, `restock-subscribers-${new Date().toISOString().slice(0, 10)}.csv`);
   };
 
   return (

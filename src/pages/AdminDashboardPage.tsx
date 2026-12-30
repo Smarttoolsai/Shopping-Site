@@ -93,7 +93,7 @@ import {
   fetchPublicStoreSettings,
 } from '../utils/firestoreDb';
 import { formatBDT } from '../utils/commerce';
-import { escapeCsvCell, formatOrderStatusLabel } from '../utils/validation';
+import { escapeCsvCell, formatOrderStatusLabel, triggerBlobDownload } from '../utils/validation';
 import {
   getAllowedNextOrderStatuses,
   hasVerifiedPriceChange,
@@ -345,7 +345,9 @@ export const AdminDashboardPage: React.FC = () => {
     const processingOrders = orders.filter((o) => o.status === 'Processing');
     const shippedOrders = orders.filter((o) => o.status === 'Shipped');
     const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
-    const cancelledOrders = orders.filter((o) => o.status === 'Cancelled' || o.status === 'Returned');
+    const cancelledOrders = orders.filter((o) => o.status === 'Cancelled');
+    const returnedOrders = orders.filter((o) => o.status === 'Returned');
+    const cancelledAndReturnedOrders = cancelledOrders.length + returnedOrders.length;
     const verifiedRevenue = activeOrders
       .filter((o) => o.pricingVerified)
       .reduce((sum, o) => sum + (o.verifiedTotal ?? o.total ?? 0), 0);
@@ -366,6 +368,8 @@ export const AdminDashboardPage: React.FC = () => {
       shippedOrders: shippedOrders.length,
       deliveredOrders: deliveredOrders.length,
       cancelledOrders: cancelledOrders.length,
+      returnedOrders: returnedOrders.length,
+      cancelledAndReturnedOrders,
       verifiedRevenue,
       estActiveRevenue,
       estimatedPipeline,
@@ -704,6 +708,12 @@ export const AdminDashboardPage: React.FC = () => {
           )
           .catch(() => {});
       }
+      setOrderDrafts((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
       await loadAdminData();
     } catch (err) {
       console.error('Failed to save order review:', err);
@@ -831,6 +841,34 @@ export const AdminDashboardPage: React.FC = () => {
           'success'
         );
       }
+      if (nextStatus === 'Confirmed' && firebaseUser) {
+        firebaseUser
+          .getIdToken()
+          .then((idToken) =>
+            fetch('/api/admin/notify?action=status-update', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                orderNumber: order.orderNumber,
+                status: nextStatus,
+                customerPhone: order.mobile,
+                customerEmail: order.email || '',
+                trackingCode: order.courierTrackingCode || draft.supplierOrderRef || '',
+                total: Math.round(Number(vTot ?? order.total) || 0),
+              }),
+            })
+          )
+          .catch(() => {});
+      }
+      setOrderDrafts((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
       await loadAdminData();
     } catch (err) {
       console.error('Failed to process quick order action:', err);
@@ -894,14 +932,9 @@ export const AdminDashboardPage: React.FC = () => {
       o.adminReviewNote || '',
     ]);
     const csv = [headers, ...rows].map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bazarmart-orders-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Orders CSV exported client-side.', 'success');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    triggerBlobDownload(blob, `bazarmart-orders-${new Date().toISOString().slice(0, 10)}.csv`);
+    showToast(lang === 'bn' ? 'অর্ডার CSV ডাউনলোড হয়েছে।' : 'Orders CSV exported client-side.', 'success');
   };
 
   const handleDeleteContact = async (id: string) => {
@@ -958,7 +991,13 @@ export const AdminDashboardPage: React.FC = () => {
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return orders.filter((o) => {
-      if (orderStatusFilter !== 'all' && o.status !== orderStatusFilter) return false;
+      if (orderStatusFilter !== 'all') {
+        if (orderStatusFilter === 'pending_manual_review') {
+          if (normalizeOrderStatus(o.status) !== 'pending_manual_review') return false;
+        } else if (o.status !== orderStatusFilter) {
+          return false;
+        }
+      }
       if (orderPaymentFilter !== 'all' && o.paymentStatus !== orderPaymentFilter) return false;
       if (orderSupplierFilter !== 'all') {
         const orderSuppliers = o.items.map((it) => productById.get(it.productId)?.supplierSource || 'unmapped');
@@ -1494,7 +1533,7 @@ export const AdminDashboardPage: React.FC = () => {
                   { label: t.admin.kpiProcessing, value: String(stats.processingOrders), tone: 'text-indigo-700' },
                   { label: t.admin.kpiShipped, value: String(stats.shippedOrders), tone: 'text-cyan-700' },
                   { label: t.admin.kpiDelivered, value: String(stats.deliveredOrders), tone: 'text-emerald-700' },
-                  { label: t.admin.kpiCancelled, value: String(stats.cancelledOrders), tone: 'text-red-700' },
+                  { label: t.admin.kpiCancelled, value: String(stats.cancelledAndReturnedOrders), tone: 'text-red-700' },
                   { label: t.admin.kpiEstRevenue, value: formatBDT(stats.estActiveRevenue), tone: 'text-[#0B1F3A]' },
                   { label: t.admin.kpiVerifiedRevenue, value: formatBDT(stats.verifiedRevenue), tone: 'text-emerald-700' },
                   { label: t.admin.kpiLowStock, value: String(stats.lowStockProducts), tone: stats.lowStockProducts > 0 ? 'text-amber-700' : 'text-[#0B1F3A]' },
@@ -1823,6 +1862,9 @@ export const AdminDashboardPage: React.FC = () => {
                       { value: 'Shipped', label: `${t.admin.kpiShipped} (${stats.shippedOrders})` },
                       { value: 'Delivered', label: `${t.admin.kpiDelivered} (${stats.deliveredOrders})` },
                       { value: 'Cancelled', label: `${t.admin.kpiCancelled} (${stats.cancelledOrders})` },
+                      ...(stats.returnedOrders > 0
+                        ? [{ value: 'Returned' as const, label: `${formatOrderStatusLabel('Returned', lang)} (${stats.returnedOrders})` }]
+                        : []),
                     ] as Array<{ value: 'all' | OrderStatus; label: string }>
                   ).map((pill) => (
                     <button
@@ -2519,7 +2561,6 @@ export const AdminDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
                         const header = ['Name', 'Email', 'Mobile', 'Orders', 'Total Spent (BDT)'];
                         const rows = filteredCustomers.map((c) => {
                           const spent = orders
@@ -2532,14 +2573,14 @@ export const AdminDashboardPage: React.FC = () => {
                             .reduce((s, o) => s + (o.total || 0), 0);
                           return [c.fullName, c.email, c.mobile || '', c.orderCount, Math.round(spent)];
                         });
-                        const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+                        const csv = [header, ...rows]
+                          .map((r) => r.map((cell) => escapeCsvCell(cell)).join(','))
+                          .join('\r\n');
                         const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `bazarmart-customers-${new Date().toISOString().slice(0, 10)}.csv`;
-                        a.click();
-                        URL.revokeObjectURL(url);
+                        triggerBlobDownload(
+                          blob,
+                          `bazarmart-customers-${new Date().toISOString().slice(0, 10)}.csv`
+                        );
                         showToast(
                           lang === 'bn' ? 'গ্রাহক তালিকা CSV ডাউনলোড হয়েছে।' : 'Customers CSV downloaded.',
                           'success'
