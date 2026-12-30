@@ -1570,8 +1570,8 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                     </h4>
                     <p className="text-xs text-slate-500">
                       {isBn
-                        ? 'YouTube, Shorts, Vimeo, সরাসরি MP4 লিংক অথবা Facebook/TikTok ভিডিও লিংক দিন।'
-                        : 'Paste a YouTube, Shorts, Vimeo, direct MP4 link, or Facebook/TikTok video URL.'}
+                        ? 'গ্যালারি/ফাইল থেকে সরাসরি MP4, WebM বা MOV ভিডিও আপলোড করুন (সর্বোচ্চ 100 MB, Cloudflare R2) অথবা YouTube, Shorts, Vimeo, Facebook/TikTok লিংক দিন।'
+                        : 'Upload MP4, WebM, or MOV directly from device/gallery (up to 100 MB via Cloudflare R2), or paste a YouTube, Shorts, Vimeo, or Facebook/TikTok URL.'}
                     </p>
                   </div>
                 </div>
@@ -1579,7 +1579,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {isBn ? 'ভিডিও URL (https://)' : 'Video URL (https://)'}
+                      {isBn ? 'ভিডিও URL (https://) বা সরাসরি আপলোড' : 'Video URL (https://) or Direct Upload'}
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
                       <input
@@ -1595,7 +1595,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                         compact
                         folder="videos"
                         kind="video"
-                        label={isBn ? 'ভিডিও আপলোড' : 'Upload Video'}
+                        label={isBn ? 'MP4 ভিডিও আপলোড' : 'Upload MP4 Video'}
                         onUploaded={(url) => {
                           setForm((p) => ({ ...p, videoUrl: url }));
                           showToast(

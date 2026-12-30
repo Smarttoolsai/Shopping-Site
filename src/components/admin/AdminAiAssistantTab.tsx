@@ -38,6 +38,7 @@ import {
 import { adminSaveProduct, adminSaveProductSupplierMapping } from '../../utils/firestoreDb';
 import { validateProductForPublish } from '../../utils/productValidation';
 import { isValidImageUrl } from '../../utils/validation';
+import { ImageUploadButton } from './ImageUploadButton';
 
 interface Props {
   products: AdminProduct[];
@@ -681,14 +682,42 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
               </label>
             </div>
 
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
               <span>Images: {merged.images.length}</span>
               <span>Variants: {merged.variants.length}</span>
               <span>SEO Tags: {merged.seoTags?.length || 0}</span>
               <span>Slug: /{merged.slug || 'pending'}</span>
-              <span>Video: {merged.videoUrl ? 'Yes' : 'Missing'}</span>
+              <span className={merged.videoUrl ? 'text-emerald-700 font-semibold' : ''}>
+                Video: {merged.videoUrl ? 'Yes' : 'Missing'}
+              </span>
               <span>Link: {merged.externalLinkUrl ? 'Yes' : 'Missing'}</span>
             </div>
+
+            {!applied && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <input
+                  type="url"
+                  value={merged.videoUrl || ''}
+                  onChange={(e) => updateDraftField(draft.tempKey, { videoUrl: e.target.value })}
+                  placeholder={lang === 'bn' ? 'ভিডিও URL (ঐচ্ছিক https://...)' : 'Video URL (optional https://...)'}
+                  className="flex-1 min-w-[160px] h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+                <ImageUploadButton
+                  compact
+                  folder="videos"
+                  kind="video"
+                  label={lang === 'bn' ? 'MP4 ভিডিও আপলোড' : 'Upload MP4'}
+                  onUploaded={(url) => {
+                    updateDraftField(draft.tempKey, { videoUrl: url });
+                    showToast(
+                      lang === 'bn' ? 'ভিডিও সফলভাবে আপলোড হয়েছে।' : 'Video uploaded successfully.',
+                      'success'
+                    );
+                  }}
+                  onError={(msg) => showToast(msg, 'error')}
+                />
+              </div>
+            )}
 
             {draft.spellingFixes.length > 0 && (
               <p className="text-[11px] text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-2 py-1">

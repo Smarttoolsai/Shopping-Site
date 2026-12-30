@@ -23,9 +23,9 @@ interface ImageUploadButtonProps {
 
 const DEFAULT_ACCEPT_BY_KIND: Record<MediaUploadKind, string> = {
   image: 'image/jpeg,image/png,image/webp,image/gif,image/avif',
-  video: 'video/mp4,video/webm,video/quicktime',
-  pdf: 'application/pdf',
-  any: 'image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,application/pdf',
+  video: 'video/mp4,video/x-m4v,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov',
+  pdf: 'application/pdf,.pdf',
+  any: 'image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/x-m4v,video/webm,video/quicktime,application/pdf,.mp4,.m4v,.webm,.mov,.pdf',
 };
 
 function providerLabel(provider: ImageUploadProvider): string {

@@ -154,7 +154,7 @@ const AppRouter: React.FC = () => {
     page = <AccountPage initialMode="register" />;
   } else if (clean === '/account') {
     page = <AccountPage initialMode="login" />;
-  } else if (clean === '/admin') {
+  } else if (clean === '/admin' || clean.startsWith('/admin/')) {
     page = <AdminDashboardPage />;
   } else if (clean === '/blog' || clean === '/updates') {
     page = <BlogPage />;

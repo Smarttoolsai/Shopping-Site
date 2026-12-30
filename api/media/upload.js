@@ -875,6 +875,7 @@ var ALLOWED_IMAGE_MIMES = {
 };
 var ALLOWED_VIDEO_MIMES = {
   "video/mp4": "mp4",
+  "video/x-m4v": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov"
 };
@@ -1018,7 +1019,11 @@ function classifyMime(rawMime) {
     };
   }
   if (ALLOWED_VIDEO_MIMES[mime]) {
-    return { kind: "video", ext: ALLOWED_VIDEO_MIMES[mime], normalizedMime: mime };
+    return {
+      kind: "video",
+      ext: ALLOWED_VIDEO_MIMES[mime],
+      normalizedMime: mime === "video/x-m4v" ? "video/mp4" : mime
+    };
   }
   if (ALLOWED_PDF_MIMES[mime]) {
     return { kind: "pdf", ext: ALLOWED_PDF_MIMES[mime], normalizedMime: mime };

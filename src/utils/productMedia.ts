@@ -15,7 +15,7 @@ export interface ParsedProductVideo {
 const MAX_URL_LENGTH = 500;
 const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const VIMEO_ID_RE = /^\d{5,12}$/;
-const DIRECT_VIDEO_EXT_RE = /\.(mp4|webm|ogg|mov)(\?.*)?$/i;
+const DIRECT_VIDEO_EXT_RE = /\.(mp4|m4v|webm|ogg|mov)(\?.*)?$/i;
 
 export function isValidSafeHttpsUrl(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;

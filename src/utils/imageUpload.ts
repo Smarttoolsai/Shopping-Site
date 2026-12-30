@@ -17,6 +17,7 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 
 const ALLOWED_VIDEO_MIME_TYPES = new Set([
   'video/mp4',
+  'video/x-m4v',
   'video/webm',
   'video/quicktime',
 ]);
@@ -37,7 +38,9 @@ export type MediaFolder =
 export type MediaUploadKind = 'image' | 'video' | 'pdf' | 'any';
 export type ImageUploadProvider = 'r2' | 'cloudinary' | 'imgbb' | null;
 
+const R2_FALSE_CACHE_TTL_MS = 30_000;
 let r2ConfiguredCache: boolean | null = null;
+let r2CacheUpdatedAt = 0;
 let r2StatusPromise: Promise<boolean> | null = null;
 
 export function getActiveImageUploadProvider(): ImageUploadProvider {
@@ -52,7 +55,10 @@ export function getActiveImageUploadProvider(): ImageUploadProvider {
 
 export async function fetchR2UploadAvailability(forceRefresh = false): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  if (!forceRefresh && r2ConfiguredCache !== null) return r2ConfiguredCache;
+  const cacheValid =
+    r2ConfiguredCache === true ||
+    (r2ConfiguredCache === false && Date.now() - r2CacheUpdatedAt < R2_FALSE_CACHE_TTL_MS);
+  if (!forceRefresh && cacheValid && r2ConfiguredCache !== null) return r2ConfiguredCache;
   if (!forceRefresh && r2StatusPromise) return r2StatusPromise;
 
   r2StatusPromise = (async () => {
@@ -63,13 +69,16 @@ export async function fetchR2UploadAvailability(forceRefresh = false): Promise<b
       });
       if (!res.ok) {
         r2ConfiguredCache = false;
+        r2CacheUpdatedAt = Date.now();
         return false;
       }
       const data = (await res.json()) as { configured?: boolean };
       r2ConfiguredCache = data.configured === true;
+      r2CacheUpdatedAt = Date.now();
       return r2ConfiguredCache;
     } catch {
       r2ConfiguredCache = false;
+      r2CacheUpdatedAt = Date.now();
       return false;
     } finally {
       r2StatusPromise = null;
@@ -123,14 +132,15 @@ function putFileWithProgress(
 function getNormalizedMime(file: File): string {
   const mime = (file.type || '').split(';')[0].trim().toLowerCase();
   if (mime === 'image/jpg') return 'image/jpeg';
-  if (mime) return mime;
+  if (mime === 'video/x-m4v') return 'video/mp4';
+  if (mime && mime !== 'application/octet-stream') return mime;
   const name = (file.name || '').toLowerCase();
   if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
   if (name.endsWith('.png')) return 'image/png';
   if (name.endsWith('.webp')) return 'image/webp';
   if (name.endsWith('.gif')) return 'image/gif';
   if (name.endsWith('.avif')) return 'image/avif';
-  if (name.endsWith('.mp4')) return 'video/mp4';
+  if (name.endsWith('.mp4') || name.endsWith('.m4v')) return 'video/mp4';
   if (name.endsWith('.webm')) return 'video/webm';
   if (name.endsWith('.mov')) return 'video/quicktime';
   if (name.endsWith('.pdf')) return 'application/pdf';
