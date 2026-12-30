@@ -1727,7 +1727,7 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {tab === 'migration' && (
-            <AdminMigrationTab onRefresh={syncAll} showToast={showToast} />
+            <AdminMigrationTab onRefresh={syncAll} showToast={showToast} lang={lang} />
           )}
 
           {tab === 'products' && (

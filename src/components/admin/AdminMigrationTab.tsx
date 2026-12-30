@@ -10,6 +10,7 @@ const EXPECTED_BUNDLE_SHA256 =
 interface AdminMigrationTabProps {
   onRefresh: () => Promise<void>;
   showToast: (text: string, tone?: 'info' | 'success' | 'error') => void;
+  lang?: 'bn' | 'en';
 }
 
 type ParsedBundle = {
@@ -18,7 +19,11 @@ type ParsedBundle = {
   collections: Record<string, Array<{ id: string } & Record<string, unknown>>>;
 };
 
-export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({ onRefresh, showToast }) => {
+export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({
+  onRefresh,
+  showToast,
+  lang = 'bn',
+}) => {
   const [fileName, setFileName] = useState('');
   const [bundle, setBundle] = useState<ParsedBundle | null>(null);
   const [validation, setValidation] = useState<MigrationBundleValidation | null>(null);
@@ -32,7 +37,11 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({ onRefresh,
   const fetchVerifiedBundleBytes = async (): Promise<{ bytes: ArrayBuffer; sha256: string }> => {
     const user = auth.currentUser;
     if (!user) {
-      throw new Error('Please sign in with your verified admin account first.');
+      throw new Error(
+        lang === 'bn'
+          ? 'প্রথমে আপনার ভেরিফায়েড অ্যাডমিন অ্যাকাউন্ট দিয়ে সাইন ইন করুন।'
+          : 'Please sign in with your verified admin account first.'
+      );
     }
     const idToken = await user.getIdToken(false);
     const res = await fetch('/api/admin/migration-bundle', {
@@ -47,7 +56,9 @@ export const AdminMigrationTab: React.FC<AdminMigrationTabProps> = ({ onRefresh,
         throw new Error(body.error || `Request failed (${res.status}).`);
       }
       throw new Error(
-        `Temporary preview bundle endpoint unavailable (${res.status}). Run inside the AI Studio dev preview.`
+        lang === 'bn'
+          ? 'নিরাপত্তার কারণে ওয়ান-টাইম মাইগ্রেশন বান্ডেলটি লাইভ ওয়েবসাইটে রাখা হয়নি (404)। প্রয়োজন হলে "Or Select Local JSON" বাটন দিয়ে আপনার লোকাল ফাইল আপলোড করুন অথবা AI Studio প্রিভিউ থেকে চালান।'
+          : `For security, the one-time migration bundle is not hosted on the live production site (${res.status}). Upload your local JSON file below or run it from the AI Studio dev preview.`
       );
     }
     const bytes = await res.arrayBuffer();

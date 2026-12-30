@@ -399,7 +399,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
         </div>
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4">
           <p className="text-xs font-medium text-[#64748B]">
-            {lang === 'bn' ? 'উইন্টার ও নিউ ইয়ার ট্রেন্ডিং' : 'Winter / New Year Priority'}
+            {lang === 'bn' ? 'ট্রেন্ডিং / উইন্টার / নিউ ইয়ার' : 'Trending / Winter / New Year'}
           </p>
           <p className="font-display text-2xl font-extrabold text-[#1D4ED8] mt-1 tabular-nums">
             {stats.winterTrending}
@@ -470,7 +470,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#CBD5E1] text-xs"
             />
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:overflow-x-auto no-scrollbar">
             {filterTabs.map((t) => (
               <button
                 key={t.key}

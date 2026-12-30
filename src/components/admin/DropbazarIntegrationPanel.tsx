@@ -450,7 +450,7 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <p className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
-                API Connection
+                {lang === 'bn' ? 'API সংযোগ' : 'API Connection'}
               </p>
               <div className="mt-1.5 flex items-center gap-2">
                 {status?.configured ? (
@@ -476,7 +476,7 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
 
             <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <p className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
-                Order Forwarding Mode
+                {lang === 'bn' ? 'অর্ডার ফরোয়ার্ডিং মোড' : 'Order Forwarding Mode'}
               </p>
               <div className="mt-1.5 flex items-center gap-2">
                 {status?.autoOrderEnabled ? (
@@ -496,29 +496,52 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                 )}
               </div>
               <p className="text-[11px] text-[#64748B] mt-1">
-                Controlled by server env <code className="font-mono">DROPBAZAR_AUTO_ORDER_ENABLED</code>
+                {lang === 'bn' ? 'সার্ভার env দ্বারা নিয়ন্ত্রিত:' : 'Controlled by server env'}{' '}
+                <code className="font-mono">DROPBAZAR_AUTO_ORDER_ENABLED</code>
               </p>
             </div>
 
             <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <p className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
-                Webhook Security
+                {lang === 'bn' ? 'ওয়েবহুক নিরাপত্তা' : 'Webhook Security'}
               </p>
               <div className="mt-1.5 flex items-center gap-2">
                 {status?.webhookSecretConfigured ? (
                   <>
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span className="text-sm font-bold text-emerald-800">HMAC Secret Set</span>
+                    <span className="text-sm font-bold text-emerald-800">
+                      {lang === 'bn' ? 'HMAC সিক্রেট সেট করা আছে' : 'HMAC Secret Set'}
+                    </span>
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    <span className="text-sm font-bold text-amber-800">Secret Missing</span>
+                    <span className="text-sm font-bold text-amber-800">
+                      {lang === 'bn' ? 'সিক্রেট বাকি আছে' : 'Secret Missing'}
+                    </span>
                   </>
                 )}
               </div>
               <p className="text-[11px] text-[#64748B] mt-1">
-                Set <code className="font-mono">DROPBAZAR_WEBHOOK_SECRET</code> on Vercel
+                {status?.webhookSecretConfigured ? (
+                  lang === 'bn' ? (
+                    <>
+                      <code className="font-mono">DROPBAZAR_WEBHOOK_SECRET</code> সক্রিয় আছে
+                    </>
+                  ) : (
+                    <>
+                      <code className="font-mono">DROPBAZAR_WEBHOOK_SECRET</code> is active on server
+                    </>
+                  )
+                ) : lang === 'bn' ? (
+                  <>
+                    Vercel-এ <code className="font-mono">DROPBAZAR_WEBHOOK_SECRET</code> সেট করুন
+                  </>
+                ) : (
+                  <>
+                    Set <code className="font-mono">DROPBAZAR_WEBHOOK_SECRET</code> on Vercel
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -532,38 +555,63 @@ export const DropbazarIntegrationPanel: React.FC<DropbazarIntegrationPanelProps>
                   <span>{lang === 'bn' ? 'DropbazarBD ওয়ালেট ব্যালেন্স' : 'DropbazarBD Wallet Balance'}</span>
                 </h3>
                 {wallet && (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8]">
-                    {wallet.status}
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded bg-white border ${
+                      wallet.status.toLowerCase() === 'none'
+                        ? 'border-slate-200 text-slate-600'
+                        : 'border-[#BFDBFE] text-[#1D4ED8]'
+                    }`}
+                  >
+                    {wallet.status.toLowerCase() === 'none'
+                      ? lang === 'bn'
+                        ? 'নিষ্ক্রিয় / ব্যালেন্স নেই'
+                        : 'Inactive / None'
+                      : wallet.status.toLowerCase() === 'active'
+                        ? lang === 'bn'
+                          ? 'সক্রিয়'
+                          : 'Active'
+                        : wallet.status}
                   </span>
                 )}
               </div>
               {walletLoading ? (
                 <div className="flex items-center gap-2 text-xs text-[#475569]">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading wallet...
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />{' '}
+                  {lang === 'bn' ? 'ওয়ালেট লোড হচ্ছে...' : 'Loading wallet...'}
                 </div>
               ) : wallet ? (
                 <div className="grid grid-cols-3 gap-3">
                   <div className="bg-white rounded-lg p-3 border border-[#DBEAFE]">
-                    <span className="text-[11px] text-[#64748B] block">Available</span>
+                    <span className="text-[11px] text-[#64748B] block">
+                      {lang === 'bn' ? 'উপলব্ধ' : 'Available'}
+                    </span>
                     <span className="text-base font-bold text-emerald-700 tabular-nums">
                       ৳{wallet.available_balance.toLocaleString('en-US')}
                     </span>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-[#DBEAFE]">
-                    <span className="text-[11px] text-[#64748B] block">Pending</span>
+                    <span className="text-[11px] text-[#64748B] block">
+                      {lang === 'bn' ? 'পেন্ডিং' : 'Pending'}
+                    </span>
                     <span className="text-base font-bold text-amber-700 tabular-nums">
                       ৳{wallet.pending_balance.toLocaleString('en-US')}
                     </span>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-[#DBEAFE]">
-                    <span className="text-[11px] text-[#64748B] block">Total Balance</span>
+                    <span className="text-[11px] text-[#64748B] block">
+                      {lang === 'bn' ? 'মোট ব্যালেন্স' : 'Total Balance'}
+                    </span>
                     <span className="text-base font-bold text-[#0F172A] tabular-nums">
                       ৳{wallet.balance.toLocaleString('en-US')}
                     </span>
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-[#64748B]">Click Refresh to load live wallet balance.</p>
+                <p className="text-xs text-[#64748B]">
+                  {lang === 'bn'
+                    ? 'লাইভ ওয়ালেট ব্যালেন্স দেখতে রিফ্রেশে ক্লিক করুন।'
+                    : 'Click Refresh to load live wallet balance.'}
+                </p>
               )}
             </div>
           )}

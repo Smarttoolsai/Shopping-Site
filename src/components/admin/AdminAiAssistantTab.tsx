@@ -1546,10 +1546,10 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
           disabled={sending}
           placeholder={
             lang === 'bn'
-              ? 'বাংলা বা Banglish-এ লিখুন... যেমন: Winter-এর ছেলেদের ১০টি পণ্য খুঁজে দাও'
-              : 'Type in Bangla or Banglish... e.g. Winter-er cheleder 10ti product khuje dao'
+              ? 'বাংলা বা Banglish-এ লিখুন...'
+              : 'Type in Bangla or Banglish...'
           }
-          className="flex-1 px-4 py-3 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+          className="flex-1 min-w-0 px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
         />
         <button
           type="submit"

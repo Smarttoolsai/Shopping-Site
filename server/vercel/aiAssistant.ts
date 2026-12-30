@@ -54,7 +54,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       authHeader: getHeader(req.headers, 'authorization'),
     });
     res.status(result.statusCode).json(result.body);
-  } catch {
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : 'UnknownError';
+    console.error('[api/admin/ai-assistant] unexpected failure:', errName);
     res.status(500).json({
       error: { code: 'INTERNAL_ERROR', message: 'AI assistant endpoint error.' },
     });

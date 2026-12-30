@@ -265,7 +265,11 @@ export async function sendAiAssistantMessage(params: {
   };
 
   if (!res.ok || !json.bundle) {
-    throw new Error(json.error?.message || `AI Assistant request failed (HTTP ${res.status}).`);
+    const fallbackMsg =
+      !json.error?.message && res.status >= 500
+        ? `AI Assistant server error (HTTP ${res.status}). Check server deployment logs and AI API key environment variables.`
+        : `AI Assistant request failed (HTTP ${res.status}).`;
+    throw new Error(json.error?.message || fallbackMsg);
   }
   return {
     reply: json.reply || '',
