@@ -69,13 +69,25 @@ export const FlashSaleBanner: React.FC = () => {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        <div className="flex items-center gap-1.5 font-mono text-xs sm:text-sm font-extrabold">
+        <div className="flex items-center gap-1.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums">
           {remaining.days > 0 && (
-            <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">{pad(remaining.days)}d</span>
+            <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">
+              {pad(remaining.days)}
+              {isBn ? 'দিন' : 'd'}
+            </span>
           )}
-          <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">{pad(remaining.hours)}h</span>
-          <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">{pad(remaining.minutes)}m</span>
-          <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">{pad(remaining.seconds)}s</span>
+          <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">
+            {pad(remaining.hours)}
+            {isBn ? 'ঘ' : 'h'}
+          </span>
+          <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">
+            {pad(remaining.minutes)}
+            {isBn ? 'মি' : 'm'}
+          </span>
+          <span className="px-2 py-1 rounded-lg bg-[#131921]/85 text-white">
+            {pad(remaining.seconds)}
+            {isBn ? 'সে' : 's'}
+          </span>
         </div>
         <button
           type="button"

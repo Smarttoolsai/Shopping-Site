@@ -20,33 +20,29 @@ export const Footer: React.FC = () => {
 
   const tagline = settings.tagline?.trim() || SITE_CONFIG.tagline;
   const officeAddress = appearance.officeAddress?.trim() || SITE_CONFIG.contact.address;
-  const phoneDisplay =
-    (settings.isPhoneConfigured && settings.supportPhoneDisplay?.trim()) ||
-    settings.supportPhoneDisplay?.trim() ||
-    SITE_CONFIG.contact.phoneDisplay;
-  const phoneHref =
-    settings.isPhoneConfigured && settings.supportPhoneDisplay?.trim()
-      ? `tel:${settings.supportPhoneDisplay.replace(/[^\d+]/g, '')}`
-      : SITE_CONFIG.contact.phoneHref;
-  const whatsappDisplay =
-    (settings.isWhatsAppConfigured && settings.supportWhatsAppDisplay?.trim()) ||
-    settings.supportWhatsAppDisplay?.trim() ||
-    SITE_CONFIG.contact.whatsappDisplay;
-  const whatsappDigits =
-    settings.isWhatsAppConfigured && settings.supportWhatsAppDisplay?.trim()
-      ? settings.supportWhatsAppDisplay.replace(/\D/g, '')
-      : '';
-  const whatsappHref = whatsappDigits
-    ? `https://wa.me/${whatsappDigits.startsWith('880') ? whatsappDigits : whatsappDigits.replace(/^0/, '880')}`
-    : buildWhatsAppUrl();
-  const emailText =
-    (settings.isEmailVerified && settings.supportEmailDisplay?.trim()) ||
-    settings.supportEmailDisplay?.trim() ||
-    SITE_CONFIG.contact.emailText;
-  const emailHref =
-    settings.isEmailVerified && settings.supportEmailDisplay?.trim()
-      ? `mailto:${settings.supportEmailDisplay.trim()}`
-      : SITE_CONFIG.contact.emailHref;
+  const customPhone = settings.supportPhoneDisplay?.trim() || '';
+  const phoneDisplay = customPhone || SITE_CONFIG.contact.phoneDisplay;
+  const sanitizedPhone = customPhone.replace(/[^\d+]/g, '');
+  const phoneHref = sanitizedPhone.length >= 7 ? `tel:${sanitizedPhone}` : SITE_CONFIG.contact.phoneHref;
+
+  const customWhatsApp = settings.supportWhatsAppDisplay?.trim() || '';
+  const whatsappDisplay = customWhatsApp || SITE_CONFIG.contact.whatsappDisplay;
+  const whatsappDigits = customWhatsApp.replace(/\D/g, '');
+  const normalizedWhatsApp = whatsappDigits.startsWith('880')
+    ? whatsappDigits
+    : whatsappDigits.startsWith('0')
+      ? `880${whatsappDigits.slice(1)}`
+      : whatsappDigits;
+  const whatsappHref =
+    normalizedWhatsApp.length >= 10
+      ? `https://wa.me/${normalizedWhatsApp}`
+      : buildWhatsAppUrl();
+
+  const customEmail = settings.supportEmailDisplay?.trim() || '';
+  const emailText = customEmail || SITE_CONFIG.contact.emailText;
+  const emailHref = customEmail.includes('@')
+    ? `mailto:${customEmail}`
+    : SITE_CONFIG.contact.emailHref;
 
   const resolvedSocialLinks = getPublicSocialLinks(appearance.socialLinks);
 

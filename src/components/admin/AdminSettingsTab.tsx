@@ -1,18 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Bot,
   CheckCircle2,
   Database,
   Download,
   ExternalLink,
   Eye,
   FolderTree,
+  HardDrive,
   ImagePlus,
   Layers,
   Loader2,
   Mail,
   MessageCircle,
+  Package,
   Phone,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -21,6 +25,7 @@ import {
   Truck,
   Wallet,
 } from 'lucide-react';
+import { auth } from '../../firebase';
 import { DEFAULT_FEATURE_FLAGS } from '../../config/featureFlags';
 import { formatBDT } from '../../utils/commerce';
 import {
@@ -35,11 +40,45 @@ import type { StoreSettings } from '../../types/commerce';
 type SettingsSection = 'brand' | 'delivery' | 'storefront' | 'system';
 
 export type SettingsQuickNavTab =
+  | 'products'
+  | 'ai-assistant'
   | 'categories'
   | 'appearance'
   | 'merchandising'
   | 'coupons'
+  | 'supplier'
   | 'migration';
+
+interface R2StatusPayload {
+  configured: boolean;
+  provider: string | null;
+  maxBytes?: {
+    image?: number;
+    video?: number;
+    pdf?: number;
+  };
+  missingEnvVars?: string[];
+}
+
+function toLocalDatetimeInputValue(iso: string | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function parseLocalDatetimeToIso(value: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString();
+}
+
+function formatMb(bytes: number | undefined, fallbackMb: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return `${fallbackMb} MB`;
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
 
 interface AdminSettingsTabProps {
   settings: StoreSettings;
@@ -107,6 +146,43 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [sampleSubtotal, setSampleSubtotal] = useState('1500');
   const [sampleZone, setSampleZone] = useState<'inside' | 'outside'>('inside');
   const [advCfg, setAdvCfg] = useState<AdvanceDeliveryConfig>(() => loadAdvanceDeliveryConfig());
+  const [r2Status, setR2Status] = useState<R2StatusPayload | null>(null);
+  const [r2Loading, setR2Loading] = useState(false);
+  const [r2Error, setR2Error] = useState('');
+
+  const fetchR2Status = useCallback(async () => {
+    setR2Loading(true);
+    setR2Error('');
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/media/upload?action=status', {
+        method: 'GET',
+        headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as R2StatusPayload;
+      setR2Status(data);
+    } catch (err) {
+      setR2Status(null);
+      setR2Error(
+        err instanceof Error
+          ? err.message
+          : isBn
+            ? 'R2 স্ট্যাটাস লোড করা যায়নি।'
+            : 'Could not check R2 storage status.'
+      );
+    } finally {
+      setR2Loading(false);
+    }
+  }, [isBn]);
+
+  useEffect(() => {
+    if (section === 'system' && !r2Status && !r2Loading && !r2Error) {
+      void fetchR2Status();
+    }
+  }, [section, r2Status, r2Loading, r2Error, fetchR2Status]);
 
   const handleSaveAdvanceConfig = () => {
     saveAdvanceDeliveryConfig(advCfg);
@@ -1298,11 +1374,11 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 </span>
                 <input
                   type="datetime-local"
-                  value={settings.flashSaleEndAt ? settings.flashSaleEndAt.slice(0, 16) : ''}
+                  value={toLocalDatetimeInputValue(settings.flashSaleEndAt)}
                   onChange={(e) =>
                     onChange((s) => ({
                       ...s,
-                      flashSaleEndAt: e.target.value ? new Date(e.target.value).toISOString() : '',
+                      flashSaleEndAt: parseLocalDatetimeToIso(e.target.value),
                     }))
                   }
                   className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
@@ -1435,6 +1511,126 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             </div>
           </div>
 
+          {/* Read-only Cloudflare R2 Direct Media Storage Status */}
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-2 border-b border-[#F1F5F9]">
+              <div>
+                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                  <HardDrive className="w-4 h-4 text-[#1D4ED8]" />
+                  <span>
+                    {isBn
+                      ? 'Cloudflare R2 মিডিয়া স্টোরেজ স্ট্যাটাস (রিড-অনলি)'
+                      : 'Cloudflare R2 Media Storage Status (Read-Only)'}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  {isBn
+                    ? 'গ্যালারি বা গুগল ড্রাইভ থেকে সরাসরি ইমেজ, MP4 ভিডিও ও PDF আপলোডের সার্ভার কনফিগারেশন অবস্থা।'
+                    : 'Live server check for direct image, MP4 video, and PDF uploads to Cloudflare R2.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={r2Loading}
+                onClick={() => void fetchR2Status()}
+                className="h-8 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#334155] inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${r2Loading ? 'animate-spin' : ''}`} />
+                <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
+              </button>
+            </div>
+
+            {r2Loading && !r2Status ? (
+              <div className="flex items-center gap-2 text-xs text-[#64748B] py-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" />
+                <span>{isBn ? 'সার্ভার স্ট্যাটাস যাচাই হচ্ছে...' : 'Checking server status...'}</span>
+              </div>
+            ) : r2Error ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                {isBn
+                  ? `স্ট্যাটাস যাচাই করা যায়নি (${r2Error})। আবার রিফ্রেশ করে চেষ্টা করুন।`
+                  : `Could not reach status endpoint (${r2Error}). Click Refresh to retry.`}
+              </div>
+            ) : r2Status ? (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+                  <span className="font-semibold text-[#334155]">
+                    {isBn ? 'সরাসরি আপলোড অবস্থা' : 'Direct Upload Connection'}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-bold ${
+                      r2Status.configured
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {r2Status.configured ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {r2Status.configured
+                        ? isBn
+                          ? 'কনফিগার করা আছে (R2 চালু)'
+                          : 'Configured (R2 Active)'
+                        : isBn
+                          ? 'কনফিগার করা বাকি'
+                          : 'Not Configured'}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    {
+                      label: isBn ? 'সর্বোচ্চ ইমেজ সাইজ' : 'Max Image Size',
+                      val: formatMb(r2Status.maxBytes?.image, 10),
+                    },
+                    {
+                      label: isBn ? 'সর্বোচ্চ ভিডিও (MP4/WebM/MOV)' : 'Max Video (MP4/WebM/MOV)',
+                      val: formatMb(r2Status.maxBytes?.video, 100),
+                    },
+                    {
+                      label: isBn ? 'সর্বোচ্চ PDF সাইজ' : 'Max PDF Size',
+                      val: formatMb(r2Status.maxBytes?.pdf, 25),
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[#475569]">{item.label}</span>
+                      <span className="font-bold text-[#0F172A] tabular-nums">{item.val}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {!r2Status.configured &&
+                  Array.isArray(r2Status.missingEnvVars) &&
+                  r2Status.missingEnvVars.length > 0 && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 space-y-1.5 text-[11px] text-amber-900">
+                      <p className="font-bold">
+                        {isBn
+                          ? 'সার্ভার এনভায়রনমেন্ট ভেরিয়েবল (শুধু নাম, রিড-অনলি) যেগুলো সেট করতে হবে:'
+                          : 'Missing server environment variables (read-only names — set in hosting dashboard):'}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {r2Status.missingEnvVars.map((envName) => (
+                          <code
+                            key={envName}
+                            className="px-2 py-0.5 rounded bg-white border border-amber-300 font-mono text-[11px] text-amber-950"
+                          >
+                            {envName}
+                          </code>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </div>
+            ) : null}
+          </div>
+
           <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1457,8 +1653,11 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#F1F5F9]">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 pt-2 border-t border-[#F1F5F9]">
               {[
+                { id: 'products' as const, label: isBn ? 'পণ্য তালিকা' : 'Products', icon: Package },
+                { id: 'ai-assistant' as const, label: isBn ? 'AI অ্যাসিস্ট্যান্ট' : 'AI Assistant', icon: Bot },
+                { id: 'supplier' as const, label: isBn ? 'সাপ্লায়ার' : 'Suppliers', icon: Truck },
                 { id: 'categories' as const, label: isBn ? 'ক্যাটাগরি' : 'Categories', icon: FolderTree },
                 { id: 'appearance' as const, label: isBn ? 'ব্যানার ও সোশ্যাল' : 'Banners & Social', icon: ImagePlus },
                 { id: 'coupons' as const, label: isBn ? 'কুপন' : 'Coupons', icon: Tag },

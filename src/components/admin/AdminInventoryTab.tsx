@@ -44,6 +44,14 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(24);
 
+  const isBn = lang === 'bn';
+
+  const productById = useMemo(() => {
+    const map = new Map<string, AdminProduct>();
+    for (const p of products) map.set(p.id, p);
+    return map;
+  }, [products]);
+
   const records = useMemo(
     () =>
       products.map((p) => ({
@@ -342,8 +350,18 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${AVAILABILITY_BADGES[inv.availability]}`}
                       >
                         {product.isArchived
-                          ? 'Archived'
-                          : inv.availability.replace(/_/g, ' ')}
+                          ? isBn
+                            ? 'আর্কাইভড'
+                            : 'Archived'
+                          : isBn
+                            ? inv.availability === 'in_stock'
+                              ? 'স্টকে আছে'
+                              : inv.availability === 'low_stock'
+                                ? 'কম স্টক'
+                                : inv.availability === 'out_of_stock'
+                                  ? 'স্টক শেষ'
+                                  : 'যাচাই প্রয়োজন'
+                            : inv.availability.replace(/_/g, ' ')}
                       </span>
                     </td>
                     <td className="px-3.5 py-3 text-right whitespace-nowrap">
@@ -352,6 +370,7 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
                           type="button"
                           disabled={busyId === product.id || product.stock <= 0}
                           onClick={() => void handleQuickAdjust(product, -1)}
+                          aria-label={isBn ? 'স্টক ১ কমান' : 'Decrease stock by 1'}
                           className="w-7 h-7 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold disabled:opacity-40"
                         >
                           -
@@ -360,6 +379,7 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
                           type="button"
                           disabled={busyId === product.id}
                           onClick={() => void handleQuickAdjust(product, 1)}
+                          aria-label={isBn ? 'স্টক ১ বাড়ান' : 'Increase stock by 1'}
                           className="w-7 h-7 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold disabled:opacity-40"
                         >
                           +
@@ -373,7 +393,7 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
                           }}
                           className="h-7 px-2.5 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0F172A]"
                         >
-                          Adjust
+                          {isBn ? 'সমন্বয়' : 'Adjust'}
                         </button>
                       </div>
                     </td>
@@ -404,108 +424,150 @@ export const AdminInventoryTab: React.FC<AdminInventoryTabProps> = ({
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 space-y-3">
         <h3 className="font-display text-sm font-bold text-[#0F172A] flex items-center gap-2">
           <History className="w-4 h-4 text-[#475569]" />
-          <span>Movement History (Current Session)</span>
+          <span>
+            {isBn ? 'স্টক মুভমেন্ট হিস্ট্রি (চলতি সেশন)' : 'Movement History (Current Session)'}
+          </span>
         </h3>
         {sessionMovements.length === 0 ? (
           <p className="text-xs text-[#64748B]">
-            No manual stock adjustments recorded yet in this session.
+            {isBn
+              ? 'এই সেশনে এখনো কোনো ম্যানুয়াল স্টক সমন্বয় করা হয়নি।'
+              : 'No manual stock adjustments recorded yet in this session.'}
           </p>
         ) : (
           <ul className="divide-y divide-[#F1F5F9] text-xs">
-            {sessionMovements.map((m) => (
-              <li key={m.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-mono font-semibold text-[#0F172A]">{m.productId}</span>{' '}
-                  <span className={m.deltaQty > 0 ? 'text-emerald-700 font-bold' : 'text-red-700 font-bold'}>
-                    {m.deltaQty > 0 ? `+${m.deltaQty}` : m.deltaQty}
-                  </span>{' '}
-                  <span className="text-[#475569]">→ {m.onHandAfter} on hand</span>
-                  <p className="text-[11px] text-[#64748B]">{m.reason}</p>
-                </div>
-                <span className="text-[11px] text-[#94A3B8] tabular-nums">
-                  {new Date(m.createdAt).toLocaleTimeString()}
-                </span>
-              </li>
-            ))}
+            {sessionMovements.map((m) => {
+              const matched = productById.get(m.productId);
+              return (
+                <li key={m.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-[#0F172A]">
+                      {matched?.name || m.productId}
+                    </span>{' '}
+                    {matched?.sku && (
+                      <span className="font-mono text-[11px] text-[#64748B]">
+                        ({matched.sku}){' '}
+                      </span>
+                    )}
+                    <span
+                      className={
+                        m.deltaQty > 0 ? 'text-emerald-700 font-bold' : 'text-red-700 font-bold'
+                      }
+                    >
+                      {m.deltaQty > 0 ? `+${m.deltaQty}` : m.deltaQty}
+                    </span>{' '}
+                    <span className="text-[#475569]">
+                      → {m.onHandAfter} {isBn ? 'টি স্টকে' : 'on hand'}
+                    </span>
+                    <p className="text-[11px] text-[#64748B]">{m.reason}</p>
+                  </div>
+                  <span className="text-[11px] text-[#94A3B8] tabular-nums">
+                    {new Date(m.createdAt).toLocaleTimeString(isBn ? 'bn-BD' : 'en-BD')}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
       {/* Reasoned Adjustment Modal */}
-      {adjusting && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleReasonedAdjust}
-            className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-md p-6 space-y-4 shadow-xl"
-          >
-            <div>
-              <h3 className="font-display text-base font-bold text-[#0F172A]">
-                Manual Stock Adjustment
-              </h3>
-              <p className="text-xs text-[#64748B]">
-                {adjusting.name} · Current stock: <strong>{adjusting.stock}</strong>
-              </p>
-            </div>
-            <div className="space-y-3 text-xs">
+      {adjusting && (() => {
+        const parsedDelta = Math.round(Number(deltaInput) || 0);
+        const projectedStock = adjusting.stock + parsedDelta;
+        const invalidDelta = parsedDelta === 0 || projectedStock < 0;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+            <form
+              onSubmit={handleReasonedAdjust}
+              className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-md p-6 space-y-4 shadow-xl"
+            >
               <div>
-                <label className="block font-semibold text-[#334155] mb-1">
-                  Delta (+/- units, e.g. +10 or -2)
-                </label>
-                <input
-                  required
-                  type="number"
-                  step={1}
-                  value={deltaInput}
-                  onChange={(e) => setDeltaInput(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
-                />
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {[-10, -5, 5, 10, 25, 50].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setDeltaInput(String(preset))}
-                      className="h-7 px-2.5 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#E2E8F0] text-[11px] font-bold tabular-nums"
-                    >
-                      {preset > 0 ? `+${preset}` : preset}
-                    </button>
-                  ))}
+                <h3 className="font-display text-base font-bold text-[#0F172A]">
+                  {isBn ? 'ম্যানুয়াল স্টক সমন্বয়' : 'Manual Stock Adjustment'}
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  {adjusting.name} · {isBn ? 'বর্তমান স্টক' : 'Current stock'}:{' '}
+                  <strong>{adjusting.stock}</strong> →{' '}
+                  <strong className={projectedStock < 0 ? 'text-red-600' : 'text-emerald-700'}>
+                    {projectedStock}
+                  </strong>
+                </p>
+              </div>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-[#334155] mb-1">
+                    {isBn
+                      ? 'পরিবর্তনের পরিমাণ (+/-, যেমন +10 বা -2)'
+                      : 'Delta (+/- units, e.g. +10 or -2)'}
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    step={1}
+                    value={deltaInput}
+                    onChange={(e) => setDeltaInput(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1] tabular-nums"
+                  />
+                  {projectedStock < 0 && (
+                    <p className="text-[11px] font-semibold text-red-600 mt-1">
+                      {isBn
+                        ? 'স্টক শূন্যের নিচে নামতে পারে না।'
+                        : 'Stock cannot drop below zero.'}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {[-10, -5, 5, 10, 25, 50].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setDeltaInput(String(preset))}
+                        className="h-7 px-2.5 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#E2E8F0] text-[11px] font-bold tabular-nums"
+                      >
+                        {preset > 0 ? `+${preset}` : preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#334155] mb-1">
+                    {isBn ? 'সমন্বয়ের কারণ (আবশ্যক)' : 'Adjustment Reason (required)'}
+                  </label>
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={240}
+                    value={reasonInput}
+                    onChange={(e) => setReasonInput(e.target.value)}
+                    placeholder={
+                      isBn
+                        ? 'যেমন: সাপ্লায়ার থেকে নতুন স্টক এসেছে, ড্যামেজড পণ্য'
+                        : 'e.g. Restock received from supplier, damaged unit'
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
+                  />
                 </div>
               </div>
-              <div>
-                <label className="block font-semibold text-[#334155] mb-1">
-                  Adjustment Reason (required)
-                </label>
-                <input
-                  required
-                  minLength={3}
-                  maxLength={240}
-                  value={reasonInput}
-                  onChange={(e) => setReasonInput(e.target.value)}
-                  placeholder="e.g. Restock received from supplier, damaged unit"
-                  className="w-full h-9 px-3 rounded-lg border border-[#CBD5E1]"
-                />
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setAdjusting(null)}
+                  className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#334155]"
+                >
+                  {isBn ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyId === adjusting.id || invalidDelta}
+                  className="h-9 px-4 rounded-lg bg-[#131921] text-white text-xs font-bold hover:bg-[#232F3E] disabled:opacity-60"
+                >
+                  {isBn ? 'সমন্বয় প্রয়োগ করুন' : 'Apply Adjustment'}
+                </button>
               </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
-              <button
-                type="button"
-                onClick={() => setAdjusting(null)}
-                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#334155]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={busyId === adjusting.id}
-                className="h-9 px-4 rounded-lg bg-[#131921] text-white text-xs font-bold hover:bg-[#232F3E] disabled:opacity-60"
-              >
-                Apply Adjustment
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            </form>
+          </div>
+        );
+      })()}
     </div>
   );
 };
