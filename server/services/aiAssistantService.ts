@@ -2100,6 +2100,7 @@ export async function handleAiAssistantRequest(
           role: 'assistant',
           text: response.text,
           toolCalls: response.toolCalls,
+          ...(response.geminiSteps?.length ? { geminiSteps: response.geminiSteps } : {}),
         });
 
         for (const call of response.toolCalls) {

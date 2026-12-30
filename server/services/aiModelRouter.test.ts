@@ -9,6 +9,7 @@ import {
   resolveProviderConfig,
   runChatTurnWithFailover,
   runDraftWithFailover,
+  toGeminiInput,
 } from './aiModelRouter';
 import { handleAiAssistantRequest } from './aiAssistantService';
 import type { DropbazarBdAdapter } from './supplier/DropbazarBdAdapter';
@@ -241,5 +242,34 @@ describe('Multi-Provider Adaptive AI Router', () => {
     assert.equal(body.ok, true);
     assert.equal(body.totalCount, 9);
     assert.equal(JSON.stringify(body).includes('apiKey'), false);
+  });
+
+  it('replays raw Gemini steps including thought and thought_signature during tool continuation', () => {
+    const rawSteps: Array<Record<string, unknown>> = [
+      { type: 'thought', signature: 'sig-thought-1', summary: [{ type: 'text', text: 'Checking catalog' }] },
+      {
+        type: 'function_call',
+        id: 'call-1',
+        name: 'search_supplier_products',
+        arguments: { query: 'winter men' },
+        thought_signature: 'sig-call-1',
+      },
+    ];
+    const input = toGeminiInput([
+      { role: 'user', text: 'Winter-এর ছেলেদের ১০টি পণ্য খুঁজে দাও' },
+      {
+        role: 'assistant',
+        text: '',
+        toolCalls: [{ id: 'call-1', name: 'search_supplier_products', arguments: { query: 'winter men' } }],
+        geminiSteps: rawSteps,
+      },
+      { role: 'tool', callId: 'call-1', name: 'search_supplier_products', content: '{"items":[]}' },
+    ]);
+    assert.equal(input.length, 4);
+    assert.deepEqual(input[1], rawSteps[0]);
+    assert.deepEqual(input[2], rawSteps[1]);
+    assert.equal(input[2].thought_signature, 'sig-call-1');
+    assert.equal(input[3].type, 'function_result');
+    assert.equal(input[3].call_id, 'call-1');
   });
 });

@@ -730,7 +730,13 @@ export interface CanonicalToolCall {
 
 export type CanonicalMessage =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; toolCalls?: CanonicalToolCall[] }
+  | {
+      role: 'assistant';
+      text: string;
+      toolCalls?: CanonicalToolCall[];
+      /** Raw Gemini interaction steps preserved verbatim so thought steps and thought_signature survive stateless tool replay. */
+      geminiSteps?: Array<Record<string, unknown>>;
+    }
   | { role: 'tool'; callId: string; name: string; content: string };
 
 export interface ToolDeclaration {
@@ -742,6 +748,8 @@ export interface ToolDeclaration {
 export interface ChatTurnResponse {
   text: string;
   toolCalls: CanonicalToolCall[];
+  /** Raw Gemini interaction steps returned for this turn (when answered by Gemini). */
+  geminiSteps?: Array<Record<string, unknown>>;
 }
 
 class HttpProviderError extends Error {
@@ -813,13 +821,16 @@ function safeParseToolArgs(raw: unknown): Record<string, unknown> {
 
 // --- 1. Gemini Adapter (existing @google/genai Interactions API) ---
 
-function toGeminiInput(messages: CanonicalMessage[]): Array<Record<string, unknown>> {
+export function toGeminiInput(messages: CanonicalMessage[]): Array<Record<string, unknown>> {
   const out: Array<Record<string, unknown>> = [];
   for (const msg of messages) {
     if (msg.role === 'user') {
       out.push({ type: 'user_input', content: [{ type: 'text', text: msg.text }] });
     } else if (msg.role === 'assistant') {
-      if (msg.toolCalls && msg.toolCalls.length > 0) {
+      if (msg.geminiSteps && msg.geminiSteps.length > 0) {
+        // Replay exact Gemini steps (thought, thought_signature, function_call, model_output) verbatim.
+        out.push(...msg.geminiSteps);
+      } else if (msg.toolCalls && msg.toolCalls.length > 0) {
         for (const call of msg.toolCalls) {
           out.push({
             type: 'function_call',
@@ -870,11 +881,13 @@ async function callGeminiChat(
   });
 
   const steps = Array.isArray((interaction as { steps?: unknown }).steps)
-    ? (interaction as { steps: Array<Record<string, unknown>> }).steps
+    ? (interaction as { steps: Array<Record<string, unknown>> }).steps.filter(
+        (s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && !Array.isArray(s))
+      )
     : [];
   const toolCalls: CanonicalToolCall[] = [];
   for (const step of steps) {
-    if (step && step.type === 'function_call') {
+    if (step.type === 'function_call') {
       toolCalls.push({
         id: String(step.id || `call_${toolCalls.length}`),
         name: String(step.name || ''),
@@ -885,6 +898,7 @@ async function callGeminiChat(
   return {
     text: String((interaction as { output_text?: string }).output_text || ''),
     toolCalls,
+    ...(steps.length > 0 ? { geminiSteps: steps } : {}),
   };
 }
 
