@@ -1,5 +1,5 @@
-import { GoogleGenAI } from '@google/genai';
 import type {
+  AiRoutingDecisionMeta,
   AssistantActionBundle,
   AssistantCategorySummary,
   AssistantConversationTurn,
@@ -13,6 +13,16 @@ import type {
   AssistantSupplierPick,
   ProductTag,
 } from '../../src/types/aiAssistant';
+import {
+  classifyAssistantTask,
+  getAiProvidersStatus,
+  hasAnyConfiguredAiProvider,
+  runChatTurnWithFailover,
+  sanitizeProviderId,
+  sanitizeRoutingStrategy,
+  type CanonicalMessage,
+  type ToolDeclaration,
+} from './aiModelRouter';
 import type {
   PricingMarginType,
   ProductImage,
@@ -1823,49 +1833,14 @@ function buildSystemInstruction(
   ].join('\n');
 }
 
-async function runGeminiTurnDefault(params: {
-  apiKey: string;
-  systemInstruction: string;
-  input: Array<Record<string, unknown>>;
-  tools: Array<Record<string, unknown>>;
-}): Promise<AssistantModelTurnResult> {
-  const ai = new GoogleGenAI({
-    apiKey: params.apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-
-  const interaction = await ai.interactions.create({
-    model: 'gemini-helium',
-    system_instruction: params.systemInstruction,
-    input: params.input as never,
-    tools: params.tools as never,
-    store: false,
-  });
-
-  const steps = Array.isArray((interaction as { steps?: unknown }).steps)
-    ? ((interaction as { steps: Array<Record<string, unknown>> }).steps)
-    : [];
-
-  const functionCalls: AssistantModelFunctionCall[] = [];
-  for (const step of steps) {
-    if (step && step.type === 'function_call') {
-      functionCalls.push({
-        id: String(step.id || ''),
-        name: String(step.name || ''),
-        arguments:
-          step.arguments && typeof step.arguments === 'object' && !Array.isArray(step.arguments)
-            ? (step.arguments as Record<string, unknown>)
-            : {},
-      });
-    }
-  }
-
-  return {
-    outputText: (interaction as { output_text?: string }).output_text,
-    steps,
-    functionCalls,
-  };
-}
+const TOOL_DECLARATIONS: ToolDeclaration[] = ASSISTANT_TOOLS.map((t) => ({
+  name: String(t.name || ''),
+  description: String(t.description || ''),
+  parameters:
+    t.parameters && typeof t.parameters === 'object'
+      ? (t.parameters as Record<string, unknown>)
+      : { type: 'object', properties: {} },
+}));
 
 function createEmptyBundle(): AssistantActionBundle {
   return {
@@ -1883,6 +1858,7 @@ function createEmptyBundle(): AssistantActionBundle {
 export async function handleAiAssistantRequest(
   params: {
     method: string;
+    action?: string;
     body?: Record<string, unknown>;
     authHeader?: string | null;
   },
@@ -1897,10 +1873,11 @@ export async function handleAiAssistantRequest(
   }
 ): Promise<HandlerResponse> {
   const method = (params.method || 'POST').toUpperCase();
-  if (method !== 'POST') {
+  const isProviderStatusGet = method === 'GET' && params.action === 'providers';
+  if (method !== 'POST' && !isProviderStatusGet) {
     return {
       statusCode: 405,
-      body: { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST.' } },
+      body: { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST (or GET ?action=providers).' } },
     };
   }
 
@@ -1917,20 +1894,42 @@ export async function handleAiAssistantRequest(
     };
   }
 
+  // Read-only AI provider status endpoint (zero secrets exposed)
+  if (isProviderStatusGet) {
+    const providers = getAiProvidersStatus();
+    const configuredCount = providers.filter((p) => p.configured).length;
+    return {
+      statusCode: 200,
+      body: {
+        ok: true,
+        providers,
+        configuredCount,
+        totalCount: providers.length,
+        autoFailoverEnabled: configuredCount >= 2,
+      },
+    };
+  }
+
   const apiKey = deps.getApiKey();
-  if (!apiKey) {
+  const hasAnyProvider = deps.runModelTurn
+    ? Boolean(apiKey)
+    : Boolean(apiKey) || hasAnyConfiguredAiProvider();
+  if (!hasAnyProvider) {
     return {
       statusCode: 503,
       body: {
         error: {
           code: 'AI_NOT_CONFIGURED',
-          message: 'AI Assistant is not configured yet. Set GEMINI_API_KEY on the server.',
+          message:
+            'No AI provider is configured yet. Set GEMINI_API_KEY (or another provider key / CUSTOM_AI_BASE_URL) on the server.',
         },
       },
     };
   }
 
   const body = params.body || {};
+  const routingStrategy = sanitizeRoutingStrategy(body.routingStrategy);
+  const preferredProvider = sanitizeProviderId(body.preferredProvider);
   const categories = sanitizeCategories(body.categories);
   if (categories.length === 0) {
     return {
@@ -2012,7 +2011,6 @@ export async function handleAiAssistantRequest(
 
   const history = sanitizeConversationHistory(body.history);
   const systemInstruction = buildSystemInstruction(categories, margin);
-  const runTurn = deps.runModelTurn ?? runGeminiTurnDefault;
 
   // Build stateless conversation input (store: false)
   const historyPrefix =
@@ -2023,49 +2021,109 @@ export async function handleAiAssistantRequest(
       : '';
   const userTurnText = `${historyPrefix}ADMIN COMMAND:\n${message}`;
 
-  const turnInput: Array<Record<string, unknown>> = [
-    { type: 'user_input', content: [{ type: 'text', text: userTurnText }] },
-  ];
-
   let finalReply = '';
+  let lastMeta: AiRoutingDecisionMeta | undefined;
+  const totalFailedProviders: Array<{ id: AiRoutingDecisionMeta['providerId']; reason: string }> = [];
+
   try {
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const turn = await runTurn({
-        apiKey,
-        systemInstruction,
-        input: turnInput,
-        tools: ASSISTANT_TOOLS,
-      });
-
-      if (turn.functionCalls.length === 0) {
-        finalReply = cleanStr(turn.outputText, 3000);
-        break;
-      }
-
-      const resultSteps: Array<Record<string, unknown>> = [];
-      for (const call of turn.functionCalls) {
-        const output = await executeAllowedTool(call.name, call.arguments, ctx);
-        resultSteps.push({
-          type: 'function_result',
-          call_id: call.id,
-          name: call.name,
-          result: JSON.stringify(output),
+    if (deps.runModelTurn) {
+      // Custom test hook path (preserves full backwards compatibility with existing unit tests)
+      const turnInput: Array<Record<string, unknown>> = [
+        { type: 'user_input', content: [{ type: 'text', text: userTurnText }] },
+      ];
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const turn = await deps.runModelTurn({
+          apiKey,
+          systemInstruction,
+          input: turnInput,
+          tools: ASSISTANT_TOOLS,
         });
+
+        if (turn.functionCalls.length === 0) {
+          finalReply = cleanStr(turn.outputText, 3000);
+          break;
+        }
+
+        const resultSteps: Array<Record<string, unknown>> = [];
+        for (const call of turn.functionCalls) {
+          const output = await executeAllowedTool(call.name, call.arguments, ctx);
+          resultSteps.push({
+            type: 'function_result',
+            call_id: call.id,
+            name: call.name,
+            result: JSON.stringify(output),
+          });
+        }
+
+        turnInput.push(...turn.steps, ...resultSteps);
+
+        if (round === MAX_TOOL_ROUNDS - 1) {
+          finalReply =
+            cleanStr(turn.outputText, 3000) ||
+            'অনুরোধ অনুযায়ী প্রিভিউ তৈরি হয়েছে। নিচের কার্ডগুলো রিভিউ করে কনফার্ম করুন।';
+        }
       }
+    } else {
+      // Multi-provider adaptive router path with automatic failover
+      const taskProfile = classifyAssistantTask(message);
+      const canonicalMessages: CanonicalMessage[] = [{ role: 'user', text: userTurnText }];
+      let totalLatency = 0;
 
-      turnInput.push(...turn.steps, ...resultSteps);
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const { response, meta } = await runChatTurnWithFailover({
+          systemInstruction,
+          messages: canonicalMessages,
+          tools: TOOL_DECLARATIONS,
+          taskProfile,
+          strategy: routingStrategy,
+          preferredProvider,
+        });
+        totalLatency += meta.latencyMs;
+        for (const fp of meta.failedProviders) {
+          if (!totalFailedProviders.some((x) => x.id === fp.id && x.reason === fp.reason)) {
+            totalFailedProviders.push(fp);
+          }
+        }
+        lastMeta = {
+          ...meta,
+          latencyMs: totalLatency,
+          failoverAttempts: totalFailedProviders.length,
+          failedProviders: [...totalFailedProviders],
+        };
 
-      if (round === MAX_TOOL_ROUNDS - 1) {
-        finalReply =
-          cleanStr(turn.outputText, 3000) ||
-          'অনুরোধ অনুযায়ী প্রিভিউ তৈরি হয়েছে। নিচের কার্ডগুলো রিভিউ করে কনফার্ম করুন।';
+        if (response.toolCalls.length === 0) {
+          finalReply = cleanStr(response.text, 3000);
+          break;
+        }
+
+        canonicalMessages.push({
+          role: 'assistant',
+          text: response.text,
+          toolCalls: response.toolCalls,
+        });
+
+        for (const call of response.toolCalls) {
+          const output = await executeAllowedTool(call.name, call.arguments, ctx);
+          canonicalMessages.push({
+            role: 'tool',
+            callId: call.id,
+            name: call.name,
+            content: JSON.stringify(output),
+          });
+        }
+
+        if (round === MAX_TOOL_ROUNDS - 1) {
+          finalReply =
+            cleanStr(response.text, 3000) ||
+            'অনুরোধ অনুযায়ী প্রিভিউ তৈরি হয়েছে। নিচের কার্ডগুলো রিভিউ করে কনফার্ম করুন।';
+        }
       }
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'AI Assistant request failed.';
     return {
       statusCode: 502,
-      body: { error: { code: 'AI_ASSISTANT_FAILED', message: msg.slice(0, 240) } },
+      body: { error: { code: 'AI_ASSISTANT_FAILED', message: msg.slice(0, 260) } },
     };
   }
 
@@ -2077,6 +2135,7 @@ export async function handleAiAssistantRequest(
         finalReply ||
         'কাজটি সম্পন্ন করার জন্য নিচের প্রিভিউগুলো তৈরি হয়েছে। আপনার ক্লিক ছাড়া কিছুই পরিবর্তিত হবে না।',
       bundle,
+      ...(lastMeta ? { meta: lastMeta } : {}),
     },
   };
 }

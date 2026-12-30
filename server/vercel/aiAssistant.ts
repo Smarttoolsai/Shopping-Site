@@ -2,6 +2,7 @@ import { handleAiAssistantRequest } from '../services/aiAssistantService';
 
 interface VercelReq {
   method?: string;
+  query?: Record<string, string | string[] | undefined>;
   headers: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
@@ -39,14 +40,17 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     const method = (req.method || 'POST').toUpperCase();
-    if (method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST.' } });
+    if (method !== 'GET' && method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
       return;
     }
+    const rawAction = req.query?.action;
+    const action = Array.isArray(rawAction) ? rawAction[0] : rawAction;
     const result = await handleAiAssistantRequest({
       method,
-      body: parseBody(req.body),
+      action,
+      body: method === 'POST' ? parseBody(req.body) : undefined,
       authHeader: getHeader(req.headers, 'authorization'),
     });
     res.status(result.statusCode).json(result.body);

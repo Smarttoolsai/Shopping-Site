@@ -1,4 +1,14 @@
-import { GoogleGenAI } from '@google/genai';
+import type {
+  AiProviderId,
+  AiRoutingDecisionMeta,
+  AiRoutingStrategy,
+} from '../../src/types/aiAssistant';
+import {
+  hasAnyConfiguredAiProvider,
+  runDraftWithFailover,
+  sanitizeProviderId,
+  sanitizeRoutingStrategy,
+} from './aiModelRouter';
 import {
   calculateRoundedSalePrice,
   DEFAULT_MARGIN_TYPE,
@@ -18,7 +28,9 @@ import {
  * SERVER-SIDE ONLY: Secure AI draft content generator for imported draft products.
  *
  * Guarantees:
- * - Reads GEMINI_API_KEY strictly from process.env (never exposed to clients).
+ * - Reads provider API keys strictly from process.env (never exposed to clients).
+ * - Automatically routes across configured providers (Gemini, Claude, ChatGPT, DeepSeek,
+ *   Grok, OpenRouter, OpenCode, Codex, custom/local OpenAI-compatible) with failover.
  * - Verifies Firebase ID token and /admins/{uid}.enabled === true before any AI call.
  * - Never invents fabric, size, color, warranty, or technical specs.
  * - Chooses category ONLY from existing categories provided by the admin.
@@ -82,6 +94,7 @@ export interface AiGeneratedDraftResult {
   warnings?: string[];
   suggestedSellingPrice?: number | null;
   marginApplied?: AiDraftMarginConfig;
+  aiMeta?: AiRoutingDecisionMeta;
 }
 
 interface RawAiModelOutput {
@@ -400,49 +413,6 @@ const DRAFT_RESPONSE_SCHEMA = {
   ],
 };
 
-async function generateRawWithGemini(params: {
-  apiKey: string;
-  systemInstruction: string;
-  promptText: string;
-  images: Array<{ mimeType: string; data: string }>;
-}): Promise<RawAiModelOutput> {
-  const ai = new GoogleGenAI({
-    apiKey: params.apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-
-  const input: Array<Record<string, unknown>> = [{ type: 'text', text: params.promptText }];
-  for (const img of params.images) {
-    input.push({
-      type: 'image',
-      mime_type: img.mimeType,
-      data: img.data,
-    });
-  }
-
-  const interaction = await ai.interactions.create({
-    model: 'gemini-helium',
-    system_instruction: params.systemInstruction,
-    input: input as never,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: DRAFT_RESPONSE_SCHEMA,
-    },
-  });
-
-  const text = (interaction as { output_text?: string }).output_text;
-  if (!text || !text.trim()) {
-    throw new Error('AI returned an empty response.');
-  }
-  const parsed = JSON.parse(text) as RawAiModelOutput;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('AI returned an invalid JSON structure.');
-  }
-  return parsed;
-}
-
 function buildUserPrompt(product: AiDraftProductInput, categories: AiDraftCategoryInput[]): string {
   const categoryLines = categories.map(
     (c) => `- slug: "${c.slug}" | name: "${c.name}"${c.nameBn ? ` | nameBn: "${c.nameBn}"` : ''}`
@@ -477,8 +447,10 @@ export async function generateSingleDraft(params: {
   margin: AiDraftMarginConfig;
   apiKey: string;
   deps: AiProductDraftDeps;
+  strategy?: AiRoutingStrategy;
+  preferredProvider?: AiProviderId;
 }): Promise<AiGeneratedDraftResult> {
-  const { product, categories, margin, apiKey, deps } = params;
+  const { product, categories, margin, apiKey, deps, strategy, preferredProvider } = params;
   const warnings: string[] = [];
 
   if (!product.name && !product.description && !(product.images && product.images.length > 0)) {
@@ -505,15 +477,33 @@ export async function generateSingleDraft(params: {
     }
   }
 
-  const generator = deps.generateRaw ?? generateRawWithGemini;
   let rawOutput: RawAiModelOutput;
+  let aiMeta: AiRoutingDecisionMeta | undefined;
   try {
-    rawOutput = await generator({
-      apiKey,
-      systemInstruction: SYSTEM_INSTRUCTION,
-      promptText: buildUserPrompt(product, categories),
-      images: inlineImages,
-    });
+    if (deps.generateRaw) {
+      rawOutput = await deps.generateRaw({
+        apiKey,
+        systemInstruction: SYSTEM_INSTRUCTION,
+        promptText: buildUserPrompt(product, categories),
+        images: inlineImages,
+      });
+    } else {
+      const routed = await runDraftWithFailover({
+        systemInstruction: SYSTEM_INSTRUCTION,
+        promptText: buildUserPrompt(product, categories),
+        images: inlineImages,
+        responseSchema: DRAFT_RESPONSE_SCHEMA,
+        strategy,
+        preferredProvider,
+      });
+      rawOutput = routed.data as RawAiModelOutput;
+      aiMeta = routed.meta;
+      if (routed.visionSkipped) {
+        warnings.push(
+          `Draft generated via text-only fallback model (${routed.meta.providerLabel}); image visual analysis was skipped.`
+        );
+      }
+    }
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'AI generation request failed.';
     return {
@@ -601,6 +591,7 @@ export async function generateSingleDraft(params: {
     warnings,
     suggestedSellingPrice,
     marginApplied: margin,
+    ...(aiMeta ? { aiMeta } : {}),
   };
 }
 
@@ -632,19 +623,23 @@ export async function handleAiProductDraftRequest(
   }
 
   const apiKey = deps.getApiKey();
-  if (!apiKey) {
+  const hasAnyProvider = deps.generateRaw ? Boolean(apiKey) : Boolean(apiKey) || hasAnyConfiguredAiProvider();
+  if (!hasAnyProvider) {
     return {
       statusCode: 503,
       body: {
         error: {
           code: 'AI_NOT_CONFIGURED',
-          message: 'AI generation is not configured yet. Set GEMINI_API_KEY on the server.',
+          message:
+            'No AI provider is configured yet. Set GEMINI_API_KEY (or another provider key / CUSTOM_AI_BASE_URL) on the server.',
         },
       },
     };
   }
 
   const body = params.body || {};
+  const strategy = sanitizeRoutingStrategy(body.routingStrategy);
+  const preferredProvider = sanitizeProviderId(body.preferredProvider);
   const categories = sanitizeCategories(body.categories);
   if (categories.length === 0) {
     return {
@@ -699,6 +694,8 @@ export async function handleAiProductDraftRequest(
         margin,
         apiKey,
         deps,
+        strategy,
+        preferredProvider,
       });
       results.push(result);
     }
@@ -724,6 +721,8 @@ export async function handleAiProductDraftRequest(
     margin,
     apiKey,
     deps,
+    strategy,
+    preferredProvider,
   });
 
   if (!result.ok) {

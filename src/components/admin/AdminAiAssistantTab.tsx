@@ -1,20 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
   ArrowRight,
   CheckCircle2,
+  Cpu,
   EyeOff,
   History,
   Loader2,
   Package,
+  RefreshCw,
   RotateCcw,
   Send,
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  Zap,
 } from 'lucide-react';
 import type {
+  AiProviderId,
+  AiProviderPublicStatus,
+  AiRoutingStrategy,
   AssistantChatMessage,
   AssistantHistoryActionType,
   AssistantHistoryEntry,
@@ -29,11 +35,15 @@ import { MAX_ASSISTANT_ITEMS_PER_COMMAND } from '../../types/aiAssistant';
 import type { AdminProduct, Category, PricingMarginType } from '../../types/commerce';
 import {
   appendAiAssistantHistory,
+  fetchAiProvidersStatus,
   loadAiAssistantHistory,
+  loadAiRoutingPreference,
   markAiAssistantHistoryUndone,
   prepareSupplierImportsViaAssistant,
+  saveAiRoutingPreference,
   sendAiAssistantMessage,
   snapshotToAdminSaveInput,
+  type AiRoutingPreference,
 } from '../../utils/aiAssistantClient';
 import { adminSaveProduct, adminSaveProductSupplierMapping } from '../../utils/firestoreDb';
 import { validateProductForPublish } from '../../utils/productValidation';
@@ -105,7 +115,36 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
   const [sending, setSending] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showProviders, setShowProviders] = useState(false);
+  const [providers, setProviders] = useState<AiProviderPublicStatus[]>([]);
+  const [providersLoading, setProvidersLoading] = useState(false);
+  const [providersError, setProvidersError] = useState('');
+  const [routingPref, setRoutingPref] = useState<AiRoutingPreference>(() => loadAiRoutingPreference());
   const [history, setHistory] = useState<AssistantHistoryEntry[]>(() => loadAiAssistantHistory());
+
+  const refreshProviders = useCallback(async () => {
+    setProvidersLoading(true);
+    setProvidersError('');
+    try {
+      const data = await fetchAiProvidersStatus();
+      setProviders(data.providers);
+    } catch (err) {
+      setProvidersError(err instanceof Error ? err.message : 'Could not load AI provider status.');
+    } finally {
+      setProvidersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProviders();
+  }, [refreshProviders]);
+
+  const updateRoutingPref = (next: AiRoutingPreference) => {
+    setRoutingPref(next);
+    saveAiRoutingPreference(next);
+  };
+
+  const configuredProviders = useMemo(() => providers.filter((p) => p.configured), [providers]);
 
   // Per-message selection & editable draft overrides
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<Record<string, number[]>>({});
@@ -175,13 +214,15 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
         .slice(-8)
         .map((m) => ({ role: m.role, text: m.text }));
 
-      const { reply, bundle } = await sendAiAssistantMessage({
+      const { reply, bundle, meta } = await sendAiAssistantMessage({
         message: text,
         history: conversationHistory,
         categories: activeCategories,
         products,
         salesSummary,
         margin,
+        routingStrategy: routingPref.strategy,
+        preferredProvider: routingPref.preferredProvider,
       });
 
       const assistantMsg: AssistantChatMessage = {
@@ -190,9 +231,11 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
         text: reply,
         timestamp: new Date().toISOString(),
         bundle,
+        meta,
       };
       setMessages((prev) => [...prev, assistantMsg]);
       initSelectionsForMessage(assistantMsg.id, bundle);
+      void refreshProviders();
     } catch (err) {
       const errText = err instanceof Error ? err.message : 'AI Assistant request failed.';
       setMessages((prev) => [
@@ -767,15 +810,246 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowHistory((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
-        >
-          <History className="w-4 h-4" />
-          {lang === 'bn' ? 'হিস্ট্রি ও আনডু' : 'History & Undo'} ({history.length})
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowProviders((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+              showProviders
+                ? 'border-blue-300 bg-blue-50 text-blue-900'
+                : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+            }`}
+          >
+            <Cpu className="w-4 h-4 text-blue-600" />
+            <span>
+              {lang === 'bn' ? 'AI মডেল ও রাউটিং' : 'AI Models & Routing'}{' '}
+              ({configuredProviders.length}/{providers.length || 9})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHistory((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
+          >
+            <History className="w-4 h-4" />
+            {lang === 'bn' ? 'হিস্ট্রি ও আনডু' : 'History & Undo'} ({history.length})
+          </button>
+        </div>
       </div>
+
+      {/* Multi-Provider Smart Routing & Failover Panel (Read-Only Keys) */}
+      {showProviders && (
+        <div className="bg-white rounded-2xl border border-blue-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-500" />
+                <span>
+                  {lang === 'bn'
+                    ? 'মাল্টি-মডেল অটো রাউটিং ও ফেইলওভার (রিড-অনলি স্ট্যাটাস)'
+                    : 'Multi-Model Smart Routing & Auto-Failover (Read-Only Status)'}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                {lang === 'bn'
+                  ? 'একাধিক কোম্পানির মডেল ও আপনার নিজের কম্পিউটারের লোকাল OpenAI-compatible মডেল (Ollama/LM Studio/vLLM) সার্ভার env ভেরিয়েবল থেকে যুক্ত করা যায়। একটি মডেল ধীর হলে বা কাজ না করলে সিস্টেম নিজে থেকেই পরের সেরা মডেলে সুইচ করবে।'
+                  : 'Connect multiple providers and your own local OpenAI-compatible model (Ollama/LM Studio/vLLM) via server environment variables. Requests automatically fail over if a provider is down, slow, or rate-limited.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={providersLoading}
+              onClick={() => void refreshProviders()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${providersLoading ? 'animate-spin' : ''}`} />
+              <span>{lang === 'bn' ? 'রিফ্রেশ' : 'Refresh'}</span>
+            </button>
+          </div>
+
+          {/* Routing Strategy Controls */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-bold text-slate-700">
+              {lang === 'bn' ? 'রাউটিং মোড:' : 'Routing Mode:'}
+            </span>
+            {(
+              [
+                { id: 'auto', label: lang === 'bn' ? 'স্মার্ট অটো (কাজ অনুযায়ী)' : 'Smart Auto' },
+                { id: 'fastest', label: lang === 'bn' ? 'সবচেয়ে দ্রুত' : 'Fastest' },
+                { id: 'quality', label: lang === 'bn' ? 'সেরা কোয়ালিটি' : 'Best Quality' },
+                { id: 'manual', label: lang === 'bn' ? 'নির্দিষ্ট মডেল' : 'Preferred Model' },
+              ] as Array<{ id: AiRoutingStrategy; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  updateRoutingPref({
+                    strategy: opt.id,
+                    preferredProvider:
+                      opt.id === 'manual'
+                        ? routingPref.preferredProvider || configuredProviders[0]?.id
+                        : undefined,
+                  })
+                }
+                className={`h-8 px-3 rounded-lg border font-bold cursor-pointer transition-colors ${
+                  routingPref.strategy === opt.id
+                    ? 'bg-[#131921] text-white border-[#131921]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+
+            {routingPref.strategy === 'manual' && (
+              <select
+                value={routingPref.preferredProvider || ''}
+                onChange={(e) =>
+                  updateRoutingPref({
+                    strategy: 'manual',
+                    preferredProvider: (e.target.value || undefined) as AiProviderId | undefined,
+                  })
+                }
+                className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+              >
+                <option value="">
+                  {lang === 'bn' ? 'স্বয়ংক্রিয়ভাবে বাছাই করুন' : 'Auto fallback'}
+                </option>
+                {configuredProviders.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} ({p.model})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <span className="ml-auto text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {configuredProviders.length >= 2
+                ? lang === 'bn'
+                  ? `অটো ফেইলওভার চালু (${configuredProviders.length}টি প্রস্তুত)`
+                  : `Auto-failover active (${configuredProviders.length} ready)`
+                : configuredProviders.length === 1
+                  ? lang === 'bn'
+                    ? '১টি মডেল চালু (আরও ১টি যোগ করলে অটো ফেইলওভার চালু হবে)'
+                    : '1 active (add 2nd key for auto-failover)'
+                  : lang === 'bn'
+                    ? 'কোনো API কী সেট করা হয়নি'
+                    : 'No provider configured yet'}
+            </span>
+          </div>
+
+          {providersError && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+              {providersError}
+            </div>
+          )}
+
+          {/* Read-only Provider Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            {providers.map((p) => {
+              const badgeClass =
+                p.healthState === 'healthy'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : p.healthState === 'cooldown'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : p.healthState === 'degraded'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-slate-100 text-slate-600 border-slate-200';
+              const badgeText =
+                p.healthState === 'healthy'
+                  ? lang === 'bn'
+                    ? 'প্রস্তুত'
+                    : 'Ready'
+                  : p.healthState === 'cooldown'
+                    ? lang === 'bn'
+                      ? 'কুলডাউন'
+                      : 'Cooldown'
+                    : p.healthState === 'degraded'
+                      ? lang === 'bn'
+                        ? 'ধীর/ত্রুটি'
+                        : 'Degraded'
+                      : lang === 'bn'
+                        ? 'সেটআপ বাকি'
+                        : 'Not set';
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-xl border p-3 space-y-2 ${
+                    p.configured ? 'border-slate-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/70'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-extrabold text-slate-900 truncate">
+                        {p.label}{' '}
+                        <span className="font-normal text-[11px] text-slate-500">· {p.company}</span>
+                      </p>
+                      <p className="font-mono text-[10px] text-slate-500 truncate mt-0.5">
+                        {p.model}
+                        {p.isLocal ? ' · Local' : ''}
+                      </p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${badgeClass}`}>
+                      {badgeText}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1 text-[10px]">
+                    {p.supportsTools && (
+                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">
+                        Tools
+                      </span>
+                    )}
+                    {p.supportsVision && (
+                      <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                        Vision
+                      </span>
+                    )}
+                    {p.avgLatencyMs !== null && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono font-semibold tabular-nums">
+                        {p.avgLatencyMs}ms
+                      </span>
+                    )}
+                    {(p.successCount > 0 || p.failureCount > 0) && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 tabular-nums">
+                        ✓{p.successCount} / ✕{p.failureCount}
+                      </span>
+                    )}
+                  </div>
+
+                  {!p.configured && p.missingEnvVars.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-100">
+                      <span className="text-[10px] text-slate-500">env:</span>
+                      {p.missingEnvVars.map((envVar) => (
+                        <code
+                          key={envVar}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-slate-700"
+                        >
+                          {envVar}
+                        </code>
+                      ))}
+                    </div>
+                  )}
+
+                  {p.lastErrorSummary && (
+                    <p className="text-[10px] text-rose-700 bg-rose-50 rounded px-2 py-1">
+                      {p.lastErrorSummary}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            {lang === 'bn'
+              ? 'নিরাপত্তার জন্য API কী কখনো ব্রাউজারে নেওয়া বা দেখানো হয় না। Vercel / সার্ভারের Environment Variables-এ কী বসিয়ে Redeploy করলেই অটোমেটিক সক্রিয় হবে।'
+              : 'For security, API keys are never entered or exposed in the browser. Add provider keys in your server/Vercel Environment Variables and redeploy to activate them automatically.'}
+          </p>
+        </div>
+      )}
 
       {/* History Drawer */}
       {showHistory && (
@@ -857,6 +1131,23 @@ export const AdminAiAssistantTab: React.FC<Props> = ({
               >
                 {msg.text}
               </div>
+
+              {!isUser && msg.meta && (
+                <div className="flex flex-wrap items-center gap-1.5 px-1 text-[10px] text-slate-500">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 font-semibold text-slate-700">
+                    <Cpu className="w-3 h-3 text-blue-600" />
+                    {msg.meta.providerLabel} · <span className="font-mono">{msg.meta.model}</span>
+                  </span>
+                  <span className="font-mono tabular-nums">{msg.meta.latencyMs}ms</span>
+                  {msg.meta.failoverAttempts > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                      {lang === 'bn'
+                        ? `অটো-সুইচ (${msg.meta.failedProviders.map((f) => f.id).join(', ')} থেকে)`
+                        : `Auto-switched from ${msg.meta.failedProviders.map((f) => f.id).join(', ')}`}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Action Cards */}
               {bundle && (

@@ -1,5 +1,9 @@
 import { auth } from '../firebase';
 import type {
+  AiProviderId,
+  AiProviderPublicStatus,
+  AiRoutingDecisionMeta,
+  AiRoutingStrategy,
   AssistantActionBundle,
   AssistantCategorySummary,
   AssistantConversationTurn,
@@ -12,7 +16,72 @@ import type { AdminProduct, Category, Order, PricingMarginType } from '../types/
 import { toCanonicalOrderStatus } from './orderLifecycle';
 
 const HISTORY_STORAGE_KEY = 'bazarmart_ai_assistant_history_v1';
+const ROUTING_PREF_STORAGE_KEY = 'bazarmart_ai_routing_pref_v1';
 const MAX_HISTORY_ENTRIES = 50;
+
+export interface AiRoutingPreference {
+  strategy: AiRoutingStrategy;
+  preferredProvider?: AiProviderId;
+}
+
+export interface AiProvidersStatusResponse {
+  providers: AiProviderPublicStatus[];
+  configuredCount: number;
+  totalCount: number;
+  autoFailoverEnabled: boolean;
+}
+
+export function loadAiRoutingPreference(): AiRoutingPreference {
+  if (typeof window === 'undefined') return { strategy: 'auto' };
+  try {
+    const raw = window.localStorage.getItem(ROUTING_PREF_STORAGE_KEY);
+    if (!raw) return { strategy: 'auto' };
+    const parsed = JSON.parse(raw) as Partial<AiRoutingPreference>;
+    const strategy: AiRoutingStrategy =
+      parsed.strategy === 'fastest' ||
+      parsed.strategy === 'quality' ||
+      parsed.strategy === 'manual'
+        ? parsed.strategy
+        : 'auto';
+    return {
+      strategy,
+      preferredProvider: typeof parsed.preferredProvider === 'string' ? parsed.preferredProvider : undefined,
+    };
+  } catch {
+    return { strategy: 'auto' };
+  }
+}
+
+export function saveAiRoutingPreference(pref: AiRoutingPreference): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ROUTING_PREF_STORAGE_KEY, JSON.stringify(pref));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchAiProvidersStatus(): Promise<AiProvidersStatusResponse> {
+  const token = await getAdminToken();
+  const res = await fetch('/api/admin/ai-assistant?action=providers', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  const json = (await res.json().catch(() => ({}))) as Partial<AiProvidersStatusResponse> & {
+    error?: { message?: string };
+  };
+  if (!res.ok || !Array.isArray(json.providers)) {
+    throw new Error(json.error?.message || `Failed to load AI providers (HTTP ${res.status}).`);
+  }
+  return {
+    providers: json.providers,
+    configuredCount: Number(json.configuredCount ?? json.providers.filter((p) => p.configured).length),
+    totalCount: Number(json.totalCount ?? json.providers.length),
+    autoFailoverEnabled: Boolean(json.autoFailoverEnabled),
+  };
+}
 
 export function toAssistantProductSnapshot(p: AdminProduct): AssistantProductSnapshot {
   return {
@@ -165,7 +234,9 @@ export async function sendAiAssistantMessage(params: {
   products: AdminProduct[];
   salesSummary: AssistantSalesSummary;
   margin: { type: PricingMarginType; value: number };
-}): Promise<{ reply: string; bundle: AssistantActionBundle }> {
+  routingStrategy?: AiRoutingStrategy;
+  preferredProvider?: AiProviderId;
+}): Promise<{ reply: string; bundle: AssistantActionBundle; meta?: AiRoutingDecisionMeta }> {
   const token = await getAdminToken();
   const res = await fetch('/api/admin/ai-assistant', {
     method: 'POST',
@@ -180,6 +251,8 @@ export async function sendAiAssistantMessage(params: {
       storeProducts: params.products.slice(0, 500).map(toAssistantProductSnapshot),
       salesSummary: params.salesSummary,
       margin: params.margin,
+      routingStrategy: params.routingStrategy || 'auto',
+      ...(params.preferredProvider ? { preferredProvider: params.preferredProvider } : {}),
     }),
   });
 
@@ -187,6 +260,7 @@ export async function sendAiAssistantMessage(params: {
     ok?: boolean;
     reply?: string;
     bundle?: AssistantActionBundle;
+    meta?: AiRoutingDecisionMeta;
     error?: { message?: string };
   };
 
@@ -196,6 +270,7 @@ export async function sendAiAssistantMessage(params: {
   return {
     reply: json.reply || '',
     bundle: json.bundle,
+    meta: json.meta,
   };
 }
 

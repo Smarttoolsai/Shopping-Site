@@ -184,12 +184,68 @@ export interface AssistantConversationTurn {
   text: string;
 }
 
+export type AiProviderId =
+  | 'gemini'
+  | 'anthropic'
+  | 'openai'
+  | 'deepseek'
+  | 'grok'
+  | 'openrouter'
+  | 'opencode'
+  | 'codex'
+  | 'custom';
+
+export type AiRoutingStrategy = 'auto' | 'fastest' | 'quality' | 'manual';
+
+export type AiTaskProfile =
+  | 'assistant_fast'
+  | 'assistant_reasoning'
+  | 'assistant_tools'
+  | 'draft_vision'
+  | 'draft_copy';
+
+export type AiProviderProtocol = 'gemini' | 'anthropic' | 'openai-compatible';
+
+export interface AiProviderPublicStatus {
+  id: AiProviderId;
+  label: string;
+  company: string;
+  protocol: AiProviderProtocol;
+  configured: boolean;
+  model: string;
+  supportsTools: boolean;
+  supportsVision: boolean;
+  isLocal: boolean;
+  healthState: 'healthy' | 'degraded' | 'cooldown' | 'unconfigured';
+  avgLatencyMs: number | null;
+  successCount: number;
+  failureCount: number;
+  cooldownUntil: string | null;
+  lastErrorSummary: string | null;
+  missingEnvVars: string[];
+  strengths: string[];
+  baseUrlHost: string | null;
+}
+
+export interface AiRoutingDecisionMeta {
+  providerId: AiProviderId;
+  providerLabel: string;
+  model: string;
+  strategy: AiRoutingStrategy;
+  taskProfile: AiTaskProfile;
+  latencyMs: number;
+  failoverAttempts: number;
+  failedProviders: Array<{ id: AiProviderId; reason: string }>;
+  reason: string;
+}
+
 export interface AssistantChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   timestamp: string;
   bundle?: AssistantActionBundle;
+  meta?: AiRoutingDecisionMeta;
   error?: boolean;
 }
 

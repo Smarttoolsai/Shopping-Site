@@ -193,16 +193,23 @@ app.post('/api/admin/ai-product-draft', aiDraftLimiter, async (req, res) => {
   res.status(result.statusCode).json(result.body);
 });
 
-const aiAssistantLimiter = createRateLimiter('ai-assistant', 20, 60_000);
-app.post('/api/admin/ai-assistant', aiAssistantLimiter, async (req, res) => {
+const aiAssistantLimiter = createRateLimiter('ai-assistant', 30, 60_000);
+app.all('/api/admin/ai-assistant', aiAssistantLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  const method = (req.method || 'POST').toUpperCase();
+  if (method !== 'GET' && method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
+    return;
+  }
   const body =
-    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    method === 'POST' && req.body && typeof req.body === 'object' && !Array.isArray(req.body)
       ? (req.body as Record<string, unknown>)
-      : {};
+      : undefined;
   const result = await handleAiAssistantRequest({
-    method: 'POST',
+    method,
+    action: typeof req.query.action === 'string' ? req.query.action : undefined,
     body,
     authHeader: req.headers.authorization,
   });

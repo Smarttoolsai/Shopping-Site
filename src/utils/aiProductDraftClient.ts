@@ -1,4 +1,5 @@
 import { auth } from '../firebase';
+import type { AiRoutingDecisionMeta } from '../types/aiAssistant';
 import type { AdminProduct, Category, PricingMarginType } from '../types/commerce';
 
 export interface AiDraftResultPayload {
@@ -19,6 +20,7 @@ export interface AiDraftResultPayload {
   warnings?: string[];
   suggestedSellingPrice?: number | null;
   marginApplied?: { type: PricingMarginType; value: number };
+  aiMeta?: AiRoutingDecisionMeta;
 }
 
 function serializeProductForAi(product: Partial<AdminProduct>) {
