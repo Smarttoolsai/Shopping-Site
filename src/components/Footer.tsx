@@ -6,17 +6,19 @@ import {
   buildWhatsAppUrl,
   getPublicSocialLinks,
   SITE_CONFIG,
-  getDisplayCopyrightYear,
+  getDisplayCopyrightYearRange,
 } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAppearanceOverrides } from '../utils/appearance';
 
-export const Footer: React.FC = () => {
+export type FooterVariant = 'full' | 'minimal';
+
+export const Footer: React.FC<{ variant?: FooterVariant }> = ({ variant = 'full' }) => {
   const { navigate, blogPosts, settings } = useStore();
   const { t, lang } = useLanguage();
   const appearance = useAppearanceOverrides();
-  const year = getDisplayCopyrightYear();
+  const yearRange = getDisplayCopyrightYearRange();
 
   const tagline = settings.tagline?.trim() || SITE_CONFIG.tagline;
   const officeAddress = appearance.officeAddress?.trim() || SITE_CONFIG.contact.address;
@@ -54,6 +56,29 @@ export const Footer: React.FC = () => {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  if (variant === 'minimal') {
+    return (
+      <footer className="mt-10 bg-[#040E1F] text-[#CBD5E1] border-t border-white/10">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <p className="font-semibold text-white">
+            &copy; {yearRange} {SITE_CONFIG.brandName}. {t.footer.rightsReserved}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] sm:text-xs">
+            <a href="/privacy-policy" onClick={go('/privacy-policy')} className="hover:text-[#F3A847] transition-colors">
+              {t.footer.privacyPolicy}
+            </a>
+            <a href="/terms" onClick={go('/terms')} className="hover:text-[#F3A847] transition-colors">
+              {t.footer.terms}
+            </a>
+            <a href="/contact" onClick={go('/contact')} className="hover:text-[#F3A847] transition-colors">
+              {t.footer.contactUs}
+            </a>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="mt-14">
@@ -130,8 +155,13 @@ export const Footer: React.FC = () => {
                   { label: lang === 'bn' ? 'উইন্টার ফ্যাশন ও শীতবস্ত্র' : 'Winter Fashion', to: '/category/winter-collection' },
                   { label: lang === 'bn' ? 'মেন্স ফ্যাশন' : "Men's Fashion", to: '/category/mens-fashion' },
                   { label: lang === 'bn' ? 'ওমেন্স ফ্যাশন' : "Women's Fashion", to: '/category/womens-fashion' },
+                  { label: lang === 'bn' ? 'মেকআপ ও কসমেটিকস' : 'Makeup & Cosmetics', to: '/category/makeup-cosmetics' },
+                  { label: lang === 'bn' ? 'অর্নামেন্টস ও জুয়েলারি' : 'Ornaments & Jewelry', to: '/category/jewelry-eyewear' },
                   { label: lang === 'bn' ? 'কাপল ও কম্বো ফ্যাশন' : 'Couple & Combo Fashion', to: '/category/couple-combo-fashion' },
                   { label: lang === 'bn' ? 'কিডস কালেকশন' : 'Kids Collection', to: '/category/kids-collection' },
+                  { label: lang === 'bn' ? 'মোবাইল ও ট্যাবলেট' : 'Mobiles & Tablets', to: '/category/mobile-accessories' },
+                  { label: lang === 'bn' ? 'টিভি ও হোম এন্টারটেইনমেন্ট' : 'TV & Home Entertainment', to: '/category/tv-home-entertainment' },
+                  { label: lang === 'bn' ? 'ঘড়ি ও পারফিউম' : 'Watches & Perfume', to: '/category/watches-accessories' },
                   { label: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding', to: '/category/bedding-blankets' },
                   { label: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances', to: '/category/winter-appliances' },
                   { label: lang === 'bn' ? 'অর্গানিক ফুড ও গ্রোসারি' : 'Organic Foods & Grocery', to: '/category/organic-grocery' },
@@ -241,7 +271,7 @@ export const Footer: React.FC = () => {
         <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-6 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
             <p className="font-semibold text-white">
-              &copy; {year} {SITE_CONFIG.brandName}. {t.footer.rightsReserved}
+              &copy; {yearRange} {SITE_CONFIG.brandName}. {t.footer.rightsReserved}
             </p>
             <div className="flex flex-wrap items-center gap-5">
               <a href="/privacy-policy" onClick={go('/privacy-policy')} className="hover:text-[#F3A847] transition-colors">

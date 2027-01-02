@@ -429,7 +429,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
             <p className="text-xs text-[#64748B] mt-0.5">
               {lang === 'bn'
                 ? 'বাংলা ও ইংরেজি নাম, ছবি, ডেসক্রিপশন, ডিসপ্লে অর্ডার ও ট্রেন্ডিং স্ট্যাটাস এখান থেকে নিয়ন্ত্রণ করুন।'
-                : 'Manage bilingual titles, images, descriptions, display order, and Winter 2026 / New Year 2027 priority.'}
+                : 'Manage bilingual titles, images, descriptions, display order, and Winter / New Year 2027 priority.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

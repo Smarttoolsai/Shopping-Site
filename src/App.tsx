@@ -175,6 +175,22 @@ const AppRouter: React.FC = () => {
   }
 
   const isAdminRoute = clean === '/admin' || clean.startsWith('/admin/');
+  const footerVariant: 'full' | 'minimal' | 'none' =
+    clean === '/search' ||
+    clean === '/cart' ||
+    clean === '/checkout' ||
+    clean === '/wishlist'
+      ? 'none'
+      : clean === '/' ||
+          clean === '/account' ||
+          clean === '/contact' ||
+          clean === '/sitemap' ||
+          clean === '/blog' ||
+          clean === '/updates' ||
+          clean.startsWith('/blog/') ||
+          INFO_ROUTES.has(clean.slice(1) as InfoPageKind)
+        ? 'full'
+        : 'minimal';
 
   if (isAuthScreen) {
     return (
@@ -203,7 +219,7 @@ const AppRouter: React.FC = () => {
       <div className="flex-1">
         <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
       </div>
-      <Footer />
+      {footerVariant !== 'none' && <Footer variant={footerVariant} />}
       <FloatingWhatsApp />
       <MobileBottomNav />
       <CartDrawer />

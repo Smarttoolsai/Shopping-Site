@@ -109,6 +109,12 @@ export function getDisplayCopyrightYear(): number {
   return Math.max(SITE_CONFIG.initialCopyrightYear, current);
 }
 
+export function getDisplayCopyrightYearRange(): string {
+  const start = SITE_CONFIG.initialCopyrightYear;
+  const end = getDisplayCopyrightYear();
+  return end > start ? `${start}–${end}` : String(start);
+}
+
 const GENERIC_SOCIAL_HOSTS = new Set([
   'facebook.com',
   'www.facebook.com',

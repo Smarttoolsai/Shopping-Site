@@ -493,7 +493,7 @@ html.dark .luxury-pill-sheen::after {
 .animate-hero-marquee {
   display: flex;
   width: max-content;
-  animation: heroMarqueeScroll 32s linear infinite;
+  animation: heroMarqueeScroll 108s linear infinite;
   will-change: transform;
 }
 

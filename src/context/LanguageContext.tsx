@@ -498,7 +498,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     },
     home: {
       announcementDefault:
-        'Winter 2026 & New Year 2027 Collection Live · Cash on Delivery across Bangladesh · Fast Nationwide Dispatch',
+        'Winter & New Year 2027 Collection Live · Cash on Delivery across Bangladesh · Fast Nationwide Dispatch',
       heroSlide1Badge: 'Fashion & Apparel · Everyday Essentials',
       heroSlide1Title: 'Refined style built for Bangladesh.',
       heroSlide1Desc:
@@ -962,7 +962,7 @@ const TRANSLATIONS: Record<Lang, Translations> = {
     },
     home: {
       announcementDefault:
-        'উইন্টার ২০২৬ ও নিউ ইয়ার ২০২৭ কালেকশন লাইভ · সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · দ্রুত ডেলিভারি',
+        'উইন্টার ও নিউ ইয়ার ২০২৭ কালেকশন লাইভ · সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · দ্রুত ডেলিভারি',
       heroSlide1Badge: 'ফ্যাশন ও পোশাক · প্রতিদিনের পছন্দ',
       heroSlide1Title: 'বাংলাদেশের জন্য পরিশীলিত স্টাইল।',
       heroSlide1Desc:

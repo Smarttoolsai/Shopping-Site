@@ -471,8 +471,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
               </h1>
               <p className="text-sm text-[#475569] mt-2 max-w-2xl leading-relaxed">
                 {lang === 'bn'
-                  ? `ডিসেম্বর ২০২৬ শীত মৌসুম ও নিউ ইয়ার ২০২৭ উপলক্ষে বাংলাদেশের চাহিদা অনুযায়ী সাজানো মোট ${categories.length}টি ক্যাটাগরি। প্রতিটি ক্যাটাগরিতে ছবি, বিবরণ ও সাব-ক্যাটাগরি দেখে সহজেই পছন্দের পণ্য খুঁজুন।`
-                  : `Browse all ${categories.length} departments prioritized for Bangladesh Winter 2026 & New Year 2027 — complete with visuals, descriptions, and Cash on Delivery nationwide.`}
+                  ? `শীত মৌসুম ও নিউ ইয়ার ২০২৭ উপলক্ষে বাংলাদেশের চাহিদা অনুযায়ী সাজানো মোট ${categories.length}টি ক্যাটাগরি। প্রতিটি ক্যাটাগরিতে ছবি, বিবরণ ও সাব-ক্যাটাগরি দেখে সহজেই পছন্দের পণ্য খুঁজুন।`
+                  : `Browse all ${categories.length} departments prioritized for Bangladesh Winter & New Year 2027 — complete with visuals, descriptions, and Cash on Delivery nationwide.`}
               </p>
               <div className="flex flex-wrap gap-2 mt-4">
                 <button
@@ -564,8 +564,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode, categorySlug }) 
                     <div>
                       <h2 className="font-display text-xl font-extrabold text-[#0F172A] tracking-tight">
                         {lang === 'bn'
-                          ? 'উইন্টার ২০২৬ ও নিউ ইয়ার ২০২৭ ট্রেন্ডিং'
-                          : 'Trending for Winter 2026 & New Year 2027'}
+                          ? 'উইন্টার ও নিউ ইয়ার ২০২৭ ট্রেন্ডিং'
+                          : 'Trending for Winter & New Year 2027'}
                       </h2>
                       <p className="text-xs text-[#64748B]">
                         {lang === 'bn'

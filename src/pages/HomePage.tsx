@@ -74,8 +74,8 @@ export const HomePage: React.FC = () => {
         id: 'winter-2026',
         eyebrow:
           lang === 'bn'
-            ? 'উইন্টার ২০২৬ ও নিউ ইয়ার ২০২৭ কালেকশন'
-            : 'Winter 2026 & New Year 2027 Collection',
+            ? 'উইন্টার ও নিউ ইয়ার ২০২৭ কালেকশন'
+            : 'Winter & New Year 2027 Collection',
         headline:
           lang === 'bn'
             ? 'শীতের উষ্ণতা ও নতুন বছরের স্টাইল এক ঠিকানায়'
@@ -91,8 +91,8 @@ export const HomePage: React.FC = () => {
         image: '/src/assets/images/cat_winter_family_1798893323212.jpg',
         imageAlt:
           lang === 'bn'
-            ? 'উইন্টার ২০২৬ হুডি, প্যাডেড জ্যাকেট, সোয়েটার ও শাল কালেকশন'
-            : 'Winter 2026 hoodies, padded jackets, sweaters, and wool scarves',
+            ? 'উইন্টার হুডি, প্যাডেড জ্যাকেট, সোয়েটার ও শাল কালেকশন'
+            : 'Winter hoodies, padded jackets, sweaters, and wool scarves',
       },
       {
         id: 'electronics',
@@ -197,6 +197,42 @@ export const HomePage: React.FC = () => {
         image: '/src/assets/images/cat_kids_collection_1798893326307.jpg',
       },
       {
+        slug: 'makeup-cosmetics',
+        title: lang === 'bn' ? 'মেকআপ ও কসমেটিকস' : 'Makeup & Cosmetics',
+        subtitle: lang === 'bn' ? 'লিপস্টিক, প্যালেট ও ব্রাশ' : 'Lipsticks, palettes & brushes',
+        image: '/src/assets/images/cat_makeup_cosmetics_1798903977292.jpg',
+      },
+      {
+        slug: 'jewelry-eyewear',
+        title: lang === 'bn' ? 'অর্নামেন্টস ও জুয়েলারি' : 'Ornaments & Jewelry',
+        subtitle: lang === 'bn' ? 'নেকলেস, ঝুমকা ও চুড়ি' : 'Necklaces, earrings & bangles',
+        image: '/src/assets/images/cat_jewelry_ornaments_1798903977002.jpg',
+      },
+      {
+        slug: 'mobile-accessories',
+        title: lang === 'bn' ? 'মোবাইল ও ট্যাবলেট' : 'Mobiles & Tablets',
+        subtitle: lang === 'bn' ? 'স্মার্টফোন, ট্যাব ও পাওয়ার ব্যাংক' : 'Phones, tablets & chargers',
+        image: '/src/assets/images/cat_mobiles_tablets_1798903976190.jpg',
+      },
+      {
+        slug: 'tv-home-entertainment',
+        title: lang === 'bn' ? 'টিভি ও হোম থিয়েটার' : 'TV & Entertainment',
+        subtitle: lang === 'bn' ? 'স্মার্ট টিভি, সাউন্ডবার ও গেমিং' : 'Smart TVs, soundbars & audio',
+        image: '/src/assets/images/cat_tv_entertainment_1798903978078.jpg',
+      },
+      {
+        slug: 'watches-accessories',
+        title: lang === 'bn' ? 'ঘড়ি ও পারফিউম' : 'Watches & Perfume',
+        subtitle: lang === 'bn' ? 'এনালগ, স্মার্ট ওয়াচ ও সুগন্ধি' : 'Chronographs, smartwatches & scents',
+        image: '/src/assets/images/cat_watches_fragrance_1798903978078.jpg',
+      },
+      {
+        slug: 'footwear',
+        title: lang === 'bn' ? 'জুতা ও ব্যাগ' : 'Shoes & Bags',
+        subtitle: lang === 'bn' ? 'স্নিকার্স, লোফার ও হ্যান্ডব্যাগ' : 'Sneakers, handbags & backpacks',
+        image: '/src/assets/images/cat_shoes_bags_1798903976646.jpg',
+      },
+      {
         slug: 'bedding-blankets',
         title: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding',
         subtitle: lang === 'bn' ? 'কমফোর্টার ও বেডশিট' : 'Comforters & bedsheets',
@@ -207,6 +243,173 @@ export const HomePage: React.FC = () => {
         title: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances',
         subtitle: lang === 'bn' ? 'হিটার, কেটলি ও গিজার' : 'Heaters, kettles & geysers',
         image: '/src/assets/images/cat_winter_appliances_1798893327952.jpg',
+      },
+    ],
+    [t, lang]
+  );
+
+  // Full 22-card grouped e-commerce showcase rail (every card uses a unique photo)
+  const heroMarqueeItems = useMemo(
+    (): HeroMarqueeCardItem[] => [
+      {
+        id: 'winter-collection',
+        title: lang === 'bn' ? 'উইন্টার ফ্যাশন' : 'Winter Wear',
+        subtitle: lang === 'bn' ? 'হুডি, জ্যাকেট ও শাল' : 'Hoodies, jackets & shawls',
+        image: '/src/assets/images/cat_winter_family_1798893323212.jpg',
+        to: '/category/winter-collection',
+        badge: lang === 'bn' ? 'ট্রেন্ডিং' : 'Trending',
+      },
+      {
+        id: 'makeup-cosmetics',
+        title: lang === 'bn' ? 'মেকআপ ও কসমেটিকস' : 'Makeup & Cosmetics',
+        subtitle: lang === 'bn' ? 'লিপস্টিক, প্যালেট ও ব্রাশ' : 'Lipsticks, palettes & brushes',
+        image: '/src/assets/images/cat_makeup_cosmetics_1798903977292.jpg',
+        to: '/category/makeup-cosmetics',
+        badge: lang === 'bn' ? 'বিউটি' : 'Beauty',
+      },
+      {
+        id: 'mens-fashion',
+        title: t.home.deptMens,
+        subtitle: lang === 'bn' ? 'শার্ট, পাঞ্জাবি ও জগার্স' : 'Shirts, panjabi & joggers',
+        image: '/src/assets/images/cat_mens_fashion_1798893325383.jpg',
+        to: '/category/mens-fashion',
+      },
+      {
+        id: 'jewelry-eyewear',
+        title: lang === 'bn' ? 'অর্নামেন্টস ও জুয়েলারি' : 'Ornaments & Jewelry',
+        subtitle: lang === 'bn' ? 'নেকলেস, ঝুমকা, চুড়ি ও গ্লাস' : 'Necklaces, bangles & eyewear',
+        image: '/src/assets/images/cat_jewelry_ornaments_1798903977002.jpg',
+        to: '/category/jewelry-eyewear',
+        badge: lang === 'bn' ? 'নতুন' : 'New',
+      },
+      {
+        id: 'womens-fashion',
+        title: t.home.deptWomens,
+        subtitle: lang === 'bn' ? 'থ্রি-পিস, শাড়ি ও কুর্তি' : 'Three-piece, saree & kurtis',
+        image: '/src/assets/images/cat_womens_fashion_1798893324580.jpg',
+        to: '/category/womens-fashion',
+      },
+      {
+        id: 'mobile-accessories',
+        title: lang === 'bn' ? 'মোবাইল ও ট্যাবলেট' : 'Mobiles & Tablets',
+        subtitle: lang === 'bn' ? 'স্মার্টফোন, ট্যাব ও পাওয়ার ব্যাংক' : 'Phones, tablets & chargers',
+        image: '/src/assets/images/cat_mobiles_tablets_1798903976190.jpg',
+        to: '/category/mobile-accessories',
+        badge: lang === 'bn' ? 'টেক' : 'Tech',
+      },
+      {
+        id: 'kids-collection',
+        title: lang === 'bn' ? 'কিডস ও বেবি' : 'Kids & Baby',
+        subtitle: lang === 'bn' ? 'শীতের সেট ও শিশুদের পোশাক' : 'Warm sets & kids wear',
+        image: '/src/assets/images/cat_kids_collection_1798893326307.jpg',
+        to: '/category/kids-collection',
+      },
+      {
+        id: 'tv-home-entertainment',
+        title: lang === 'bn' ? 'টিভি ও হোম থিয়েটার' : 'TV & Home Theater',
+        subtitle: lang === 'bn' ? 'স্মার্ট TV, সাউন্ডবার ও কনসোল' : 'Smart TVs, soundbars & gaming',
+        image: '/src/assets/images/cat_tv_entertainment_1798903978078.jpg',
+        to: '/category/tv-home-entertainment',
+        badge: lang === 'bn' ? 'হোম টেক' : 'Smart TV',
+      },
+      {
+        id: 'watches-accessories',
+        title: lang === 'bn' ? 'ঘড়ি ও পারফিউম' : 'Watches & Perfume',
+        subtitle: lang === 'bn' ? 'স্মার্টওয়াচ, ঘড়ি ও সুগন্ধি' : 'Watches, smartwatches & scents',
+        image: '/src/assets/images/cat_watches_fragrance_1798903978078.jpg',
+        to: '/category/watches-accessories',
+      },
+      {
+        id: 'footwear',
+        title: lang === 'bn' ? 'জুতা, ব্যাগ ও লাগেজ' : 'Shoes, Bags & Travel',
+        subtitle: lang === 'bn' ? 'স্নিকার্স, হ্যান্ডব্যাগ ও ব্যাকপ্যাক' : 'Sneakers, purses & backpacks',
+        image: '/src/assets/images/cat_shoes_bags_1798903976646.jpg',
+        to: '/category/footwear',
+      },
+      {
+        id: 'electronics',
+        title: lang === 'bn' ? 'ইলেকট্রনিক্স ও অডিও' : 'Electronics & Audio',
+        subtitle: lang === 'bn' ? 'হেডফোন, ইয়ারবাডস ও স্পিকার' : 'Headphones, earbuds & audio',
+        image: '/src/assets/images/prod_electronics_audio_1797880339626.jpg',
+        to: '/category/electronics',
+      },
+      {
+        id: 'beauty-personal-care',
+        title: lang === 'bn' ? 'স্কিনকেয়ার ও সিরাম' : 'Skincare & Care',
+        subtitle: lang === 'bn' ? 'ময়েশ্চারাইজার, সিরাম ও ফেসওয়াশ' : 'Serums, lotions & cleansers',
+        image: '/src/assets/images/prod_facial_serum_1798375845640.jpg',
+        to: '/category/beauty-personal-care',
+      },
+      {
+        id: 'bedding-blankets',
+        title: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding',
+        subtitle: lang === 'bn' ? 'কমফোর্টার, কম্বল ও বেডশিট' : 'Comforters & cotton bedsheets',
+        image: '/src/assets/images/cat_bedding_bangladesh_1798893327777.jpg',
+        to: '/category/bedding-blankets',
+      },
+      {
+        id: 'couple-combo-fashion',
+        title: lang === 'bn' ? 'কাপল ও গিফট কম্বো' : 'Couple & Gift Sets',
+        subtitle: lang === 'bn' ? 'পাঞ্জাবি-শাড়ি ও নিউ ইয়ার গিফট' : 'Festive pairs & gift boxes',
+        image: '/src/assets/images/cat_newyear_gifts_1798434073491.jpg',
+        to: '/category/couple-combo-fashion',
+        badge: lang === 'bn' ? 'গিফট' : 'Gifts',
+      },
+      {
+        id: 'winter-appliances',
+        title: lang === 'bn' ? 'হোম ও উইন্টার অ্যাপ্লায়েন্স' : 'Home Appliances',
+        subtitle: lang === 'bn' ? 'হিটার, কেটলি, গিজার ও ব্লেন্ডার' : 'Heaters, kettles & steamers',
+        image: '/src/assets/images/cat_winter_appliances_1798893327952.jpg',
+        to: '/category/winter-appliances',
+      },
+      {
+        id: 'computers-office',
+        title: lang === 'bn' ? 'কম্পিউটার ও গেমিং' : 'PC, Gaming & Office',
+        subtitle: lang === 'bn' ? 'কীবোর্ড, মাউস, SSD ও রাউটার' : 'Keyboards, SSDs & gaming gear',
+        image: '/src/assets/images/prod_charging_case_1798375844055.jpg',
+        to: '/category/computers-office',
+      },
+      {
+        id: 'kitchen-dining',
+        title: lang === 'bn' ? 'কিচেন ও ডাইনিং' : 'Kitchen & Dining',
+        subtitle: lang === 'bn' ? 'কুকওয়্যার, কফি সেট ও ফ্লাস্ক' : 'Cookware, flasks & coffee sets',
+        image: '/src/assets/images/prod_home_kitchen_1797880340244.jpg',
+        to: '/category/kitchen-dining',
+      },
+      {
+        id: 'organic-grocery',
+        title: lang === 'bn' ? 'অর্গানিক ফুড ও গ্রোসারি' : 'Organic Grocery',
+        subtitle: lang === 'bn' ? 'খাঁটি মধু, ঘি, খেজুর ও বাদাম' : 'Honey, ghee, dates & dry fruits',
+        image: '/src/assets/images/cat_organic_grocery_1798434074171.jpg',
+        to: '/category/organic-grocery',
+      },
+      {
+        id: 'home-living',
+        title: lang === 'bn' ? 'হোম ডেকর ও লিভিং' : 'Home & Decor',
+        subtitle: lang === 'bn' ? 'অর্গানাইজার, ট্রে ও ফার্নিচার' : 'Organizers, decor & furniture',
+        image: '/src/assets/images/prod_oak_tray_1798375842510.jpg',
+        to: '/category/home-living',
+      },
+      {
+        id: 'books-stationery',
+        title: lang === 'bn' ? 'বই ও স্টেশনারি' : 'Books & Stationery',
+        subtitle: lang === 'bn' ? 'প্ল্যানার, নোটবুক ও আর্ট কিট' : '2027 planners, books & DIY',
+        image: '/src/assets/images/ebook_productivity_handbook_1797910271427.jpg',
+        to: '/category/books-stationery',
+      },
+      {
+        id: 'fashion-clothing',
+        title: lang === 'bn' ? 'মডেস্ট ও ডেইলি পোশাক' : 'Everyday Apparel',
+        subtitle: lang === 'bn' ? 'বোরকা, হিজাব, ট্রাউজার ও কটন' : 'Modest wear & daily basics',
+        image: '/src/assets/images/prod_cotton_trousers_1798375845490.jpg',
+        to: '/category/fashion-clothing',
+      },
+      {
+        id: 'lifestyle-products',
+        title: lang === 'bn' ? 'স্পোর্টস ও ট্রাভেল' : 'Sports & Lifestyle',
+        subtitle: lang === 'bn' ? 'ফিটনেস, বোতল ও আউটডোর গিয়ার' : 'Tumblers, fitness & outdoor',
+        image: '/src/assets/images/prod_steel_tumbler_1798375845810.jpg',
+        to: '/category/lifestyle-products',
       },
     ],
     [t, lang]
@@ -340,15 +543,7 @@ export const HomePage: React.FC = () => {
                 primaryCtaTo={activeSlide.ctaTo}
                 secondaryCtaLabel={activeSlide.secondaryLabel}
                 secondaryCtaTo={activeSlide.secondaryTo}
-                items={categoryTiles.map(
-                  (tile): HeroMarqueeCardItem => ({
-                    id: tile.slug,
-                    title: tile.title,
-                    subtitle: tile.subtitle,
-                    image: tile.image,
-                    to: `/category/${tile.slug}`,
-                  })
-                )}
+                items={heroMarqueeItems}
                 lang={lang}
                 onNavigate={navigate}
               />
