@@ -45,6 +45,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/sitemap\.xml$/, /^\/merchant-feed\.xml$/],
           globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],

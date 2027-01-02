@@ -1148,7 +1148,7 @@ service cloud.firestore {
       allow list: if isAdmin() ||
         resource.data.status == 'published' ||
         (isVerified() && resource.data.ownerId == request.auth.uid);
-      allow create: if isVerified() &&
+      allow create: if (isVerified() || isAdmin()) &&
         isValidId(questionId) &&
         !exists(/databases/$(database)/documents/productQuestions/$(questionId)) &&
         isValidQuestionCreate(incoming(), questionId);

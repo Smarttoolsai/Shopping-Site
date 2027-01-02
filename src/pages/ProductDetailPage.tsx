@@ -59,6 +59,87 @@ function getTouchDistance(touches: React.TouchList): number {
   return Math.hypot(dx, dy);
 }
 
+const PDP_HARD_REFRESH_DELAY_MS = 1800;
+const PDP_HARD_REFRESH_COOLDOWN_MS = 60_000;
+const HARD_REFRESH_PARAM = '_bmr';
+
+function isCrawlerUserAgent(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /bot|crawl|spider|slurp|lighthouse|facebookexternalhit|whatsapp/i.test(
+    navigator.userAgent || ''
+  );
+}
+
+function performOneTimeHardRefresh(guardKey: string): void {
+  if (typeof window === 'undefined' || isCrawlerUserAgent()) return;
+  try {
+    const raw = window.sessionStorage.getItem(guardKey);
+    const lastTs = raw ? Number(raw) : 0;
+    if (lastTs > 0 && Date.now() - lastTs < PDP_HARD_REFRESH_COOLDOWN_MS) {
+      return;
+    }
+    window.sessionStorage.setItem(guardKey, String(Date.now()));
+  } catch {
+    // Fallback loop guard when sessionStorage is blocked in strict in-app browsers
+    try {
+      const current = new URL(window.location.href);
+      if (current.searchParams.has(HARD_REFRESH_PARAM)) return;
+    } catch {
+      return;
+    }
+  }
+
+  const navigateFresh = () => {
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set(HARD_REFRESH_PARAM, String(Date.now()));
+      window.location.replace(nextUrl.toString());
+    } catch {
+      window.location.reload();
+    }
+  };
+
+  try {
+    const tasks: Array<Promise<unknown>> = [];
+    if ('caches' in window && typeof window.caches.keys === 'function') {
+      tasks.push(
+        window.caches
+          .keys()
+          .then((keys) => Promise.all(keys.map((key) => window.caches.delete(key))))
+          .catch(() => undefined)
+      );
+    }
+    if (
+      'serviceWorker' in navigator &&
+      typeof navigator.serviceWorker.getRegistrations === 'function'
+    ) {
+      tasks.push(
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.update().catch(() => undefined))))
+          .catch(() => undefined)
+      );
+    }
+    if (tasks.length === 0) {
+      navigateFresh();
+      return;
+    }
+    let finished = false;
+    const goOnce = () => {
+      if (finished) return;
+      finished = true;
+      navigateFresh();
+    };
+    const fallbackTimer = window.setTimeout(goOnce, 180);
+    void Promise.allSettled(tasks).finally(() => {
+      window.clearTimeout(fallbackTimer);
+      goOnce();
+    });
+  } catch {
+    navigateFresh();
+  }
+}
+
 export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const {
     products,
@@ -136,6 +217,39 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     !product &&
     (catalogLoading || (needsDirectLookup && (!currentDirect || currentDirect.loading)));
   const productLoadError = !product ? catalogError || currentDirect?.error || null : null;
+
+  // One-time 1.8s automatic hard-refresh watchdog if no product shows on a shared/direct link.
+  // Guarded per slug via sessionStorage (and URL param fallback) to avoid infinite reload loops.
+  useEffect(() => {
+    if (!normalizedSlug || typeof window === 'undefined') return;
+    const guardKey = `bm_pdp_hard_refresh:${normalizedSlug}`;
+
+    if (product) {
+      try {
+        window.sessionStorage.removeItem(guardKey);
+      } catch {
+        // ignore storage restrictions
+      }
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has(HARD_REFRESH_PARAM)) {
+          url.searchParams.delete(HARD_REFRESH_PARAM);
+          window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // ignore malformed URL errors
+      }
+      return;
+    }
+
+    if (isCrawlerUserAgent()) return;
+    const timer = window.setTimeout(() => {
+      performOneTimeHardRefresh(guardKey);
+    }, PDP_HARD_REFRESH_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [normalizedSlug, product]);
 
   const productSeo = useMemo(() => {
     if (product) return buildProductSeo(product);

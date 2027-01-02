@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { sanitizeReviewImages } from './reviews';
+import { isSafeDocumentId } from './validation';
 import type {
   CustomerReturnRequest,
   CustomerReturnStatus,
@@ -88,26 +89,77 @@ export async function submitProductQuestion(params: {
   productName: string;
   askerName: string;
   question: string;
+  isAdminUser?: boolean;
 }): Promise<ProductQuestion> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in to ask a question.');
+  if (!user) {
+    const err = new Error('Please sign in to ask a question.') as Error & { code?: string };
+    err.code = 'auth-required';
+    throw err;
+  }
+
+  if (!user.emailVerified && !params.isAdminUser) {
+    await user.reload().catch(() => undefined);
+    const refreshed = auth.currentUser;
+    if (!refreshed?.emailVerified) {
+      const err = new Error('Please verify your email to ask a question.') as Error & {
+        code?: string;
+      };
+      err.code = 'email-unverified';
+      throw err;
+    }
+    await refreshed.getIdToken(true).catch(() => undefined);
+  }
+
+  const cleanProductId = params.productId.trim();
+  if (!isSafeDocumentId(cleanProductId)) {
+    const err = new Error('Invalid product reference.') as Error & { code?: string };
+    err.code = 'invalid-product';
+    throw err;
+  }
+
   const cleanQ = params.question.trim().slice(0, 600);
-  if (cleanQ.length < 5) throw new Error('Question must be at least 5 characters.');
-  const cleanName = (params.askerName.trim() || user.displayName || 'Customer').slice(0, 80);
+  if (cleanQ.length < 5) {
+    const err = new Error('Question must be at least 5 characters.') as Error & { code?: string };
+    err.code = 'question-too-short';
+    throw err;
+  }
+
+  const activeUser = auth.currentUser || user;
+  const cleanName = (params.askerName.trim() || activeUser.displayName || 'Customer').slice(0, 80);
+  const cleanSlug =
+    (params.productSlug || cleanProductId).trim().slice(0, 140) || cleanProductId.slice(0, 140);
+  const cleanProductName = params.productName.trim().slice(0, 180) || 'Product';
   const id = makeDocId('q');
   const payload = {
     id,
-    productId: params.productId,
-    productSlug: params.productSlug.slice(0, 140),
-    productName: params.productName.slice(0, 180),
-    ownerId: user.uid,
+    productId: cleanProductId,
+    productSlug: cleanSlug,
+    productName: cleanProductName,
+    ownerId: activeUser.uid,
     askerName: cleanName,
     question: cleanQ,
     status: 'pending' as QuestionStatus,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
-  await setDoc(doc(db, 'productQuestions', id), payload);
+
+  try {
+    await setDoc(doc(db, 'productQuestions', id), payload);
+  } catch (rawErr) {
+    if (isPermissionDenied(rawErr)) {
+      const err = new Error('Permission denied while submitting question.') as Error & {
+        code?: string;
+      };
+      err.code =
+        !activeUser.emailVerified && !params.isAdminUser
+          ? 'email-unverified'
+          : 'qa-permission-denied';
+      throw err;
+    }
+    throw rawErr;
+  }
+
   const now = new Date().toISOString();
   return { ...payload, createdAt: now, updatedAt: now };
 }

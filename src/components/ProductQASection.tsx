@@ -11,9 +11,10 @@ interface ProductQASectionProps {
 }
 
 export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) => {
-  const { firebaseUser, customerProfile, navigate, showToast } = useStore();
+  const { firebaseUser, customerProfile, isAdmin, navigate, showToast } = useStore();
   const { lang } = useLanguage();
   const isBn = lang === 'bn';
+  const needsEmailVerification = Boolean(firebaseUser && !firebaseUser.emailVerified && !isAdmin);
 
   const [questions, setQuestions] = useState<ProductQuestion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,6 +61,7 @@ export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) =
         productName: product.name,
         askerName: customerProfile?.fullName || firebaseUser.displayName || 'Customer',
         question: q,
+        isAdminUser: isAdmin,
       });
       setQuestionText('');
       showToast(
@@ -69,10 +71,44 @@ export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) =
         'success'
       );
     } catch (err) {
-      showToast(
-        toCustomerSafeError(err, lang, 'প্রশ্ন জমা দেওয়া যায়নি।', 'Failed to submit question.'),
-        'error'
-      );
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth-required') {
+        showToast(
+          isBn ? 'প্রশ্ন করতে অনুগ্রহ করে লগইন করুন।' : 'Please sign in to ask a question.',
+          'info'
+        );
+        navigate('/account');
+      } else if (code === 'email-unverified') {
+        showToast(
+          isBn
+            ? 'প্রশ্ন পাঠাতে অ্যাকাউন্ট পেজ থেকে আপনার ইমেইল ভেরিফাই করুন।'
+            : 'Please verify your email from the Account page before posting a question.',
+          'error'
+        );
+      } else if (code === 'question-too-short') {
+        showToast(
+          isBn
+            ? 'অন্তত ৫ অক্ষরের একটি প্রশ্ন লিখুন।'
+            : 'Please enter a question of at least 5 characters.',
+          'error'
+        );
+      } else if (code === 'qa-permission-denied') {
+        setRulesPending(true);
+        showToast(
+          isBn
+            ? 'প্রশ্ন জমা দেওয়া যাচ্ছে না — অনুগ্রহ করে হোয়াটসঅ্যাপে জিজ্ঞাসা করুন অথবা পরে চেষ্টা করুন।'
+            : 'Unable to submit your question right now — please ask on WhatsApp or try again later.',
+          'error'
+        );
+      } else {
+        showToast(
+          toCustomerSafeError(err, lang, 'প্রশ্ন জমা দেওয়া যায়নি।', 'Failed to submit question.'),
+          'error'
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -100,6 +136,23 @@ export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) =
           {isBn
             ? 'Q&A ফিচারটি সক্রিয় করতে সর্বশেষ Firestore Rules Firebase Console-এ পাবলিশ করুন।'
             : 'Publish the latest Firestore Rules in Firebase Console to activate Product Q&A.'}
+        </div>
+      )}
+
+      {needsEmailVerification && (
+        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-950 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {isBn
+              ? 'প্রশ্ন পাঠানোর আগে আপনার ইমেইল ভেরিফাই করা প্রয়োজন।'
+              : 'Please verify your email address before submitting a question.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/account')}
+            className="font-bold text-[#0B5FD7] hover:underline cursor-pointer"
+          >
+            {isBn ? 'অ্যাকাউন্টে যান' : 'Go to Account'}
+          </button>
         </div>
       )}
 

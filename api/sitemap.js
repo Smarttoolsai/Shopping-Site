@@ -752,14 +752,14 @@ function resolveCampaignProducts(campaign, collections, allProducts, options = {
 }
 
 // src/config/categoryCatalog.ts
-var IMG_WINTER_FASHION = "/src/assets/images/cat_winter_fashion_1798434071194.jpg";
-var IMG_KIDS_COLLECTION = "/src/assets/images/cat_kids_collection_1798434071446.jpg";
-var IMG_BEDDING_COMFORTER = "/src/assets/images/cat_bedding_comforter_1798434072341.jpg";
-var IMG_WINTER_APPLIANCES = "/src/assets/images/cat_winter_appliances_1798434072907.jpg";
+var IMG_WINTER_FASHION = "/src/assets/images/cat_winter_family_1798893323212.jpg";
+var IMG_KIDS_COLLECTION = "/src/assets/images/cat_kids_collection_1798893326307.jpg";
+var IMG_BEDDING_COMFORTER = "/src/assets/images/cat_bedding_bangladesh_1798893327777.jpg";
+var IMG_WINTER_APPLIANCES = "/src/assets/images/cat_winter_appliances_1798893327952.jpg";
 var IMG_NEWYEAR_GIFTS = "/src/assets/images/cat_newyear_gifts_1798434073491.jpg";
 var IMG_ORGANIC_GROCERY = "/src/assets/images/cat_organic_grocery_1798434074171.jpg";
-var IMG_MENS_FASHION = "/src/assets/images/prod_fashion_mens_1797880337027.jpg";
-var IMG_WOMENS_FASHION = "/src/assets/images/prod_fashion_womens_1797880335944.jpg";
+var IMG_MENS_FASHION = "/src/assets/images/cat_mens_fashion_1798893325383.jpg";
+var IMG_WOMENS_FASHION = "/src/assets/images/cat_womens_fashion_1798893324580.jpg";
 var IMG_ELECTRONICS_AUDIO = "/src/assets/images/prod_electronics_audio_1797880339626.jpg";
 var IMG_WATCH_LEATHER = "/src/assets/images/prod_watch_leather_1797880339644.jpg";
 var IMG_HOME_KITCHEN = "/src/assets/images/prod_home_kitchen_1797880340244.jpg";
@@ -1975,7 +1975,7 @@ function createFirestorePublicCatalogLoader(options = {}) {
 }
 
 // src/config/siteConfig.ts
-var DEFAULT_WHATSAPP_MESSAGE = "Assalamualaikum, BazarMart BD! \u0986\u09AE\u09BE\u09B0 \u098F\u0995\u099F\u09BF \u09AC\u09BF\u09B7\u09AF\u09BC\u09C7 \u09B8\u09BE\u09B9\u09BE\u09AF\u09CD\u09AF \u09B2\u09BE\u0997\u09AC\u09C7\u0964 \u0986\u09AA\u09A8\u09BF \u0995\u09BF \u0986\u09AE\u09BE\u0995\u09C7 \u09B9\u09C7\u09B2\u09CD\u09AA \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8?";
+var DEFAULT_WHATSAPP_MESSAGE = "\u09B9\u09CD\u09AF\u09BE\u09B2\u09CB, BazarMart BD! \u0986\u09AE\u09BE\u09B0 \u098F\u0995\u099F\u09BF \u09AC\u09BF\u09B7\u09AF\u09BC\u09C7 \u09B8\u09BE\u09B9\u09BE\u09AF\u09CD\u09AF \u09B2\u09BE\u0997\u09AC\u09C7\u0964 \u0986\u09AA\u09A8\u09BF \u0995\u09BF \u0986\u09AE\u09BE\u0995\u09C7 \u09B9\u09C7\u09B2\u09CD\u09AA \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8?";
 var WHATSAPP_NUMBER_DIGITS = "8801766784315";
 var PHONE_NUMBER_E164 = "+8801766784315";
 function buildWhatsAppUrl(customMessage) {

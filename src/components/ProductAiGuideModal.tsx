@@ -81,7 +81,7 @@ export const ProductAiGuideButton: React.FC<ProductAiGuideButtonProps> = ({
         </span>
         <div className="min-w-0">
           <p className="text-[13.5px] font-extrabold leading-tight truncate">
-            {isBn ? 'এই পণ্য সম্পর্কে AI-কে জানুন' : 'Ask AI about this product'}
+            {isBn ? 'এই পণ্য সম্পর্কে AI-এর থেকে জানুন' : 'Ask AI about this product'}
           </p>
           <p className="text-[11px] text-blue-100/90 leading-snug truncate mt-0.5">
             {isBn
