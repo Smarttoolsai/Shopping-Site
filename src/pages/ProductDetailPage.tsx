@@ -39,7 +39,7 @@ import { RecentlyViewedSection } from '../components/RecentlyViewedSection';
 import { SizeChartModal, supportsSizeChart } from '../components/SizeChartModal';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildProductWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
-import { lookupCouponByCode } from '../utils/firestoreDb';
+import { fetchPublicProductBySlugOrId, lookupCouponByCode } from '../utils/firestoreDb';
 import { hasStockNotification, subscribeStockNotification } from '../utils/growthFeaturesDb';
 import { trackAddToCart, trackViewContent } from '../utils/analytics';
 import { recordRecentlyViewedId } from '../utils/recentlyViewed';
@@ -51,7 +51,7 @@ import {
   getLocalizedProductDescription,
   getLocalizedProductName,
 } from '../utils/aiDraftPricing';
-import type { CouponItem, RatingSummary } from '../types/commerce';
+import type { CouponItem, PublicProduct, RatingSummary } from '../types/commerce';
 
 function getTouchDistance(touches: React.TouchList): number {
   const dx = touches[0].clientX - touches[1].clientX;
@@ -62,6 +62,9 @@ function getTouchDistance(touches: React.TouchList): number {
 export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const {
     products,
+    catalogLoading,
+    catalogError,
+    refreshCatalog,
     coupons,
     settings,
     navigate,
@@ -81,14 +84,97 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const { t, lang } = useLanguage();
   const autoOpenReview = searchParams.get('review') === '1';
 
-  const product = products.find((p) => p.slug === slug || p.id === slug);
+  const cleanedSlug = slug.trim().replace(/\/+$/, '');
+  const normalizedSlug = cleanedSlug.toLowerCase();
+
+  const catalogProduct = useMemo(() => {
+    if (!normalizedSlug) return undefined;
+    return products.find(
+      (p) =>
+        p.slug.trim().toLowerCase() === normalizedSlug ||
+        p.id.trim().toLowerCase() === normalizedSlug
+    );
+  }, [products, normalizedSlug]);
+
+  const [directRetryTick, setDirectRetryTick] = useState(0);
+  const [directLookup, setDirectLookup] = useState<{
+    key: string;
+    product: PublicProduct | null;
+    loading: boolean;
+    error: string | null;
+  }>({ key: '', product: null, loading: false, error: null });
+
+  const lookupKey = `${normalizedSlug}::${directRetryTick}`;
+  const needsDirectLookup =
+    !catalogLoading && !catalogError && !catalogProduct && normalizedSlug.length > 0;
+
+  useEffect(() => {
+    if (!needsDirectLookup) return;
+    let cancelled = false;
+    setDirectLookup({ key: lookupKey, product: null, loading: true, error: null });
+    void fetchPublicProductBySlugOrId(cleanedSlug)
+      .then((found) => {
+        if (cancelled) return;
+        setDirectLookup({ key: lookupKey, product: found, loading: false, error: null });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const msg =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Failed to load product details.';
+        setDirectLookup({ key: lookupKey, product: null, loading: false, error: msg });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsDirectLookup, cleanedSlug, lookupKey]);
+
+  const currentDirect = directLookup.key === lookupKey ? directLookup : null;
+  const product = catalogProduct || currentDirect?.product || undefined;
+  const isResolvingProduct =
+    !product &&
+    (catalogLoading || (needsDirectLookup && (!currentDirect || currentDirect.loading)));
+  const productLoadError = !product ? catalogError || currentDirect?.error || null : null;
 
   const productSeo = useMemo(() => {
     if (product) return buildProductSeo(product);
+    if (isResolvingProduct) {
+      return {
+        title: 'BazarMart BD',
+        description:
+          lang === 'bn'
+            ? 'পণ্যটির বিস্তারিত তথ্য লোড হচ্ছে — BazarMart BD।'
+            : 'Loading product details on BazarMart BD.',
+        canonicalUrl: buildCanonicalUrl(`/product/${cleanedSlug || slug}`),
+        robots: 'index, follow',
+        ogType: 'website' as const,
+        ogImage: 'https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png',
+        ogImageAlt: 'BazarMart BD',
+        ogLocale: lang === 'bn' ? 'bn_BD' : 'en_US',
+        twitterCard: 'summary_large_image' as const,
+      };
+    }
+    if (productLoadError) {
+      return {
+        title: 'BazarMart BD',
+        description:
+          lang === 'bn'
+            ? 'পণ্যটি লোড করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+            : 'Could not load product details right now. Please try again.',
+        canonicalUrl: buildCanonicalUrl(`/product/${cleanedSlug || slug}`),
+        robots: 'noindex, follow',
+        ogType: 'website' as const,
+        ogImage: 'https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png',
+        ogImageAlt: 'BazarMart BD',
+        ogLocale: lang === 'bn' ? 'bn_BD' : 'en_US',
+        twitterCard: 'summary_large_image' as const,
+      };
+    }
     return {
       title: 'Product Not Found | BazarMart BD',
       description: 'The requested product could not be found on BazarMart BD.',
-      canonicalUrl: buildCanonicalUrl(`/product/${slug}`),
+      canonicalUrl: buildCanonicalUrl(`/product/${cleanedSlug || slug}`),
       robots: 'noindex, nofollow',
       ogType: 'website' as const,
       ogImage: 'https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png',
@@ -96,7 +182,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       ogLocale: 'bn_BD',
       twitterCard: 'summary_large_image' as const,
     };
-  }, [product, slug]);
+  }, [product, isResolvingProduct, productLoadError, cleanedSlug, slug, lang]);
   useSeoMetadata(productSeo);
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -260,11 +346,89 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
       .slice(0, 4);
   }, [recentlyViewedIds, products, product]);
 
+  if (isResolvingProduct) {
+    return (
+      <main
+        className="max-w-[1440px] mx-auto px-4 lg:px-6 py-5 lg:py-8"
+        aria-busy="true"
+        role="status"
+      >
+        <span className="sr-only">
+          {lang === 'bn' ? 'পণ্যের তথ্য লোড হচ্ছে...' : 'Loading product details...'}
+        </span>
+        <div className="h-4 w-56 max-w-full rounded skeleton-shimmer mb-5" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+          <div className="lg:col-span-6 space-y-3">
+            <div className="aspect-[4/3] w-full rounded-2xl skeleton-shimmer" />
+            <div className="grid grid-cols-4 gap-2.5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-square rounded-xl skeleton-shimmer" />
+              ))}
+            </div>
+          </div>
+          <div className="lg:col-span-6 space-y-4">
+            <div className="h-4 w-28 rounded skeleton-shimmer" />
+            <div className="h-7 w-11/12 rounded skeleton-shimmer" />
+            <div className="h-7 w-2/3 rounded skeleton-shimmer" />
+            <div className="h-5 w-44 rounded skeleton-shimmer" />
+            <div className="h-20 w-full rounded-xl skeleton-shimmer" />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="h-12 w-full rounded-xl skeleton-shimmer" />
+              <div className="h-12 w-full rounded-xl skeleton-shimmer" />
+            </div>
+            <div className="h-11 w-full rounded-xl skeleton-shimmer" />
+            <div className="h-28 w-full rounded-xl skeleton-shimmer" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (productLoadError && !product) {
+    return (
+      <main className="max-w-[1440px] mx-auto px-4 lg:px-6 py-16 text-center space-y-4">
+        <h1 className="font-display text-2xl font-bold text-[#0F1111] dark:text-slate-100">
+          {lang === 'bn' ? 'পণ্যটি লোড করা যায়নি' : 'Could not load product'}
+        </h1>
+        <p className="text-sm text-[#565959] dark:text-slate-400 max-w-md mx-auto">
+          {lang === 'bn'
+            ? 'ইন্টারনেট সংযোগের কারণে তথ্য লোড হতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+            : 'There was a connection issue while loading this product. Please try again.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              if (catalogError) {
+                void refreshCatalog();
+              } else {
+                setDirectRetryTick((n) => n + 1);
+              }
+            }}
+            className="h-10 px-5 rounded-lg bg-[#0B5FD7] hover:bg-[#094DB0] text-white text-sm font-bold inline-flex items-center gap-2 btn-press"
+          >
+            <RefreshCcw className="w-4 h-4" />
+            <span>{lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/search')}
+            className="h-10 px-5 rounded-lg bg-[#FFD814] text-[#0F1111] text-sm font-bold btn-press"
+          >
+            {t.catalog.viewCatalog}
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   if (!product) {
     return (
       <main className="max-w-[1440px] mx-auto px-4 lg:px-6 py-16 text-center space-y-4">
-        <h1 className="font-display text-2xl font-bold text-[#0F1111]">{t.pdp.notFoundTitle}</h1>
-        <p className="text-sm text-[#565959]">
+        <h1 className="font-display text-2xl font-bold text-[#0F1111] dark:text-slate-100">
+          {t.pdp.notFoundTitle}
+        </h1>
+        <p className="text-sm text-[#565959] dark:text-slate-400">
           {t.pdp.notFoundDesc}
         </p>
         <button

@@ -369,6 +369,67 @@ export async function fetchPublicProducts(): Promise<PublicProduct[]> {
   }
 }
 
+export async function fetchPublicProductBySlugOrId(
+  slugOrId: string
+): Promise<PublicProduct | null> {
+  const cleaned = slugOrId.trim().replace(/\/+$/, '').slice(0, 160);
+  if (!cleaned) return null;
+
+  const slugCandidates = Array.from(new Set([cleaned, cleaned.toLowerCase()]));
+  try {
+    for (const candidate of slugCandidates) {
+      try {
+        const q = query(
+          collection(db, 'products'),
+          where('isArchived', '==', false),
+          where('slug', '==', candidate),
+          limit(1)
+        );
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const d = snap.docs[0];
+          const mapped = mapProductDoc(d.id, d.data() as Record<string, unknown>);
+          if (isPubliclyVisibleProduct(mapped)) return mapped;
+        }
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        if (isPermissionDenied(err) || code === 'failed-precondition') {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    const idCandidates = Array.from(new Set([cleaned, cleaned.toLowerCase()])).filter((id) =>
+      isSafeDocumentId(id)
+    );
+    for (const id of idCandidates) {
+      try {
+        const snap = await getDoc(doc(db, 'products', id));
+        if (snap.exists()) {
+          const mapped = mapProductDoc(snap.id, snap.data() as Record<string, unknown>);
+          if (isPubliclyVisibleProduct(mapped)) return mapped;
+        }
+      } catch (err) {
+        if (isPermissionDenied(err)) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    return null;
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      return null;
+    }
+    handleFirestoreError(err, OperationType.GET, `products/${cleaned}`);
+  }
+}
+
 export async function fetchPublicCategories(): Promise<Category[]> {
   try {
     const q = query(collection(db, 'categories'), where('isArchived', '==', false), limit(60));
