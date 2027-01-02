@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Crown,
   Globe,
   Monitor,
   Moon,
@@ -218,6 +219,7 @@ export const MetaMobileMenu: React.FC<MetaMobileMenuProps> = ({
       { label: 'Home', labelBn: 'হোম', to: '/' },
       { label: 'Deals & Offers', labelBn: 'অফার ও ডিলস', to: '/deals' },
       { label: 'Collections', labelBn: 'কালেকশন', to: '/collections' },
+      { label: 'Subscription Plans', labelBn: 'সাবস্ক্রিপশন প্ল্যান', to: '/subscription' },
       { label: 'Best Sellers', labelBn: 'সেরা বিক্রিত', to: '/search?tag=bestseller' },
       { label: 'New Arrivals', labelBn: 'নতুন পণ্য', to: '/search?tag=new' },
       { label: 'Track Order', labelBn: 'অর্ডার ট্র্যাক করুন', to: '/track-order' },
@@ -440,6 +442,27 @@ export const MetaMobileMenu: React.FC<MetaMobileMenuProps> = ({
                 <button type="button" onClick={() => goSub('resources')} className={rowBtn}>
                   <span>{lang === 'bn' ? 'রিসোর্স ও হেল্প' : 'Resources & Help'}</span>
                   <ChevronRight className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goRoute('/subscription')}
+                  data-testid="menu-subscription-btn"
+                  className={rowBtn}
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-md bg-gradient-to-br from-[#F59E0B] via-[#EC4899] to-[#6366F1] text-white flex items-center justify-center shrink-0 shadow-xs">
+                      <Crown className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="truncate font-bold">
+                      {lang === 'bn' ? 'সাবস্ক্রিপশন (ই-বুক ও AI)' : 'Subscription (eBooks & AI)'}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-extrabold text-[#B45309] dark:text-[#FCD34D] tabular-nums">
+                      {lang === 'bn' ? '৳২৪৫/মাস' : '৳245/mo'}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#64748B] dark:text-[#94A3B8]" />
+                  </span>
                 </button>
 
                 {/* Inline Language Switcher Row */}

@@ -444,6 +444,67 @@ html.dark .luxury-pill-sheen::after {
   );
 }
 
+/* Subscription animated gradients & glossy shine effects */
+@keyframes subGradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes subButtonShine {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  42%, 100% {
+    transform: translateX(280%) skewX(-24deg);
+  }
+}
+
+.animate-sub-gradient {
+  background-size: 260% 260%;
+  animation: subGradientFlow 7.5s ease-in-out infinite;
+}
+
+.animate-sub-border {
+  background-size: 300% 300%;
+  animation: subGradientFlow 5.5s linear infinite;
+}
+
+.sub-gloss-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sub-gloss-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 44%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  transform: translateX(-140%) skewX(-24deg);
+  animation: subButtonShine 4.6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sub-gloss-btn > * {
+  position: relative;
+  z-index: 2;
+}
+
+
 /* Flagship continuous bolt.new-style horizontal marquee rails */
 @keyframes heroMarqueeScroll {
   0% {

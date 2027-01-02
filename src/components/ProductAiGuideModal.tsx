@@ -4,7 +4,9 @@ import {
   Banknote,
   Bot,
   CheckCircle2,
+  Crown,
   ListChecks,
+  Lock,
   Package,
   RefreshCcw,
   Ruler,
@@ -25,6 +27,8 @@ import { supportsSizeChart } from './SizeChartModal';
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { SocialIcon } from './SocialIcons';
 import { ProductLangToggle } from './ProductLangToggle';
+import { useStore } from '../context/StoreContext';
+import { useSubscriptionState } from '../utils/subscriptionStore';
 
 export type ProductAiTopic =
   | 'all'
@@ -53,6 +57,8 @@ export const ProductAiGuideButton: React.FC<ProductAiGuideButtonProps> = ({
   className = '',
 }) => {
   const isBn = lang === 'bn';
+  const { firebaseUser } = useStore();
+  const { isActive } = useSubscriptionState(firebaseUser?.uid);
 
   if (compact) {
     return (
@@ -62,8 +68,19 @@ export const ProductAiGuideButton: React.FC<ProductAiGuideButtonProps> = ({
         data-testid="quickview-ai-guide-btn"
         className={`w-full h-10 px-4 rounded-full bg-gradient-to-r from-[#07162E] via-[#0B3C8C] to-[#0B5FD7] hover:brightness-110 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition-all btn-press cursor-pointer ${className}`}
       >
-        <Sparkles className="w-3.5 h-3.5 text-[#FFD24C] shrink-0" />
-        <span>{isBn ? 'AI দিয়ে দাম, সাইজ ও সব তথ্য জানুন' : 'Ask AI: Price, Size & Full Info'}</span>
+        {isActive ? (
+          <Sparkles className="w-3.5 h-3.5 text-[#FFD24C] shrink-0" />
+        ) : (
+          <Lock className="w-3.5 h-3.5 text-[#FFD24C] shrink-0" />
+        )}
+        <span className="truncate">
+          {isBn ? 'AI দিয়ে দাম, সাইজ ও সব তথ্য জানুন' : 'Ask AI: Price, Size & Full Info'}
+        </span>
+        {!isActive && (
+          <span className="text-[10px] font-black uppercase tracking-wider text-[#FFD24C] shrink-0">
+            PRO
+          </span>
+        )}
       </button>
     );
   }
@@ -77,16 +94,31 @@ export const ProductAiGuideButton: React.FC<ProductAiGuideButtonProps> = ({
     >
       <div className="flex items-center gap-3 min-w-0">
         <span className="w-9 h-9 rounded-lg bg-white/12 border border-white/15 flex items-center justify-center shrink-0">
-          <Sparkles className="w-4 h-4 text-[#FFD24C]" />
+          {isActive ? (
+            <Sparkles className="w-4 h-4 text-[#FFD24C]" />
+          ) : (
+            <Lock className="w-4 h-4 text-[#FFD24C]" />
+          )}
         </span>
         <div className="min-w-0">
-          <p className="text-[13.5px] font-extrabold leading-tight truncate">
-            {isBn ? 'এই পণ্য সম্পর্কে AI-এর থেকে জানুন' : 'Ask AI about this product'}
+          <p className="text-[13.5px] font-extrabold leading-tight truncate flex items-center gap-1.5">
+            <span className="truncate">
+              {isBn ? 'এই পণ্য সম্পর্কে AI-এর থেকে জানুন' : 'Ask AI about this product'}
+            </span>
+            {!isActive && (
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#FFD24C] shrink-0">
+                PRO
+              </span>
+            )}
           </p>
           <p className="text-[11px] text-blue-100/90 leading-snug truncate mt-0.5">
-            {isBn
-              ? 'দাম, সাইজ, ডেলিভারি ও সব তথ্য এক ক্লিকে জানুন'
-              : 'Tap to see price, size, delivery & full details instantly'}
+            {isActive
+              ? isBn
+                ? 'দাম, সাইজ, ডেলিভারি ও সব তথ্য এক ক্লিকে জানুন'
+                : 'Tap to see price, size, delivery & full details instantly'
+              : isBn
+              ? 'সাবস্ক্রাইবারদের জন্য — আপগ্রেড করে AI আনলক করুন'
+              : 'Subscribers only — upgrade to unlock instant AI info'}
           </p>
         </div>
       </div>
@@ -135,6 +167,9 @@ export const ProductAiGuideModal: React.FC<ProductAiGuideModalProps> = ({
   onOpenSizeChart,
 }) => {
   const isBn = productLang === 'bn';
+  const { navigate, firebaseUser } = useStore();
+  const { isActive: hasActiveSub, isPending: hasPendingSub, subscription: subRecord } =
+    useSubscriptionState(firebaseUser?.uid);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [thinking, setThinking] = useState(false);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -184,9 +219,9 @@ export const ProductAiGuideModal: React.FC<ProductAiGuideModalProps> = ({
       : `Hello, BazarMart BD! I have a question about "${displayName}" (SKU: ${product.sku}, Price: ${formatBDT(product.sellingPrice)}).`
   );
 
-  // Always seed with the complete summary whenever opened or product changes
+  // Always seed with the complete summary whenever opened or product changes (subscribers only)
   useEffect(() => {
-    if (!open) return;
+    if (!open || !hasActiveSub) return;
     if (timerRef.current) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -222,7 +257,7 @@ export const ProductAiGuideModal: React.FC<ProductAiGuideModalProps> = ({
         timerRef.current = null;
       }
     };
-  }, [open, product.id]);
+  }, [open, product.id, hasActiveSub]);
 
   // Keep body scroll locked and handle Escape cleanly while open
   useEffect(() => {
@@ -649,9 +684,100 @@ export const ProductAiGuideModal: React.FC<ProductAiGuideModalProps> = ({
           </button>
         </div>
 
-        {/* Scrollable Answer Feed */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-[#F7F9FC] dark:bg-[#071120]">
-          {turns.map((turn) => (
+        {!hasActiveSub ? (
+          /* Free Plan Upgrade Gate */
+          <div className="flex-1 overflow-y-auto px-5 py-6 bg-[#F7F9FC] dark:bg-[#071120] flex flex-col justify-between gap-5">
+            <div className="space-y-4 text-center">
+              <div className="relative mx-auto w-16 h-16 rounded-2xl animate-sub-gradient flex items-center justify-center text-white shadow-lg">
+                <Lock className="w-7 h-7" />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#B45309] dark:text-[#FCD34D]">
+                  {isBn ? 'ফ্রি প্ল্যানে লকড' : 'Locked on Free Plan'}
+                </p>
+                <h3 className="text-xl font-extrabold text-[#0F172A] dark:text-white leading-snug">
+                  {isBn
+                    ? 'AI প্রোডাক্ট অ্যাসিস্ট্যান্ট ব্যবহার করতে আপগ্রেড করুন'
+                    : 'Upgrade to unlock the AI Product Assistant'}
+                </h3>
+                <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-sm mx-auto">
+                  {isBn
+                    ? 'ফ্রি প্ল্যানে AI-কে প্রশ্ন করার সুবিধা বন্ধ আছে। সাবস্ক্রিপশন নিলে যেকোনো পণ্যের দাম, সাইজ ও সম্পূর্ণ বিবরণ জানার পাশাপাশি সব ই-বুক ও PDF আনলিমিটেড পড়তে পারবেন।'
+                    : 'Asking AI is unavailable on the Free plan. Subscribe to get instant product answers plus unlimited access to all eBooks and PDFs.'}
+                </p>
+              </div>
+
+              {hasPendingSub && subRecord && (
+                <div className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 text-left text-[12px] text-amber-900 dark:text-amber-200">
+                  <p className="font-extrabold">
+                    {isBn ? 'আপনার সাবস্ক্রিপশন রিকোয়েস্ট ভেরিফিকেশনে আছে' : 'Subscription request pending verification'}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] opacity-90">
+                    {isBn ? 'রেফারেন্স আইডি:' : 'Reference:'} {subRecord.referenceId}
+                  </p>
+                </div>
+              )}
+
+              <div className="rounded-2xl bg-white dark:bg-[#0F1F38] border border-slate-200 dark:border-slate-700/80 p-4 text-left space-y-2.5 shadow-sm">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {isBn ? 'সাবস্ক্রাইব করলে যা পাবেন' : 'Included with Subscription'}
+                </p>
+                <ul className="space-y-2 text-[12.5px] text-slate-700 dark:text-slate-200">
+                  {[
+                    isBn
+                      ? 'যেকোনো পণ্যের দাম, ডেলিভারি ও সাইজ সম্পর্কে AI গাইড'
+                      : 'Instant AI guide for any product price, delivery & size',
+                    isBn
+                      ? 'সকল ই-বুক ও PDF আনলিমিটেড রিডিং অ্যাক্সেস'
+                      : 'Unlimited reading across all eBooks and PDFs',
+                    isBn
+                      ? '১ মাস ৳৩৫০ · ৬ মাস ৳২৮০/মাস (২০% সেভ) · ১ বছর ৳২৪৫/মাস (৩০% সেভ)'
+                      : '1 Month ৳350 · 6 Months ৳280/mo (20% off) · 1 Year ৳245/mo (30% off)',
+                    isBn
+                      ? 'বিকাশ, নগদ, রকেট, ভিসা/মাস্টারকার্ড ও ক্রিপ্টো পেমেন্ট সাপোর্ট'
+                      : 'bKash, Nagad, Rocket, Visa/Mastercard & Crypto ready',
+                  ].map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2">
+              <button
+                type="button"
+                data-testid="ai-upgrade-cta-btn"
+                onClick={() => {
+                  onClose();
+                  navigate('/subscription');
+                }}
+                className="w-full h-12 px-5 rounded-xl sub-gloss-btn text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+              >
+                <Crown className="w-4 h-4" />
+                <span>{isBn ? 'সাবস্ক্রিপশন প্ল্যান দেখুন ও আপগ্রেড করুন' : 'View Plans & Upgrade Now'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-10 px-4 rounded-xl bg-white dark:bg-[#0F1F38] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center justify-center gap-2 hover:border-[#25D366] transition-colors"
+              >
+                <SocialIcon id="whatsapp" className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
+                <span>{isBn ? 'হোয়াটসঅ্যাপে সাহায্য নিন' : 'Need help? Chat on WhatsApp'}</span>
+              </a>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Scrollable Answer Feed */}
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-[#F7F9FC] dark:bg-[#071120]">
+              {turns.map((turn) => (
             <div key={turn.id} className="space-y-2.5">
               {/* Preset User Tap Bubble */}
               <div className="flex justify-end">
@@ -743,6 +869,8 @@ export const ProductAiGuideModal: React.FC<ProductAiGuideModalProps> = ({
             </a>
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

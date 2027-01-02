@@ -62,6 +62,12 @@ const SitemapPage = lazy(() =>
 const EbookReaderPage = lazy(() =>
   import('./pages/EbookReaderPage').then((m) => ({ default: m.EbookReaderPage }))
 );
+const SubscriptionPage = lazy(() =>
+  import('./pages/SubscriptionPage').then((m) => ({ default: m.SubscriptionPage }))
+);
+const SubscriptionCheckoutPage = lazy(() =>
+  import('./pages/SubscriptionCheckoutPage').then((m) => ({ default: m.SubscriptionCheckoutPage }))
+);
 
 const RouteLoadingFallback: React.FC = () => {
   const { lang } = useLanguage();
@@ -170,6 +176,10 @@ const AppRouter: React.FC = () => {
   } else if (clean.startsWith('/reader/')) {
     const slug = clean.slice('/reader/'.length);
     page = <EbookReaderPage slug={safeDecodeSegment(slug)} />;
+  } else if (clean === '/subscription') {
+    page = <SubscriptionPage />;
+  } else if (clean === '/subscription/checkout') {
+    page = <SubscriptionCheckoutPage />;
   } else if (clean === '/contact') {
     page = <ContactPage />;
   } else if (clean === '/sitemap') {
@@ -186,6 +196,7 @@ const AppRouter: React.FC = () => {
     clean === '/search' ||
     clean === '/cart' ||
     clean === '/checkout' ||
+    clean === '/subscription/checkout' ||
     clean === '/wishlist' ||
     isReaderRoute
       ? 'none'
@@ -193,6 +204,7 @@ const AppRouter: React.FC = () => {
           clean === '/account' ||
           clean === '/contact' ||
           clean === '/sitemap' ||
+          clean === '/subscription' ||
           clean === '/blog' ||
           clean === '/updates' ||
           clean.startsWith('/blog/') ||

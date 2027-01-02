@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Crown,
   ExternalLink,
   List,
   Lock,
@@ -27,6 +28,7 @@ import {
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { formatBDT } from '../utils/commerce';
 import { sanitizeSafeHttpsUrl } from '../utils/productMedia';
+import { useSubscriptionState } from '../utils/subscriptionStore';
 import type { EbookPageItem } from '../types/commerce';
 
 type ReaderTheme = 'light' | 'sepia' | 'dark';
@@ -77,8 +79,9 @@ const THEME_STYLES: Record<
 };
 
 export const EbookReaderPage: React.FC<EbookReaderPageProps> = ({ slug }) => {
-  const { products, navigate, addToCart, showToast } = useStore();
+  const { products, navigate, addToCart, showToast, firebaseUser } = useStore();
   const { lang } = useLanguage();
+  const { isActive: hasActiveSub } = useSubscriptionState(firebaseUser?.uid);
 
   const book = useMemo(() => {
     const clean = slug.trim().toLowerCase();
@@ -174,6 +177,7 @@ export const EbookReaderPage: React.FC<EbookReaderPageProps> = ({ slug }) => {
   }, [totalPages]);
 
   const isPageUnlocked = (num: number): boolean => {
+    if (hasActiveSub) return true;
     if (ledger.fullPurchased) return true;
     if (num <= freePreviewPages) return true;
     return ledger.unlockedPages.includes(num);
@@ -398,6 +402,10 @@ export const EbookReaderPage: React.FC<EbookReaderPageProps> = ({ slug }) => {
                       ? lang === 'bn'
                         ? 'ফ্রি প্রিভিউ'
                         : 'Free Preview'
+                      : hasActiveSub
+                      ? lang === 'bn'
+                        ? 'সাবস্ক্রিপশন অ্যাক্সেস'
+                        : 'Subscriber Access'
                       : ledger.fullPurchased
                       ? lang === 'bn'
                         ? 'সম্পূর্ণ কেনা'
@@ -595,6 +603,35 @@ export const EbookReaderPage: React.FC<EbookReaderPageProps> = ({ slug }) => {
                     </p>
                   </div>
                 )}
+              </div>
+
+              {/* Monthly / Yearly Subscription CTA */}
+              <div className="w-full max-w-lg rounded-2xl p-4 animate-sub-gradient text-white flex flex-col sm:flex-row items-center justify-between gap-3 text-left shadow-md">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                    <Crown className="w-5 h-5 text-[#FFD24C]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-extrabold leading-tight">
+                      {lang === 'bn'
+                        ? 'সব ই-বুক ও PDF পড়ুন মাত্র ৳২৪৫/মাস থেকে'
+                        : 'Read all eBooks & PDFs from ৳245/mo'}
+                    </p>
+                    <p className="text-[11px] text-white/90 leading-snug mt-0.5">
+                      {lang === 'bn'
+                        ? 'সাথে থাকছে সব প্রোডাক্টে AI অ্যাসিস্ট্যান্ট সুবিধা'
+                        : 'Includes AI Product Assistant across the entire store'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/subscription')}
+                  data-testid="reader-subscribe-cta"
+                  className="h-9 px-4 rounded-xl bg-white text-[#07162E] hover:bg-[#FEF3C7] text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  {lang === 'bn' ? 'প্ল্যান দেখুন' : 'View Plans'}
+                </button>
               </div>
 
               <p className={`text-[11px] max-w-md leading-relaxed ${styles.muted}`}>
