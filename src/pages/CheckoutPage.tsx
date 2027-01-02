@@ -32,6 +32,7 @@ import {
 } from '../utils/orderWorkflow';
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
+import { isUserAuthVerified } from '../utils/phoneAuth';
 import type { ParsedBangladeshAddress } from '../utils/addressParser';
 import { toCustomerSafeError } from '../utils/authErrors';
 import {
@@ -470,7 +471,7 @@ export const CheckoutPage: React.FC = () => {
       setSubmitError(t.checkout.signInRequiredDesc);
       return;
     }
-    if (!firebaseUser.emailVerified) {
+    if (!isUserAuthVerified(firebaseUser)) {
       setSubmitError(t.checkout.verifyEmailDesc);
       return;
     }
@@ -737,7 +738,7 @@ export const CheckoutPage: React.FC = () => {
             </a>
           </div>
         </div>
-      ) : !firebaseUser.emailVerified ? (
+      ) : !isUserAuthVerified(firebaseUser) ? (
         <div
           data-testid="checkout-verify-gate"
           className="mb-6 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -1388,7 +1389,7 @@ export const CheckoutPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={submitting || !firebaseUser || !firebaseUser.emailVerified || hasUnavailableItem}
+                  disabled={submitting || !firebaseUser || !isUserAuthVerified(firebaseUser) || hasUnavailableItem}
                   onClick={() => void handlePlaceOrder()}
                   className="flex-1 h-12 px-6 rounded-full bg-[#FA8900] hover:bg-[#E07900] disabled:bg-[#D5D9D9] text-white text-sm sm:text-base font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
                 >

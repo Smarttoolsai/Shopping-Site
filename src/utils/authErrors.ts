@@ -1,4 +1,4 @@
-export type AuthFlowContext = 'google' | 'email' | 'reset' | 'verify';
+export type AuthFlowContext = 'google' | 'email' | 'phone' | 'reset' | 'verify';
 
 export interface FormattedAuthError {
   code: string;
@@ -149,7 +149,11 @@ export function formatFirebaseAuthError(
       return {
         code,
         message:
-          lang === 'bn'
+          context === 'phone'
+            ? lang === 'bn'
+              ? 'এই ফোন নম্বর দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। অনুগ্রহ করে লগইন করুন।'
+              : 'An account already exists with this phone number. Please sign in instead.'
+            : lang === 'bn'
             ? 'এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। অনুগ্রহ করে লগইন করুন।'
             : 'An account already exists with this email. Please sign in instead.',
         isCancelled: false,
@@ -161,7 +165,11 @@ export function formatFirebaseAuthError(
       return {
         code,
         message:
-          lang === 'bn'
+          context === 'phone'
+            ? lang === 'bn'
+              ? 'ফোন নম্বর অথবা পাসওয়ার্ড সঠিক নয়।'
+              : 'Invalid phone number or password.'
+            : lang === 'bn'
             ? 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।'
             : 'Invalid email or password.',
         isCancelled: false,
@@ -181,7 +189,11 @@ export function formatFirebaseAuthError(
       return {
         code,
         message:
-          lang === 'bn'
+          context === 'phone'
+            ? lang === 'bn'
+              ? 'সঠিক বাংলাদেশি ফোন নম্বর লিখুন (যেমন: 017XXXXXXXX)।'
+              : 'Please enter a valid Bangladeshi phone number (e.g. 017XXXXXXXX).'
+            : lang === 'bn'
             ? 'অনুগ্রহ করে সঠিক ইমেইল ঠিকানা লিখুন।'
             : 'Please enter a valid email address.',
         isCancelled: false,

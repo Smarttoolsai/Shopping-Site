@@ -28,6 +28,12 @@ import {
   updateFirebaseUserLanguage,
   updateFirebaseUserMobile,
 } from '../utils/firebaseProfile';
+import {
+  extractPhoneFromSyntheticEmail,
+  formatBangladeshPhoneLocal,
+  isUserAuthVerified,
+  phoneToSyntheticEmail,
+} from '../utils/phoneAuth';
 import { useLanguage } from './LanguageContext';
 import {
   fetchHomepageCoupons,
@@ -161,6 +167,13 @@ interface StoreContextValue {
     fullName: string;
     mobile: string;
     email: string;
+    password: string;
+  }) => Promise<User>;
+  signInWithPhonePassword: (phone: string, password: string) => Promise<User>;
+  registerWithPhonePassword: (params: {
+    firstName: string;
+    lastName: string;
+    phone: string;
     password: string;
   }) => Promise<User>;
   refreshFirebaseAuthUser: () => Promise<User | null>;
@@ -442,14 +455,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const buildFallbackProfile = (user: User): CustomerProfile => ({
-    id: user.uid,
-    fullName: user.displayName || user.email?.split('@')[0] || 'Customer',
-    email: user.email || '',
-    mobile: '',
-    createdAt: new Date().toISOString(),
-    savedAddresses: [],
-  });
+  const buildFallbackProfile = (user: User): CustomerProfile => {
+    const derivedPhone = extractPhoneFromSyntheticEmail(user.email) || '';
+    return {
+      id: user.uid,
+      fullName: user.displayName || derivedPhone || user.email?.split('@')[0] || 'Customer',
+      email: user.email || '',
+      mobile: derivedPhone,
+      createdAt: new Date().toISOString(),
+      savedAddresses: [],
+    };
+  };
 
   useEffect(() => {
     let active = true;
@@ -458,7 +474,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setFirebaseUser(user);
       setCustomerToken(null);
       if (user) {
-        if (user.emailVerified) {
+        if (isUserAuthVerified(user)) {
           try {
             const profile = await syncFirebaseUserProfile(user);
             if (!active || auth.currentUser?.uid !== user.uid) return;
@@ -502,7 +518,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setFirebaseUser(user);
         setCustomerToken(null);
         setRedirectAuthError(null);
-        if (user.emailVerified) {
+        if (isUserAuthVerified(user)) {
           try {
             const profile = await syncFirebaseUserProfile(user);
             if (!active || auth.currentUser?.uid !== user.uid) return;
@@ -537,7 +553,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     registerLanguageChangeListener((nextLang) => {
       const user = auth.currentUser;
-      if (!user || !user.emailVerified) return;
+      if (!user || !isUserAuthVerified(user)) return;
       setCustomerProfile((prev) => (prev ? { ...prev, preferredLanguage: nextLang } : prev));
       void updateFirebaseUserLanguage(user.uid, nextLang).catch((err) => {
         console.error('Failed to save preferred language to Firestore:', err);
@@ -589,7 +605,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
     setFirebaseUser(credential.user);
     setCustomerToken(null);
-    if (credential.user.emailVerified) {
+    if (isUserAuthVerified(credential.user)) {
       try {
         const profile = await syncFirebaseUserProfile(credential.user);
         setCustomerProfile(profile);
@@ -633,6 +649,83 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     []
   );
 
+  const signInWithPhonePassword = useCallback(
+    async (phone: string, password: string): Promise<User> => {
+      const syntheticEmail = phoneToSyntheticEmail(phone);
+      if (!syntheticEmail) {
+        const err = new Error('Invalid Bangladeshi phone number.') as Error & { code?: string };
+        err.code = 'auth/invalid-email';
+        throw err;
+      }
+      const localPhone = formatBangladeshPhoneLocal(phone);
+      const credential = await signInWithEmailAndPassword(auth, syntheticEmail, password);
+      setFirebaseUser(credential.user);
+      setCustomerToken(null);
+      try {
+        const profile = await syncFirebaseUserProfile(credential.user, {
+          initialMobile: localPhone,
+        });
+        setCustomerProfile(profile);
+        if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
+          applyAccountLang(profile.preferredLanguage);
+        }
+      } catch {
+        setCustomerProfile({
+          ...buildFallbackProfile(credential.user),
+          mobile: localPhone,
+        });
+      }
+      const adminStatus = await getAdminAuthorizationStatus();
+      setIsAdmin(adminStatus.authorized);
+      setAdminAuthReason(adminStatus.reason);
+      return credential.user;
+    },
+    [applyAccountLang]
+  );
+
+  const registerWithPhonePassword = useCallback(
+    async (params: {
+      firstName: string;
+      lastName: string;
+      phone: string;
+      password: string;
+    }): Promise<User> => {
+      const syntheticEmail = phoneToSyntheticEmail(params.phone);
+      if (!syntheticEmail) {
+        const err = new Error('Invalid Bangladeshi phone number.') as Error & { code?: string };
+        err.code = 'auth/invalid-email';
+        throw err;
+      }
+      const localPhone = formatBangladeshPhoneLocal(params.phone);
+      const fullName = `${params.firstName.trim()} ${params.lastName.trim()}`.trim().slice(0, 120);
+      const credential = await createUserWithEmailAndPassword(auth, syntheticEmail, params.password);
+      if (fullName) {
+        await updateProfile(credential.user, { displayName: fullName }).catch(() => undefined);
+      }
+      setFirebaseUser(credential.user);
+      setCustomerToken(null);
+      try {
+        const profile = await syncFirebaseUserProfile(credential.user, {
+          initialMobile: localPhone,
+          displayNameOverride: fullName || localPhone,
+        });
+        setCustomerProfile(profile);
+      } catch {
+        setCustomerProfile({
+          id: credential.user.uid,
+          fullName: fullName || localPhone,
+          email: syntheticEmail,
+          mobile: localPhone,
+          createdAt: new Date().toISOString(),
+          savedAddresses: [],
+        });
+      }
+      setIsAdmin(false);
+      return credential.user;
+    },
+    []
+  );
+
   const refreshFirebaseAuthUser = useCallback(async (): Promise<User | null> => {
     const user = auth.currentUser;
     if (!user) return null;
@@ -640,15 +733,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await user.getIdToken(true);
     const refreshed = auth.currentUser;
     setFirebaseUser(refreshed);
-    if (refreshed?.emailVerified) {
+    if (isUserAuthVerified(refreshed)) {
       try {
-        const profile = await syncFirebaseUserProfile(refreshed);
+        const profile = await syncFirebaseUserProfile(refreshed!);
         setCustomerProfile(profile);
         if (profile.preferredLanguage === 'bn' || profile.preferredLanguage === 'en') {
           applyAccountLang(profile.preferredLanguage);
         }
       } catch {
-        setCustomerProfile(buildFallbackProfile(refreshed));
+        setCustomerProfile(buildFallbackProfile(refreshed!));
       }
     }
     if (refreshed) {
@@ -662,7 +755,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const saveCustomerFirebaseAddress = useCallback(
     async (input: Omit<CustomerAddressBookEntry, 'id'>) => {
       if (!firebaseUser) return;
-      if (!firebaseUser.emailVerified) {
+      if (!isUserAuthVerified(firebaseUser)) {
         throw new Error('Please verify your email address before saving delivery addresses.');
       }
       const savedAddresses = await saveFirebaseAddress(firebaseUser.uid, input);
@@ -673,7 +766,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteCustomerFirebaseAddress = useCallback(
     async (addressId: string) => {
-      if (!firebaseUser || !firebaseUser.emailVerified) return;
+      if (!firebaseUser || !isUserAuthVerified(firebaseUser)) return;
       const savedAddresses = await deleteFirebaseAddress(firebaseUser.uid, addressId);
       setCustomerProfile((prev) => (prev ? { ...prev, savedAddresses } : prev));
     },
@@ -683,7 +776,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const saveCustomerFirebaseMobile = useCallback(
     async (mobile: string) => {
       if (!firebaseUser) return;
-      if (!firebaseUser.emailVerified) {
+      if (!isUserAuthVerified(firebaseUser)) {
         throw new Error('Please verify your email address before saving your mobile number.');
       }
       await updateFirebaseUserMobile(firebaseUser.uid, mobile);
@@ -751,7 +844,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     authReady,
     firebaseUser,
     isFirebaseAuth: Boolean(firebaseUser),
-    isEmailVerified: Boolean(firebaseUser?.emailVerified),
+    isEmailVerified: isUserAuthVerified(firebaseUser),
     isAdmin,
     adminAuthReason,
     adminCheckLoading,
@@ -765,6 +858,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     clearRedirectAuthError,
     signInWithEmailPassword,
     registerWithEmailPassword,
+    signInWithPhonePassword,
+    registerWithPhonePassword,
     refreshFirebaseAuthUser,
     saveCustomerFirebaseAddress,
     deleteCustomerFirebaseAddress,

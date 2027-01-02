@@ -25,11 +25,15 @@ test('Global default-deny safety net is declared first', () => {
   assert.match(candidateRulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
 });
 
-test('Authentication helpers require signed-in and verified email claims', () => {
+test('Authentication helpers require signed-in and verified email or valid BD phone account claims', () => {
   assert.match(rulesText, /function isSignedIn\(\)\s*\{\s*return request\.auth != null;/);
   assert.match(
     rulesText,
-    /function isVerified\(\)\s*\{\s*return isSignedIn\(\) && request\.auth\.token\.email_verified == true;/
+    /function isPhoneAccount\(\)\s*\{\s*return isSignedIn\(\) &&\s*request\.auth\.token\.email is string &&\s*request\.auth\.token\.email\.matches\('\^8801\[3-9\]\[0-9\]\{8\}@phone\\\\\.bazarmartbd\\\\\.com\$'\);/
+  );
+  assert.match(
+    rulesText,
+    /function isVerified\(\)\s*\{\s*return isSignedIn\(\) && \(request\.auth\.token\.email_verified == true \|\| isPhoneAccount\(\)\);/
   );
   assert.match(rulesText, /function isOwner\(userId\)\s*\{\s*return isVerified\(\) && request\.auth\.uid == userId;/);
 });

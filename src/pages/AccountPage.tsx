@@ -32,8 +32,25 @@ import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
+import {
+  getDisplayContactLabel,
+  isPhoneAuthEmail,
+  isUserAuthVerified,
+  normalizeBangladeshPhoneDigits,
+} from '../utils/phoneAuth';
 import { canCustomerCancelOrder, formatCanonicalStatusLabel } from '../utils/orderLifecycle';
 import type { CustomerReturnRequest, Order } from '../types/commerce';
+
+const BangladeshFlag: React.FC = () => (
+  <svg
+    viewBox="0 0 24 16"
+    className="w-5 h-3.5 rounded-[2px] shadow-[0_0_0_1px_rgba(0,0,0,0.08)] shrink-0"
+    aria-hidden="true"
+  >
+    <rect width="24" height="16" fill="#006A4E" />
+    <circle cx="10.5" cy="8" r="4.5" fill="#F42A41" />
+  </svg>
+);
 
 const GoogleMark: React.FC = () => (
   <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
@@ -72,6 +89,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     clearRedirectAuthError,
     signInWithEmailPassword,
     registerWithEmailPassword,
+    signInWithPhonePassword,
+    registerWithPhonePassword,
     refreshFirebaseAuthUser,
     saveCustomerFirebaseAddress,
     deleteCustomerFirebaseAddress,
@@ -90,6 +109,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const postAuthTarget = SAFE_NEXT_PATHS.has(rawNext) ? rawNext : '/account';
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>(initialMode);
+  const [authMethod, setAuthMethod] = useState<'phone' | 'email'>('phone');
   const [resetMode, setResetMode] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -129,7 +149,15 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     { canonicalPath: authMode === 'login' ? '/login' : authMode === 'register' ? '/register' : '/account', robots: 'noindex, nofollow' }
   );
 
-  const [form, setForm] = useState({ fullName: '', mobile: '', email: '', password: '' });
+  const [form, setForm] = useState({
+    fullName: '',
+    firstName: '',
+    lastName: '',
+    mobile: '',
+    phone: '',
+    email: '',
+    password: '',
+  });
   const [authError, setAuthError] = useState<string | null>(null);
   const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -162,7 +190,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
 
   const loadOrders = useCallback(async () => {
     const reqId = ++ordersRequestIdRef.current;
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!isUserAuthVerified(firebaseUser)) {
       setOrders([]);
       setOrdersError(null);
       setLoadingAccount(false);
@@ -259,26 +287,80 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     setAuthError(null);
     setSubmitting(true);
     try {
-      if (authMode === 'login') {
-        const user = await signInWithEmailPassword(form.email, form.password);
-        showToast(
-          lang === 'bn'
-            ? `স্বাগতম, ${user.displayName || user.email || 'Customer'}!`
-            : `Welcome back, ${user.displayName || user.email || 'Customer'}!`,
-          'success'
-        );
+      if (authMethod === 'phone') {
+        if (!normalizeBangladeshPhoneDigits(form.phone)) {
+          setAuthError(
+            lang === 'bn'
+              ? 'সঠিক বাংলাদেশি ফোন নম্বর লিখুন (যেমন: 017XXXXXXXX)।'
+              : 'Please enter a valid Bangladeshi phone number (e.g. 017XXXXXXXX).'
+          );
+          setSubmitting(false);
+          return;
+        }
+        if (authMode === 'login') {
+          const user = await signInWithPhonePassword(form.phone, form.password);
+          showToast(
+            lang === 'bn'
+              ? `স্বাগতম, ${user.displayName || 'Customer'}!`
+              : `Welcome back, ${user.displayName || 'Customer'}!`,
+            'success'
+          );
+        } else {
+          if (!form.firstName.trim()) {
+            setAuthError(
+              lang === 'bn'
+                ? 'অনুগ্রহ করে আপনার নামের প্রথম অংশ লিখুন।'
+                : 'Please enter your first name.'
+            );
+            setSubmitting(false);
+            return;
+          }
+          if (!form.lastName.trim()) {
+            setAuthError(
+              lang === 'bn'
+                ? 'অনুগ্রহ করে আপনার নামের শেষ অংশ লিখুন।'
+                : 'Please enter your last name.'
+            );
+            setSubmitting(false);
+            return;
+          }
+          await registerWithPhonePassword({
+            firstName: form.firstName,
+            lastName: form.lastName,
+            phone: form.phone,
+            password: form.password,
+          });
+          showToast(
+            lang === 'bn'
+              ? 'অ্যাকাউন্ট তৈরি হয়েছে! কোনো ভেরিফিকেশন ছাড়াই এখন সব সুবিধা ব্যবহার করতে পারবেন।'
+              : 'Account created! You can start shopping right away — no verification needed.',
+            'success'
+          );
+        }
       } else {
-        await registerWithEmailPassword(form);
-        showToast(
-          lang === 'bn'
-            ? 'অ্যাকাউন্ট তৈরি হয়েছে! অনুগ্রহ করে আপনার ইমেইল ভেরিফাই করুন।'
-            : 'Account created! Please check your email inbox and verify your address.',
-          'success'
-        );
+        if (authMode === 'login') {
+          const user = await signInWithEmailPassword(form.email, form.password);
+          showToast(
+            lang === 'bn'
+              ? `স্বাগতম, ${user.displayName || user.email || 'Customer'}!`
+              : `Welcome back, ${user.displayName || user.email || 'Customer'}!`,
+            'success'
+          );
+        } else {
+          await registerWithEmailPassword(form);
+          showToast(
+            lang === 'bn'
+              ? 'অ্যাকাউন্ট তৈরি হয়েছে! অনুগ্রহ করে আপনার ইমেইল ভেরিফাই করুন।'
+              : 'Account created! Please check your email inbox and verify your address.',
+            'success'
+          );
+        }
       }
       navigate(postAuthTarget, { replace: true });
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
+      setAuthError(
+        formatFirebaseAuthError(err, lang, authMethod === 'phone' ? 'phone' : 'email').message
+      );
     } finally {
       setSubmitting(false);
     }
@@ -465,7 +547,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           </aside>
 
           {/* Right Auth Form Panel */}
-          <section className="lg:col-span-7 p-4 sm:p-6 lg:p-7 flex flex-col justify-center gap-2.5 sm:gap-3.5">
+          <section className="lg:col-span-7 p-4 sm:p-6 lg:p-7 flex flex-col justify-center gap-2.5 sm:gap-3.5 overflow-y-auto max-h-dvh">
             {/* Compact Top Row: Mobile Logo + Language Toggle + Back */}
             <div className="flex items-center justify-between gap-2">
               <div className="lg:hidden">
@@ -554,9 +636,52 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
 
             <div className="relative flex items-center">
               <div className="flex-1 border-t border-[#E5E7EB]" />
-              <span className="px-2.5 text-[11px] font-medium text-[#6B7280]">{t.auth.orEmail}</span>
+              <span className="px-2.5 text-[11px] font-medium text-[#6B7280]">
+                {lang === 'bn' ? 'অথবা ফোন বা ইমেইল দিয়ে' : 'Or use phone or email'}
+              </span>
               <div className="flex-1 border-t border-[#E5E7EB]" />
             </div>
+
+            {!resetMode && (
+              <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label={lang === 'bn' ? 'লগইন পদ্ধতি' : 'Sign-in method'}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMethod === 'phone'}
+                  data-testid="auth-method-phone"
+                  onClick={() => {
+                    setAuthMethod('phone');
+                    setAuthError(null);
+                  }}
+                  className={`h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    authMethod === 'phone'
+                      ? 'bg-[#EFF6FF] border-[#0B5FD7] text-[#0B5FD7] shadow-xs'
+                      : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:bg-[#F9FAFB]'
+                  }`}
+                >
+                  <BangladeshFlag />
+                  <span>{lang === 'bn' ? 'ফোন নম্বর (+880)' : 'Phone (+880)'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMethod === 'email'}
+                  data-testid="auth-method-email"
+                  onClick={() => {
+                    setAuthMethod('email');
+                    setAuthError(null);
+                  }}
+                  className={`h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    authMethod === 'email'
+                      ? 'bg-[#EFF6FF] border-[#0B5FD7] text-[#0B5FD7] shadow-xs'
+                      : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:bg-[#F9FAFB]'
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'bn' ? 'ইমেইল' : 'Email'}</span>
+                </button>
+              </div>
+            )}
 
             {authError && (
               <div
@@ -637,69 +762,139 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               </form>
             ) : (
             <form onSubmit={handleAuth} className="space-y-2.5 sm:space-y-3">
-              {authMode === 'register' && (
-                <div className="grid grid-cols-2 gap-2 sm:gap-3 animate-fade-up">
-                  <div>
-                    <label htmlFor="acc-name" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
-                      {t.auth.fullName}
-                    </label>
-                    <div className="relative">
-                      <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="acc-name"
-                        type="text"
-                        required
-                        placeholder="Nusrat Jahan"
-                        value={form.fullName}
-                        onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-                        className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-2.5 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
-                      />
+              {authMethod === 'phone' ? (
+                <>
+                  {authMode === 'register' && (
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3 animate-fade-up">
+                      <div>
+                        <label htmlFor="acc-first-name" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                          {lang === 'bn' ? 'নামের প্রথম অংশ' : 'First Name'}
+                        </label>
+                        <div className="relative">
+                          <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="acc-first-name"
+                            type="text"
+                            required
+                            maxLength={60}
+                            placeholder={lang === 'bn' ? 'যেমন: নাফিসা' : 'Nafisa'}
+                            value={form.firstName}
+                            onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+                            className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-2.5 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor="acc-last-name" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                          {lang === 'bn' ? 'নামের শেষ অংশ' : 'Last Name'}
+                        </label>
+                        <div className="relative">
+                          <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="acc-last-name"
+                            type="text"
+                            required
+                            maxLength={60}
+                            placeholder={lang === 'bn' ? 'যেমন: রহমান' : 'Rahman'}
+                            value={form.lastName}
+                            onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+                            className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-2.5 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  )}
+
                   <div>
-                    <label htmlFor="acc-mobile" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
-                      {t.auth.mobile}
+                    <label htmlFor="acc-phone" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                      {lang === 'bn' ? 'বাংলাদেশি ফোন নম্বর' : 'Bangladeshi Phone Number'}
                     </label>
-                    <div className="relative">
-                      <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                    <div className="flex items-stretch rounded-xl border border-[#D5D9D9] bg-white overflow-hidden focus-within:border-[#FA8900] focus-within:ring-2 focus-within:ring-[#FF9900]/30">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 bg-[#F8FAFC] border-r border-[#E2E8F0] text-xs sm:text-sm font-bold text-[#0F172A] shrink-0 select-none">
+                        <BangladeshFlag />
+                        <span>+880</span>
+                      </span>
                       <input
-                        id="acc-mobile"
+                        id="acc-phone"
                         type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
                         required
                         placeholder="017XXXXXXXX"
-                        value={form.mobile}
-                        onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))}
-                        className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-2.5 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm tabular-nums focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                        value={form.phone}
+                        onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                        className="flex-1 min-w-0 h-9 sm:h-10 px-3 text-xs sm:text-sm tabular-nums bg-transparent focus:outline-none"
                       />
                     </div>
                   </div>
-                </div>
-              )}
+                </>
+              ) : (
+                <>
+                  {authMode === 'register' && (
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3 animate-fade-up">
+                      <div>
+                        <label htmlFor="acc-name" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                          {t.auth.fullName}
+                        </label>
+                        <div className="relative">
+                          <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="acc-name"
+                            type="text"
+                            required
+                            placeholder="Nusrat Jahan"
+                            value={form.fullName}
+                            onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                            className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-2.5 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor="acc-mobile" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                          {t.auth.mobile}
+                        </label>
+                        <div className="relative">
+                          <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="acc-mobile"
+                            type="tel"
+                            required
+                            placeholder="017XXXXXXXX"
+                            value={form.mobile}
+                            onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))}
+                            className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-2.5 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm tabular-nums focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-              <div>
-                <label htmlFor="acc-email" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
-                  {t.auth.email}
-                </label>
-                <div className="relative">
-                  <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="acc-email"
-                    type="email"
-                    required
-                    placeholder="you@example.com"
-                    value={form.email}
-                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                    className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-3 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label htmlFor="acc-email" className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1">
+                      {t.auth.email}
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="acc-email"
+                        type="email"
+                        required
+                        placeholder="you@example.com"
+                        value={form.email}
+                        onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                        className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-3 rounded-xl border border-[#D5D9D9] text-xs sm:text-sm focus:border-[#FA8900] focus:ring-2 focus:ring-[#FF9900]/30 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label htmlFor="acc-pass" className="block text-[11px] sm:text-xs font-bold text-[#0F1111]">
                     {t.auth.password}
                   </label>
-                  {authMode === 'login' && (
+                  {authMode === 'login' && authMethod === 'email' && (
                     <button
                       type="button"
                       data-testid="forgot-password-btn"
@@ -737,6 +932,14 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 </div>
               </div>
 
+              {authMethod === 'phone' && authMode === 'register' && (
+                <p className="text-[11px] text-emerald-700 font-medium leading-snug">
+                  {lang === 'bn'
+                    ? 'কোনো OTP বা ইমেইল ভেরিফিকেশন কোড লাগবে না — নম্বর ও পাসওয়ার্ড দিয়েই সাথে সাথে অ্যাকাউন্ট তৈরি হবে।'
+                    : 'No OTP or email verification needed — your account activates immediately.'}
+                </p>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting}
@@ -767,9 +970,13 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     );
   }
 
+  const isPhoneAccount = isPhoneAuthEmail(customerProfile?.email || firebaseUser?.email);
   const displayName =
-    customerProfile?.fullName || firebaseUser?.displayName || firebaseUser?.email?.split('@')[0] || 'Customer';
-  const displayEmail = customerProfile?.email || firebaseUser?.email || '';
+    customerProfile?.fullName ||
+    firebaseUser?.displayName ||
+    (isPhoneAccount ? getDisplayContactLabel(customerProfile, firebaseUser) : firebaseUser?.email?.split('@')[0]) ||
+    'Customer';
+  const displayContact = getDisplayContactLabel(customerProfile, firebaseUser);
   const photoURL = firebaseUser?.photoURL || '';
   const savedAddresses = customerProfile?.savedAddresses || [];
 
@@ -795,13 +1002,17 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               {isFirebaseAuth && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <ShieldCheck className="w-3 h-3" />
-                  {t.auth.googleConnectedBadge}
+                  {isPhoneAccount
+                    ? lang === 'bn'
+                      ? 'ফোন নম্বর অ্যাকাউন্ট'
+                      : 'Phone Account'
+                    : t.auth.googleConnectedBadge}
                 </span>
               )}
             </div>
             <p className="text-xs text-[#565959]">
-              {displayEmail}
-              {customerProfile?.mobile ? ` · ${customerProfile.mobile}` : ''}
+              {displayContact}
+              {!isPhoneAccount && customerProfile?.mobile ? ` · ${customerProfile.mobile}` : ''}
             </p>
           </div>
         </div>
@@ -815,7 +1026,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
         </button>
       </div>
 
-      {isFirebaseAuth && firebaseUser && !firebaseUser.emailVerified && (
+      {isFirebaseAuth && firebaseUser && !isUserAuthVerified(firebaseUser) && (
         <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs sm:text-sm text-amber-900 max-w-xl">
             <p className="font-bold">

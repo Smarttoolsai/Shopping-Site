@@ -15,6 +15,7 @@ import {
 import { auth, db } from '../firebase';
 import { sanitizeReviewImages } from './reviews';
 import { isSafeDocumentId } from './validation';
+import { isUserAuthVerified } from './phoneAuth';
 import type {
   CustomerReturnRequest,
   CustomerReturnStatus,
@@ -98,17 +99,17 @@ export async function submitProductQuestion(params: {
     throw err;
   }
 
-  if (!user.emailVerified && !params.isAdminUser) {
+  if (!isUserAuthVerified(user) && !params.isAdminUser) {
     await user.reload().catch(() => undefined);
     const refreshed = auth.currentUser;
-    if (!refreshed?.emailVerified) {
+    if (!isUserAuthVerified(refreshed)) {
       const err = new Error('Please verify your email to ask a question.') as Error & {
         code?: string;
       };
       err.code = 'email-unverified';
       throw err;
     }
-    await refreshed.getIdToken(true).catch(() => undefined);
+    await refreshed?.getIdToken(true).catch(() => undefined);
   }
 
   const cleanProductId = params.productId.trim();
@@ -152,7 +153,7 @@ export async function submitProductQuestion(params: {
         code?: string;
       };
       err.code =
-        !activeUser.emailVerified && !params.isAdminUser
+        !isUserAuthVerified(activeUser) && !params.isAdminUser
           ? 'email-unverified'
           : 'qa-permission-denied';
       throw err;

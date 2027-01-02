@@ -1040,7 +1040,8 @@ var defaultDeps = {
   verifyTokenAndCheckAdmin: (authHeader) => createLiveDropbazarAdminAuthDeps().verifyTokenAndCheckAdmin(authHeader),
   verifyCustomerToken: async (token) => {
     const verified = await verifyFirebaseIdToken(token);
-    return verified?.uid && verified.emailVerified ? { uid: verified.uid } : null;
+    const isPhoneUser = typeof verified?.email === "string" && /^8801[3-9][0-9]{8}@phone\.bazarmartbd\.com$/i.test(verified.email.trim());
+    return verified?.uid && (verified.emailVerified || isPhoneUser) ? { uid: verified.uid } : null;
   }
 };
 async function handleR2MediaRequest(params) {

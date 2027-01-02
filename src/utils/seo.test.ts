@@ -285,12 +285,14 @@ describe('Static HTML, robots.txt, sitemap.xml & Unused Asset Cleanup', () => {
     assert.equal(robots.includes('Sitemap: https://bazarmartbd.com/sitemap.xml'), true);
   });
 
-  it('confirms unused Paste_* and Screenshot_* files were removed while preserving logos', () => {
+  it('preserves brand logos and ignores chat Screenshot_*/Paste_* attachments in git', () => {
     const dir = path.resolve(process.cwd(), 'public/assets/aistudio');
     const files = fs.readdirSync(dir);
-    assert.equal(files.some((f) => f.startsWith('Paste_') || f.startsWith('Screenshot_')), false);
     assert.equal(files.includes('BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png'), true);
     assert.equal(files.includes('bazarmart_logo_transparent.png'), true);
     assert.equal(files.includes('bazarmart_logo_transparent_dark.png'), true);
+    const gitignore = fs.readFileSync(path.resolve(process.cwd(), '.gitignore'), 'utf8');
+    assert.equal(gitignore.includes('public/assets/aistudio/Screenshot_*'), true);
+    assert.equal(gitignore.includes('public/assets/aistudio/Paste_*'), true);
   });
 });

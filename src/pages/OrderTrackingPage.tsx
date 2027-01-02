@@ -21,6 +21,7 @@ import {
 } from '../utils/orderLifecycle';
 import { isSecureCheckoutClientEnabled } from '../utils/secureCheckoutClient';
 import { formatOrderStatusLabel } from '../utils/validation';
+import { isUserAuthVerified } from '../utils/phoneAuth';
 import type { Order, OrderStatus } from '../types/commerce';
 
 export const OrderTrackingPage: React.FC = () => {
@@ -71,7 +72,7 @@ export const OrderTrackingPage: React.FC = () => {
 
   // Real-time bounded Firestore listener for verified signed-in customer orders.
   useEffect(() => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!isUserAuthVerified(firebaseUser)) {
       setOrders([]);
       setSelectedId(null);
       return;
@@ -98,7 +99,7 @@ export const OrderTrackingPage: React.FC = () => {
   }, [firebaseUser, applyOrderSelection, lang]);
 
   const handleManualRefresh = async () => {
-    if (!firebaseUser || !firebaseUser.emailVerified || refreshing) return;
+    if (!isUserAuthVerified(firebaseUser) || refreshing) return;
     setRefreshing(true);
     setError(null);
     try {
@@ -149,7 +150,7 @@ export const OrderTrackingPage: React.FC = () => {
           </h1>
           <p className="text-sm text-[#475569] mt-1 max-w-2xl">{t.tracking.subtitle}</p>
         </div>
-        {firebaseUser && firebaseUser.emailVerified && (
+        {isUserAuthVerified(firebaseUser) && (
           <button
             type="button"
             disabled={refreshing}
@@ -162,7 +163,7 @@ export const OrderTrackingPage: React.FC = () => {
         )}
       </div>
 
-      {!firebaseUser || !firebaseUser.emailVerified ? (
+      {!isUserAuthVerified(firebaseUser) ? (
         <section className="bg-white rounded-2xl border border-[#E2E8F0] p-6 sm:p-8 space-y-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">

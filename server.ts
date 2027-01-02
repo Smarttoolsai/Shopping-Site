@@ -283,7 +283,10 @@ app.post('/api/orders/notify-admin', orderNotifyLimiter, async (req, res) => {
       res.status(401).json({ error: 'Invalid or expired session token.' });
       return;
     }
-    if (!fbUser.emailVerified) {
+    const isPhoneUser =
+      typeof fbUser.email === 'string' &&
+      /^8801[3-9][0-9]{8}@phone\.bazarmartbd\.com$/i.test(fbUser.email.trim());
+    if (!fbUser.emailVerified && !isPhoneUser) {
       res.status(403).json({ error: 'Verified email address required.' });
       return;
     }

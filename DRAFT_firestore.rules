@@ -45,8 +45,14 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isPhoneAccount() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.matches('^8801[3-9][0-9]{8}@phone\\.bazarmartbd\\.com$');
+    }
+
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (request.auth.token.email_verified == true || isPhoneAccount());
     }
 
     function isValidId(id) {
@@ -1148,7 +1154,7 @@ service cloud.firestore {
       allow list: if isAdmin() ||
         resource.data.status == 'published' ||
         (isVerified() && resource.data.ownerId == request.auth.uid);
-      allow create: if isVerified() &&
+      allow create: if (isVerified() || isAdmin()) &&
         isValidId(questionId) &&
         !exists(/databases/$(database)/documents/productQuestions/$(questionId)) &&
         isValidQuestionCreate(incoming(), questionId);

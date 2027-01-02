@@ -38,6 +38,7 @@ import {
 } from '../utils/reviews';
 import { isValidSafeHttpsUrl } from '../utils/productMedia';
 import { toCustomerSafeError } from '../utils/authErrors';
+import { isUserAuthVerified } from '../utils/phoneAuth';
 import type { ProductReview, PublicProduct, RatingSummary } from '../types/commerce';
 
 interface ProductReviewsSectionProps {
@@ -84,7 +85,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
 
   const [lightbox, setLightbox] = useState<{ photos: string[]; index: number } | null>(null);
 
-  const isSignedInVerified = Boolean(firebaseUser && firebaseUser.emailVerified);
+  const isSignedInVerified = isUserAuthVerified(firebaseUser);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -94,7 +95,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
       setRulesPending(res.rulesPending);
       onSummaryChange?.(res.summary);
 
-      if (firebaseUser && firebaseUser.emailVerified) {
+      if (isUserAuthVerified(firebaseUser) && firebaseUser) {
         const mine = await fetchCustomerOwnReview(product.id, firebaseUser.uid);
         setOwnReview(mine);
         if (mine) {
@@ -138,7 +139,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
 
   // Check customer's delivered orders once when form opens so we can show Verified Purchase eligibility honestly
   useEffect(() => {
-    if (!formOpen || !firebaseUser || !firebaseUser.emailVerified || ownReview) return;
+    if (!formOpen || !firebaseUser || !isUserAuthVerified(firebaseUser) || ownReview) return;
     let cancelled = false;
     setCheckingPurchase(true);
     void fetchCustomerOrders(firebaseUser.uid)
@@ -223,7 +224,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!isUserAuthVerified(firebaseUser)) {
       navigate('/login');
       return;
     }
@@ -321,7 +322,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   };
 
   const handleHelpful = async (review: ProductReview) => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!isUserAuthVerified(firebaseUser)) {
       showToast(
         isBn ? 'ভোট দিতে অনুগ্রহ করে লগইন করুন।' : 'Please sign in to mark reviews helpful.',
         'info'

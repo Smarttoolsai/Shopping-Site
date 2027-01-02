@@ -13,6 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { extractPhoneFromSyntheticEmail } from './phoneAuth';
 import type { CustomerAddressBookEntry, CustomerProfile } from '../types/commerce';
 
 const sanitizeString = (val: string | null | undefined, maxLen: number): string =>
@@ -22,7 +23,10 @@ const isSafeId = (id: string): boolean => /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 
 const inFlightProfileSyncs = new Map<string, Promise<CustomerProfile>>();
 
-async function performProfileSync(user: User): Promise<CustomerProfile> {
+async function performProfileSync(
+  user: User,
+  options?: { initialMobile?: string; displayNameOverride?: string }
+): Promise<CustomerProfile> {
   const uid = user.uid;
   const userPath = `users/${uid}`;
   const ref = doc(db, 'users', uid);
@@ -32,8 +36,16 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
   const tokenEmail =
     typeof tokenResult?.claims?.email === 'string' ? tokenResult.claims.email : '';
 
-  const safeDisplayName = sanitizeString(user.displayName || user.email?.split('@')[0], 120) || 'Customer';
+  const safeDisplayName =
+    sanitizeString(
+      options?.displayNameOverride || user.displayName || extractPhoneFromSyntheticEmail(user.email) || user.email?.split('@')[0],
+      120
+    ) || 'Customer';
   const safeEmail = sanitizeString(tokenEmail || user.email, 180);
+  const derivedPhone = sanitizeString(
+    options?.initialMobile || extractPhoneFromSyntheticEmail(safeEmail) || '',
+    24
+  );
   if (!safeEmail) {
     throw new Error('Verified email address is required before syncing your profile.');
   }
@@ -69,28 +81,35 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
     const profileChanged =
       existingDisplayName !== safeDisplayName ||
       existingEmail !== safeEmail ||
-      existingPhoto !== safePhoto;
+      existingPhoto !== safePhoto ||
+      (!existingMobile && Boolean(derivedPhone));
 
     if (profileChanged) {
+      const updates: Record<string, unknown> = {
+        displayName: safeDisplayName,
+        email: safeEmail,
+        photoURL: safePhoto,
+        updatedAt: serverTimestamp(),
+      };
+      if (!existingMobile && derivedPhone) {
+        updates.mobile = derivedPhone;
+        existingMobile = derivedPhone;
+      }
       try {
-        await updateDoc(ref, {
-          displayName: safeDisplayName,
-          email: safeEmail,
-          photoURL: safePhoto,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(ref, updates);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, userPath);
       }
     }
   } else {
+    existingMobile = derivedPhone;
     try {
       await setDoc(ref, {
         uid,
         displayName: safeDisplayName,
         email: safeEmail,
         photoURL: safePhoto,
-        mobile: '',
+        mobile: derivedPhone,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -112,11 +131,14 @@ async function performProfileSync(user: User): Promise<CustomerProfile> {
   };
 }
 
-export function syncFirebaseUserProfile(user: User): Promise<CustomerProfile> {
+export function syncFirebaseUserProfile(
+  user: User,
+  options?: { initialMobile?: string; displayNameOverride?: string }
+): Promise<CustomerProfile> {
   const existingPromise = inFlightProfileSyncs.get(user.uid);
   if (existingPromise) return existingPromise;
 
-  const promise = performProfileSync(user).finally(() => {
+  const promise = performProfileSync(user, options).finally(() => {
     inFlightProfileSyncs.delete(user.uid);
   });
   inFlightProfileSyncs.set(user.uid, promise);

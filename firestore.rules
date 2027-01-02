@@ -45,8 +45,14 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isPhoneAccount() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.matches('^8801[3-9][0-9]{8}@phone\\.bazarmartbd\\.com$');
+    }
+
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (request.auth.token.email_verified == true || isPhoneAccount());
     }
 
     function isValidId(id) {

@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { fetchProductQuestions, submitProductQuestion } from '../utils/growthFeaturesDb';
 import { toCustomerSafeError } from '../utils/authErrors';
+import { isUserAuthVerified } from '../utils/phoneAuth';
 import type { ProductQuestion, PublicProduct } from '../types/commerce';
 
 interface ProductQASectionProps {
@@ -14,7 +15,7 @@ export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) =
   const { firebaseUser, customerProfile, isAdmin, navigate, showToast } = useStore();
   const { lang } = useLanguage();
   const isBn = lang === 'bn';
-  const needsEmailVerification = Boolean(firebaseUser && !firebaseUser.emailVerified && !isAdmin);
+  const needsEmailVerification = Boolean(firebaseUser && !isUserAuthVerified(firebaseUser) && !isAdmin);
 
   const [questions, setQuestions] = useState<ProductQuestion[]>([]);
   const [loading, setLoading] = useState(true);
