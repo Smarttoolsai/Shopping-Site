@@ -87,6 +87,7 @@ interface AdminProductsTabProps {
   onRefreshAll: () => Promise<void>;
   onPatchLocalProduct: (productId: string, patch: Partial<AdminProduct>) => void;
   onRemoveLocalProduct: (productId: string) => void;
+  onUpsertLocalProduct?: (product: AdminProduct) => void;
   onOpenLivePage: (product: AdminProduct) => void;
   pricingMarginType?: PricingMarginType;
   pricingMarginValue?: number;
@@ -105,6 +106,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
   onRefreshAll,
   onPatchLocalProduct,
   onRemoveLocalProduct,
+  onUpsertLocalProduct,
   onOpenLivePage,
   pricingMarginType = 'percent',
   pricingMarginValue = 30,
@@ -1926,6 +1928,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
           lang={lang}
           onClose={() => setSupplierSearchTargetCat(null)}
           onImported={onRefreshAll}
+          onProductImported={onUpsertLocalProduct}
           onEditProduct={(p) => setEditorState({ mode: 'edit', product: p })}
           showToast={showToast}
         />

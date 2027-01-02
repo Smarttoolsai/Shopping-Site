@@ -235,9 +235,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    const duration = tone === 'error' ? 4200 : 2600;
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
+    }, duration);
   }, []);
 
   const dismissToast = useCallback((id: number) => {

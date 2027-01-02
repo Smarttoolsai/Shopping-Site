@@ -437,6 +437,8 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({
                         <img
                           src={url}
                           alt={`Review attachment ${idx + 1}`}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />

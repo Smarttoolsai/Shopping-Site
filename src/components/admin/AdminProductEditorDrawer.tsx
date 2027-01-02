@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bot,
   ExternalLink,
   Link2,
   Loader2,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ImageUploadButton } from './ImageUploadButton';
+import { ProductEditorAiChat } from './ProductEditorAiChat';
 import { AdminProductSeoFields } from '../AdminProductSeoFields';
 import { isValidCanonicalOverride, validateSeoSlug } from '../../utils/seo';
 import {
@@ -36,8 +38,11 @@ import {
 import {
   DEFAULT_MARGIN_TYPE,
   DEFAULT_MARGIN_VALUE,
+  hasSizeVariant,
+  isSizeRequiredCategory,
   normalizeSeoTags,
 } from '../../utils/aiDraftPricing';
+import type { AssistantProductSnapshot } from '../../types/aiAssistant';
 import type {
   AdminProduct,
   Category,
@@ -47,7 +52,81 @@ import type {
 
 const PRODUCT_TAGS = ['featured', 'bestseller', 'new', 'deal', 'recommended'] as const;
 
-type EditorSection = 'basics' | 'images' | 'details' | 'seo';
+const ADULT_QUICK_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'Free Size'] as const;
+const KIDS_QUICK_SIZES = [
+  '0-6M',
+  '6-12M',
+  '1-2Y',
+  '2-3Y',
+  '3-4Y',
+  '4-5Y',
+  '5-6Y',
+  '6-7Y',
+  '7-8Y',
+  '8-10Y',
+  '10-12Y',
+  '12-14Y',
+] as const;
+
+type EditorSection = 'basics' | 'images' | 'details' | 'seo' | 'ai';
+
+type ErrorTarget = 'basics' | 'images' | 'details' | 'variants' | 'seo';
+
+function detectPublishErrorTarget(err: string): ErrorTarget {
+  const lower = err.toLowerCase();
+  if (lower.includes('size variant') || lower.includes('variant')) return 'variants';
+  if (lower.includes('description')) return 'details';
+  if (lower.includes('image') || lower.includes('url')) return 'images';
+  if (lower.includes('slug') || lower.includes('canonical')) return 'seo';
+  return 'basics';
+}
+
+function localizePublishError(err: string, isBn: boolean): string {
+  if (!isBn) return err;
+  const lower = err.toLowerCase();
+  if (lower.includes('requires at least one size variant')) {
+    return 'এই ক্যাটাগরিতে পণ্য Live করার জন্য অন্তত ১টি সাইজ (Size) যোগ করা জরুরি। নিচের বাটন থেকে এক ক্লিকে আসল সাইজ বেছে নিন।';
+  }
+  if (lower.includes('meaningful product description')) {
+    return 'পাবলিশ করার আগে অন্তত ১০ অক্ষরের পণ্যের বিবরণ লিখুন।';
+  }
+  if (lower.includes('at least 1 valid product image')) {
+    return 'পাবলিশ করার আগে অন্তত ১টি সঠিক পণ্যের ছবি আপলোড বা লিংক করুন।';
+  }
+  if (lower.includes('maximum 6 images')) {
+    return 'একটি পণ্যে সর্বোচ্চ ৬টি ছবি দেওয়া যাবে।';
+  }
+  if (lower.includes('product name must be')) {
+    return 'পণ্যের নাম ২ থেকে ১৮০ অক্ষরের মধ্যে হতে হবে।';
+  }
+  if (lower.includes('selling price must be')) {
+    return 'বিক্রয় মূল্য অবশ্যই ০-এর বেশি হতে হবে।';
+  }
+  if (lower.includes('compare-at')) {
+    return 'আগের মূল্য (Original Price) বিক্রয় মূল্যের চেয়ে কম হতে পারবে না।';
+  }
+  if (lower.includes('stock quantity')) {
+    return 'স্টক সংখ্যা অবশ্যই ০ বা তার বেশি পূর্ণসংখ্যা হতে হবে।';
+  }
+  if (lower.includes('select a product category')) {
+    return 'পাবলিশ করার আগে একটি ক্যাটাগরি নির্বাচন করুন।';
+  }
+  if (lower.includes('all variants must have a label')) {
+    return 'সব ভ্যারিয়েন্টের একটি নাম (Label) দিন।';
+  }
+  if (lower.includes('duplicate sku')) {
+    return 'এই SKU কোডটি অন্য একটি পণ্যে আগেই ব্যবহার করা হয়েছে। নতুন SKU দিন।';
+  }
+  return err;
+}
+
+function makeVariantId(type: 'size' | 'color' | 'edition', label: string, existingIds: Set<string>): string {
+  const base = `${type}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item'}`.slice(0, 44);
+  if (!existingIds.has(base)) return base;
+  let i = 2;
+  while (existingIds.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
 
 type ProductVariantDraft = {
   id: string;
@@ -253,6 +332,12 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
   const [autoCatSuggestion, setAutoCatSuggestion] = useState<AutoCategoryResult | null>(null);
   const [uploadedFileUrl, setUploadedFileUrl] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [customSizeInput, setCustomSizeInput] = useState('');
+  const [sizeGroupTab, setSizeGroupTab] = useState<'adult' | 'kids'>(() => {
+    const combined = `${product?.name || ''} ${product?.categorySlug || ''} ${product?.subcategory || ''}`.toLowerCase();
+    return /\b(kid|kids|boy|girl|baby|child|children|toddler|infant)\b/.test(combined) ? 'kids' : 'adult';
+  });
+  const [undoSnapshot, setUndoSnapshot] = useState<ProductFormState | null>(null);
   const [aiPreview, setAiPreview] = useState<{
     nameEn: string;
     nameBn: string;
@@ -385,6 +470,217 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
   );
 
   const duplicateSkus = findDuplicateSkus(existingProducts);
+  const needsSizeVariant =
+    isSizeRequiredCategory(form.categorySlug, selectedCategory?.name) &&
+    !hasSizeVariant(form.variants);
+
+  const jumpToTarget = (target: ErrorTarget) => {
+    if (target === 'variants') {
+      setSection('details');
+      window.setTimeout(() => {
+        document.getElementById('editor-variants-section')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 60);
+      return;
+    }
+    setSection(target);
+  };
+
+  const toggleQuickSize = (rawLabel: string) => {
+    const label = rawLabel.trim();
+    if (!label) return;
+    setForm((prev) => {
+      const existingIdx = prev.variants.findIndex(
+        (v) => v.type === 'size' && v.label.trim().toLowerCase() === label.toLowerCase()
+      );
+      if (existingIdx !== -1) {
+        return {
+          ...prev,
+          variants: prev.variants.filter((_, i) => i !== existingIdx),
+        };
+      }
+      if (prev.variants.length >= 16) {
+        showToast(
+          isBn ? 'সর্বোচ্চ ১৬টি ভ্যারিয়েন্ট যোগ করা যাবে।' : 'Maximum 16 variants allowed.',
+          'error'
+        );
+        return prev;
+      }
+      const idSet = new Set(prev.variants.map((v) => v.id));
+      const newId = makeVariantId('size', label, idSet);
+      return {
+        ...prev,
+        variants: [
+          ...prev.variants,
+          { id: newId, type: 'size', label, value: label, hex: '' },
+        ],
+      };
+    });
+  };
+
+  const handleAddCustomSize = () => {
+    const raw = customSizeInput.trim();
+    if (!raw) return;
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    setForm((prev) => {
+      const next = [...prev.variants];
+      const idSet = new Set(next.map((v) => v.id));
+      for (const label of parts) {
+        if (next.length >= 16) break;
+        const already = next.some(
+          (v) => v.type === 'size' && v.label.trim().toLowerCase() === label.toLowerCase()
+        );
+        if (already) continue;
+        next.push({
+          id: makeVariantId('size', label, idSet),
+          type: 'size',
+          label: label.slice(0, 40),
+          value: label.slice(0, 40),
+          hex: '',
+        });
+        idSet.add(next[next.length - 1].id);
+      }
+      return { ...prev, variants: next };
+    });
+    setCustomSizeInput('');
+  };
+
+  const currentFocusedSnapshot: AssistantProductSnapshot = {
+    id: form.id || 'new-product-draft',
+    name: form.name.trim(),
+    ...(form.nameBn.trim() ? { nameBn: form.nameBn.trim() } : {}),
+    ...(form.sku.trim() ? { sku: form.sku.trim() } : {}),
+    ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
+    ...(form.brand.trim() ? { brand: form.brand.trim() } : {}),
+    ...(form.subcategory.trim() ? { subcategory: form.subcategory.trim() } : {}),
+    categorySlug: form.categorySlug,
+    categoryName: selectedCategory?.name || form.categorySlug,
+    sellingPrice: Number(form.sellingPrice || 0),
+    ...(form.originalPrice ? { originalPrice: Number(form.originalPrice) } : {}),
+    supplierCost: Number(form.supplierCost || 0),
+    applicableExpenses: Number(form.applicableExpenses || 0),
+    stock: Number(form.stock || 0),
+    description: form.description,
+    ...(form.descriptionBn.trim() ? { descriptionBn: form.descriptionBn.trim() } : {}),
+    images: form.images
+      .filter((i) => i.url.trim())
+      .map((i) => ({ url: i.url.trim(), alt: i.alt.trim() || form.name.trim() })),
+    features: form.features.map((f) => f.trim()).filter(Boolean),
+    specs: form.specs.filter((s) => s.label.trim() && s.value.trim()),
+    variants: form.variants.filter((v) => v.label.trim()),
+    ...(form.deliveryEstimateDhaka.trim()
+      ? { deliveryEstimateDhaka: form.deliveryEstimateDhaka.trim() }
+      : {}),
+    ...(form.deliveryEstimateOutside.trim()
+      ? { deliveryEstimateOutside: form.deliveryEstimateOutside.trim() }
+      : {}),
+    ...(form.returnWindowDays.trim()
+      ? { returnWindowDays: Number(form.returnWindowDays) }
+      : {}),
+    tags: form.tags as PublicProduct['tags'],
+    seoTags: normalizeSeoTags(form.seoTagsText),
+    status: form.isArchived ? 'archived' : form.status,
+    isArchived: form.isArchived,
+    ...(form.seoTitle.trim() ? { seoTitle: form.seoTitle.trim() } : {}),
+    ...(form.seoDescription.trim() ? { seoDescription: form.seoDescription.trim() } : {}),
+    ...(form.canonicalUrlOverride.trim()
+      ? { canonicalUrlOverride: form.canonicalUrlOverride.trim() }
+      : {}),
+    ...(form.primaryImageAlt.trim() ? { primaryImageAlt: form.primaryImageAlt.trim() } : {}),
+    ...(form.videoUrl.trim() ? { videoUrl: form.videoUrl.trim() } : {}),
+    ...(form.videoTitle.trim() ? { videoTitle: form.videoTitle.trim() } : {}),
+    ...(form.externalLinkUrl.trim() ? { externalLinkUrl: form.externalLinkUrl.trim() } : {}),
+    ...(form.externalLinkLabel.trim() ? { externalLinkLabel: form.externalLinkLabel.trim() } : {}),
+    ...(form.supplierSku.trim() ? { supplierSku: form.supplierSku.trim() } : {}),
+    ...(form.supplierSource ? { supplierSource: form.supplierSource } : {}),
+  };
+
+  const applyChatSnapshot = (
+    snap: AssistantProductSnapshot,
+    options?: { saveLive?: boolean }
+  ) => {
+    setUndoSnapshot(form);
+    const nextForm: ProductFormState = {
+      ...form,
+      name: snap.name || form.name,
+      nameBn: snap.nameBn ?? form.nameBn,
+      sku: snap.sku ?? form.sku,
+      slug: snap.slug ?? form.slug,
+      brand: snap.brand ?? form.brand,
+      subcategory: snap.subcategory ?? form.subcategory,
+      categorySlug: snap.categorySlug || form.categorySlug,
+      sellingPrice: snap.sellingPrice > 0 ? String(snap.sellingPrice) : form.sellingPrice,
+      originalPrice:
+        typeof snap.originalPrice === 'number' && snap.originalPrice > 0
+          ? String(snap.originalPrice)
+          : snap.originalPrice === undefined
+          ? ''
+          : form.originalPrice,
+      supplierCost:
+        typeof snap.supplierCost === 'number' ? String(snap.supplierCost) : form.supplierCost,
+      applicableExpenses:
+        typeof snap.applicableExpenses === 'number'
+          ? String(snap.applicableExpenses)
+          : form.applicableExpenses,
+      stock: typeof snap.stock === 'number' ? String(snap.stock) : form.stock,
+      description: snap.description ?? form.description,
+      descriptionBn: snap.descriptionBn ?? form.descriptionBn,
+      images:
+        Array.isArray(snap.images) && snap.images.length > 0
+          ? snap.images.slice(0, 6).map((img) => ({
+              url: img.url || '',
+              alt: img.alt || snap.name || form.name,
+            }))
+          : form.images,
+      features: Array.isArray(snap.features) ? [...snap.features] : form.features,
+      specs: Array.isArray(snap.specs)
+        ? snap.specs.map((s) => ({ label: s.label, value: s.value }))
+        : form.specs,
+      variants: Array.isArray(snap.variants)
+        ? snap.variants.map((v, idx) => ({
+            id: v.id || `var-${idx + 1}`,
+            type: v.type === 'size' || v.type === 'edition' ? v.type : 'color',
+            label: v.label,
+            value: v.value || v.label,
+            hex: v.hex || '',
+          }))
+        : form.variants,
+      deliveryEstimateDhaka: snap.deliveryEstimateDhaka ?? form.deliveryEstimateDhaka,
+      deliveryEstimateOutside: snap.deliveryEstimateOutside ?? form.deliveryEstimateOutside,
+      returnWindowDays:
+        typeof snap.returnWindowDays === 'number'
+          ? String(snap.returnWindowDays)
+          : form.returnWindowDays,
+      tags: Array.isArray(snap.tags) ? [...snap.tags] : form.tags,
+      seoTagsText: Array.isArray(snap.seoTags) ? snap.seoTags.join(', ') : form.seoTagsText,
+      seoTitle: snap.seoTitle ?? form.seoTitle,
+      seoDescription: snap.seoDescription ?? form.seoDescription,
+      primaryImageAlt: snap.primaryImageAlt ?? form.primaryImageAlt,
+      canonicalUrlOverride: snap.canonicalUrlOverride ?? form.canonicalUrlOverride,
+      videoUrl: snap.videoUrl ?? form.videoUrl,
+      videoTitle: snap.videoTitle ?? form.videoTitle,
+      externalLinkUrl: snap.externalLinkUrl ?? form.externalLinkUrl,
+      externalLinkLabel: snap.externalLinkLabel ?? form.externalLinkLabel,
+    };
+    setForm(nextForm);
+    setCategoryLockedManually(true);
+    if (options?.saveLive) {
+      void handleSave('active', nextForm);
+      return;
+    }
+    showToast(
+      isBn
+        ? 'AI পরিবর্তনগুলো ফর্মে বসানো হয়েছে। দেখে সেভ বা Live করুন।'
+        : 'AI updates applied to form. Review and save or publish live.',
+      'success'
+    );
+  };
 
   const handleGenerateAiDraft = async () => {
     setAiBusy(true);
@@ -576,9 +872,15 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
         }
       );
       if (!check.canPublish) {
+        const firstErr = check.blockingErrors[0] || '';
+        const target = firstErr ? detectPublishErrorTarget(firstErr) : 'basics';
+        jumpToTarget(target);
         showToast(
-          check.blockingErrors[0] ||
-            (isBn ? 'পাবলিশ করার আগে প্রয়োজনীয় তথ্য পূরণ করুন বা ড্রাফট হিসেবে সেভ করুন।' : 'Resolve publish errors or Save as Draft.'),
+          firstErr
+            ? localizePublishError(firstErr, isBn)
+            : isBn
+            ? 'পাবলিশ করার আগে প্রয়োজনীয় তথ্য পূরণ করুন বা ড্রাফট হিসেবে সেভ করুন।'
+            : 'Resolve publish errors or Save as Draft.',
           'error'
         );
         return;
@@ -674,7 +976,10 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
     }
   };
 
-  const sections: Array<{ id: EditorSection; label: string }> = [
+  const hasDetailsBadge =
+    needsSizeVariant || form.description.trim().length < 10;
+
+  const sections: Array<{ id: EditorSection; label: string; badge?: 'warn' | 'ai' }> = [
     { id: 'basics', label: isBn ? 'মূল তথ্য ও দাম' : 'Basics & Price' },
     {
       id: 'images',
@@ -682,8 +987,17 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
         ? `ছবি, ভিডিও ও লিংক (${form.images.filter((i) => i.url.trim()).length}/6${form.videoUrl.trim() ? ' +🎬' : ''})`
         : `Media & Links (${form.images.filter((i) => i.url.trim()).length}/6${form.videoUrl.trim() ? ' +Video' : ''})`,
     },
-    { id: 'details', label: isBn ? 'বিবরণ ও ভ্যারিয়েন্ট' : 'Details & Variants' },
+    {
+      id: 'details',
+      label: isBn ? 'বিবরণ ও ভ্যারিয়েন্ট' : 'Details & Variants',
+      badge: hasDetailsBadge ? 'warn' : undefined,
+    },
     { id: 'seo', label: isBn ? 'SEO ও ট্যাগ' : 'SEO & Tags' },
+    {
+      id: 'ai',
+      label: isBn ? 'AI চ্যাট' : 'AI Chat',
+      badge: 'ai',
+    },
   ];
 
   const title =
@@ -715,6 +1029,15 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSection('ai')}
+              className="h-8 px-2.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-bold text-[#0B5FD7] inline-flex items-center gap-1 cursor-pointer"
+              title={isBn ? 'AI চ্যাট খুলুন' : 'Open AI Chat'}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isBn ? 'AI চ্যাট' : 'AI Chat'}</span>
+            </button>
             {mode === 'edit' && product && onOpenLivePage && (
               <button
                 type="button"
@@ -744,20 +1067,174 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
               key={s.id}
               type="button"
               onClick={() => setSection(s.id)}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                 section === s.id
-                  ? 'bg-[#0F172A] text-white'
+                  ? s.id === 'ai'
+                    ? 'bg-[#0B5FD7] text-white'
+                    : 'bg-[#0F172A] text-white'
+                  : s.id === 'ai'
+                  ? 'bg-blue-50 text-[#0B5FD7] border border-blue-200 hover:bg-blue-100'
                   : 'text-slate-600 hover:bg-slate-200/70'
               }`}
             >
-              {s.label}
+              {s.id === 'ai' && <Bot className="w-3.5 h-3.5" />}
+              <span>{s.label}</span>
+              {s.badge === 'warn' && (
+                <span
+                  className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
+                  aria-label={isBn ? 'তথ্য বাকি আছে' : 'Action needed'}
+                />
+              )}
             </button>
           ))}
         </div>
 
         {/* Form Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* Actionable Top Alert Banner when Live requirements are missing */}
+          {publishCheck.blockingErrors.length > 0 && section !== 'ai' && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1 min-w-0">
+                    <p className="font-bold text-amber-950">
+                      {isBn
+                        ? `Live / আপডেট করতে ${publishCheck.blockingErrors.length}টি তথ্য বাকি আছে:`
+                        : `${publishCheck.blockingErrors.length} item(s) needed to publish live:`}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {publishCheck.blockingErrors.map((err, i) => {
+                        const target = detectPublishErrorTarget(err);
+                        const actionLabel =
+                          target === 'variants'
+                            ? isBn ? 'সাইজ যোগ করুন →' : 'Add size →'
+                            : target === 'details'
+                            ? isBn ? 'বিবরণ লিখুন →' : 'Edit description →'
+                            : target === 'images'
+                            ? isBn ? 'ছবি দিন →' : 'Add image →'
+                            : target === 'seo'
+                            ? isBn ? 'SEO ঠিক করুন →' : 'Fix SEO →'
+                            : isBn ? 'মূল তথ্য →' : 'Fix basics →';
+                        return (
+                          <li key={i} className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-amber-900 font-medium">
+                              · {localizePublishError(err, isBn)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => jumpToTarget(target)}
+                              className="h-6 px-2.5 rounded-md bg-white border border-amber-300 hover:bg-amber-100 text-[11px] font-bold text-amber-950 whitespace-nowrap cursor-pointer"
+                            >
+                              {actionLabel}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* Inline one-tap quick size fix right inside the banner so user doesn't have to hunt */}
+              {needsSizeVariant && (
+                <div className="pt-2 border-t border-amber-200/80 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-amber-950">
+                      {isBn
+                        ? 'এখান থেকেই দ্রুত সাইজ বেছে নিন (ট্যাপ করলেই যোগ হবে):'
+                        : 'Quick-add real size right here:'}
+                    </span>
+                    <div className="inline-flex rounded-lg border border-amber-300 bg-white overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setSizeGroupTab('adult')}
+                        className={`px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                          sizeGroupTab === 'adult'
+                            ? 'bg-amber-600 text-white'
+                            : 'text-amber-900 hover:bg-amber-50'
+                        }`}
+                      >
+                        {isBn ? 'বড়দের' : 'Adult'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSizeGroupTab('kids')}
+                        className={`px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                          sizeGroupTab === 'kids'
+                            ? 'bg-amber-600 text-white'
+                            : 'text-amber-900 hover:bg-amber-50'
+                        }`}
+                      >
+                        {isBn ? 'বাচ্চাদের (বয়স)' : 'Kids (Age)'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(sizeGroupTab === 'kids' ? KIDS_QUICK_SIZES : ADULT_QUICK_SIZES).map((sz) => {
+                      const active = form.variants.some(
+                        (v) => v.type === 'size' && v.label.trim().toLowerCase() === sz.toLowerCase()
+                      );
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => toggleQuickSize(sz)}
+                          className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#0B5FD7] text-white border-[#0B5FD7]'
+                              : 'bg-white text-slate-800 border-amber-300 hover:bg-amber-100'
+                          }`}
+                        >
+                          {active ? `✓ ${sz}` : `+ ${sz}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSection('ai')}
+                  className="h-7 px-2.5 rounded-lg bg-[#0B5FD7] hover:bg-[#084BB0] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{isBn ? 'AI চ্যাটে বলুন ঠিক করে দিতে' : 'Ask AI Chat to help'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Embedded Per-Product AI Chat */}
+          {section === 'ai' && (
+            <ProductEditorAiChat
+              focusedProduct={currentFocusedSnapshot}
+              blockingErrors={publishCheck.blockingErrors}
+              needsSizeVariant={needsSizeVariant}
+              categories={categories}
+              existingProducts={existingProducts}
+              margin={{ type: pricingMarginType, value: pricingMarginValue }}
+              lang={lang}
+              busy={busy}
+              canUndo={undoSnapshot !== null}
+              onUndo={() => {
+                if (!undoSnapshot) return;
+                setForm(undoSnapshot);
+                setUndoSnapshot(null);
+                showToast(
+                  isBn ? 'পূর্বের অবস্থায় ফিরিয়ে নেওয়া হয়েছে।' : 'Reverted to previous form values.',
+                  'info'
+                );
+              }}
+              onApplySnapshot={applyChatSnapshot}
+              showToast={showToast}
+            />
+          )}
+
           {/* Live Profit Summary Strip */}
+          {section !== 'ai' && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
             <div>
               <span className="text-slate-500 block">{isBn ? 'বিক্রয় মূল্য' : 'Selling'}</span>
@@ -803,8 +1280,9 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
               </span>
             </div>
           </div>
+          )}
 
-          {profitPreview.estimatedProfitPaisa !== null && profitPreview.estimatedProfitPaisa < 0 && (
+          {section !== 'ai' && profitPreview.estimatedProfitPaisa !== null && profitPreview.estimatedProfitPaisa < 0 && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-red-800">
               <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
               <p className="font-semibold">
@@ -816,6 +1294,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
           )}
 
           {/* AI Draft Generator Bar & Editable Preview */}
+          {section !== 'ai' && (
           <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs">
@@ -1033,6 +1512,7 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
               </div>
             )}
           </div>
+          )}
 
           {section === 'basics' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -1830,33 +2310,144 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
                 />
               </div>
 
-              {/* Variants */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-slate-900">
-                    {isBn ? `ভ্যারিয়েন্ট (${form.variants.length}/16)` : `Variants (${form.variants.length}/16)`}
-                  </p>
+              {/* Variants (Sizes & Colors) */}
+              <div
+                id="editor-variants-section"
+                className={`rounded-xl border p-4 space-y-3 transition-colors ${
+                  needsSizeVariant
+                    ? 'border-amber-300 bg-amber-50/70'
+                    : 'border-slate-200 bg-slate-50'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-bold text-slate-900">
+                      {isBn
+                        ? `ভ্যারিয়েন্ট — সাইজ ও কালার (${form.variants.length}/16)`
+                        : `Variants — Sizes & Colors (${form.variants.length}/16)`}
+                    </p>
+                    {needsSizeVariant && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[10px] font-bold">
+                        {isBn ? 'সাইজ প্রয়োজন' : 'Size required'}
+                      </span>
+                    )}
+                  </div>
                   {form.variants.length < 16 && (
                     <button
                       type="button"
                       onClick={() =>
-                        setForm((p) => ({
-                          ...p,
-                          variants: [
-                            ...p.variants,
-                            { id: `var-${Date.now()}`, type: 'size', label: '', value: '', hex: '' },
-                          ],
-                        }))
+                        setForm((p) => {
+                          const idSet = new Set(p.variants.map((v) => v.id));
+                          return {
+                            ...p,
+                            variants: [
+                              ...p.variants,
+                              {
+                                id: makeVariantId('size', `opt-${Date.now().toString().slice(-4)}`, idSet),
+                                type: 'size',
+                                label: '',
+                                value: '',
+                                hex: '',
+                              },
+                            ],
+                          };
+                        })
                       }
                       className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
-                      <span>{isBn ? 'যোগ করুন' : 'Add'}</span>
+                      <span>{isBn ? 'নতুন সারি' : 'Add row'}</span>
                     </button>
                   )}
                 </div>
+
+                {/* One-tap Quick Size Picker */}
+                <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-800">
+                      {isBn
+                        ? 'দ্রুত সাইজ যোগ করুন (ট্যাপ করে সিলেক্ট করুন):'
+                        : 'Quick-add sizes (tap to toggle):'}
+                    </span>
+                    <div className="inline-flex rounded-lg border border-slate-300 bg-slate-50 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setSizeGroupTab('adult')}
+                        className={`px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
+                          sizeGroupTab === 'adult'
+                            ? 'bg-[#0F172A] text-white'
+                            : 'text-slate-700 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        {isBn ? 'বড়দের' : 'Adult'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSizeGroupTab('kids')}
+                        className={`px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
+                          sizeGroupTab === 'kids'
+                            ? 'bg-[#0F172A] text-white'
+                            : 'text-slate-700 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        {isBn ? 'বাচ্চাদের (বয়স)' : 'Kids (Age)'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(sizeGroupTab === 'kids' ? KIDS_QUICK_SIZES : ADULT_QUICK_SIZES).map((sz) => {
+                      const active = form.variants.some(
+                        (v) => v.type === 'size' && v.label.trim().toLowerCase() === sz.toLowerCase()
+                      );
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => toggleQuickSize(sz)}
+                          className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#0B5FD7] text-white border-[#0B5FD7]'
+                              : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-blue-50 hover:border-blue-300'
+                          }`}
+                        >
+                          {active ? `✓ ${sz}` : `+ ${sz}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-1.5 pt-1">
+                    <input
+                      value={customSizeInput}
+                      onChange={(e) => setCustomSizeInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomSize();
+                        }
+                      }}
+                      placeholder={
+                        isBn
+                          ? 'কাস্টম সাইজ (কমা দিয়ে): 38, 40, 42 বা 5-6 Years'
+                          : 'Custom size(s), comma-separated: 38, 40, 42'
+                      }
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs focus:border-[#0B5FD7] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomSize}
+                      className="h-8 px-3 rounded-lg bg-[#0B5FD7] hover:bg-[#084BB0] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      {isBn ? 'যোগ করুন' : 'Add'}
+                    </button>
+                  </div>
+                </div>
+
                 {form.variants.length === 0 ? (
-                  <p className="text-xs text-slate-500">{isBn ? 'সাইজ বা কালার অপশন যোগ করতে ক্লিক করুন।' : 'No variants added yet.'}</p>
+                  <p className="text-xs text-slate-600">
+                    {isBn
+                      ? 'এখনো কোনো সাইজ বা কালার যোগ করা হয়নি। উপরের বাটন থেকে বেছে নিন।'
+                      : 'No variants added yet. Tap a quick size above or add a row.'}
+                  </p>
                 ) : (
                   form.variants.map((v, idx) => (
                     <div key={v.id} className="grid grid-cols-12 gap-2 items-center">
@@ -2106,16 +2697,19 @@ export const AdminProductEditorDrawer: React.FC<AdminProductEditorDrawerProps> =
             </div>
           )}
 
-          {/* Readiness Checklist */}
-          {(publishCheck.blockingErrors.length > 0 ||
-            publishCheck.warnings.length > 0 ||
-            duplicateSkus.size > 0) && (
+          {/* Readiness Checklist (bottom summary) */}
+          {section !== 'ai' &&
+            (publishCheck.blockingErrors.length > 0 ||
+              publishCheck.warnings.length > 0 ||
+              duplicateSkus.size > 0) && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs space-y-1">
               <p className="font-bold text-amber-900">
                 {isBn ? 'পাবলিশ চেকলিস্ট' : 'Publish Readiness Checklist'}
               </p>
               {publishCheck.blockingErrors.map((err, i) => (
-                <p key={`err-${i}`} className="text-red-700 font-medium">· {err}</p>
+                <p key={`err-${i}`} className="text-red-700 font-medium">
+                  · {localizePublishError(err, isBn)}
+                </p>
               ))}
               {publishCheck.warnings.map((w, i) => (
                 <p key={`warn-${i}`} className="text-amber-800">· {w}</p>

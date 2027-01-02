@@ -1350,6 +1350,8 @@ export const AdminMerchandisingTab: React.FC<AdminMerchandisingTabProps> = ({
                     <img
                       src={bnr.desktopImageUrl}
                       alt={bnr.altText}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   )}

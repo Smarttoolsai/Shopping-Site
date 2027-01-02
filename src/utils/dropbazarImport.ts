@@ -173,6 +173,86 @@ export function buildDescriptionSnippet(raw?: string | null, maxLen = 110): stri
 }
 
 /**
+ * Strips common supplier SKU prefixes (e.g. "DB-5055" -> "5055") so external IDs
+ * match consistently across product docs, SKUs, and supplier mapping records.
+ */
+export function normalizeExternalSupplierId(raw?: string | number | null): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  const stripped = s.replace(/^db[-\s_]+/i, '').replace(/^#/, '').trim();
+  return stripped || s;
+}
+
+/**
+ * Builds an O(M + P) index of already-imported products for a given supplier
+ * across ALL local statuses (active/live, draft, saved, inactive, out_of_stock,
+ * archived / isArchived). Reusable for DropbazarBD and future suppliers.
+ */
+export function buildSupplierLocalProductIndex(
+  products: AdminProduct[],
+  mappings: Array<{
+    localProductId: string;
+    primarySupplierId: string;
+    externalProductId?: string;
+    externalSku?: string;
+  }> = [],
+  supplierId = 'dropbazarbd',
+  extraByExternalId?: Record<string, AdminProduct>
+): {
+  byExternalId: Map<string, AdminProduct>;
+  importedIds: Set<string>;
+} {
+  const productsById = new Map<string, AdminProduct>();
+  const byExternalId = new Map<string, AdminProduct>();
+  const importedIds = new Set<string>();
+
+  const registerId = (rawId?: string | number | null, product?: AdminProduct) => {
+    const clean = String(rawId ?? '').trim();
+    if (!clean) return;
+    importedIds.add(clean);
+    const normalized = normalizeExternalSupplierId(clean);
+    if (normalized) importedIds.add(normalized);
+    if (product) {
+      byExternalId.set(clean, product);
+      if (normalized) byExternalId.set(normalized, product);
+    }
+  };
+
+  for (const p of products) {
+    productsById.set(p.id, p);
+
+    if (p.supplierSource === supplierId && p.supplierSku) {
+      registerId(p.supplierSku, p);
+    }
+
+    if (supplierId === 'dropbazarbd') {
+      if (p.id.startsWith('db-')) {
+        registerId(p.id.slice(3), p);
+      }
+      if (typeof p.sku === 'string') {
+        const skuMatch = p.sku.trim().match(/^db[-\s_]?(\d+)$/i);
+        if (skuMatch) registerId(skuMatch[1], p);
+      }
+    }
+  }
+
+  for (const m of mappings) {
+    if (m.primarySupplierId !== supplierId) continue;
+    const linked = productsById.get(m.localProductId);
+    if (m.externalProductId) registerId(m.externalProductId, linked);
+    if (m.externalSku) registerId(m.externalSku, linked);
+  }
+
+  if (extraByExternalId) {
+    for (const [extId, prod] of Object.entries(extraByExternalId)) {
+      registerId(extId, prod);
+    }
+  }
+
+  return { byExternalId, importedIds };
+}
+
+/**
  * Builds an AdminProduct draft from a DropbazarBD API product.
  * If `targetCategorySlug` is explicitly provided (not empty / '__auto__'),
  * the product is assigned directly to that store category; otherwise Smart

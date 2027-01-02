@@ -505,6 +505,18 @@ export const AdminDashboardPage: React.FC = () => {
     setProducts((prev) => prev.filter((item) => item.id !== productId));
   }, []);
 
+  const handleUpsertLocalProduct = useCallback((product: AdminProduct) => {
+    setProducts((prev) => {
+      const idx = prev.findIndex((item) => item.id === product.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], ...product };
+        return next;
+      }
+      return [product, ...prev];
+    });
+  }, []);
+
   const handleQuickStock = async (p: AdminProduct, nextStock: number) => {
     if (nextStock < 0) return;
     try {
@@ -1022,6 +1034,58 @@ export const AdminDashboardPage: React.FC = () => {
         c.mobile.includes(q)
     );
   }, [customers, custSearch]);
+
+  const customerOrderStats = useMemo(() => {
+    const byOwner = new Map<string, { ids: Set<string>; spent: number }>();
+    const byMobile = new Map<string, { ids: Set<string>; spent: number }>();
+    const touch = (map: Map<string, { ids: Set<string>; spent: number }>, key: string, orderId: string, amount: number) => {
+      let bucket = map.get(key);
+      if (!bucket) {
+        bucket = { ids: new Set<string>(), spent: 0 };
+        map.set(key, bucket);
+      }
+      if (!bucket.ids.has(orderId)) {
+        bucket.ids.add(orderId);
+        bucket.spent += amount;
+      }
+    };
+    for (const o of orders) {
+      const amount = o.status !== 'Cancelled' && o.status !== 'Returned' ? o.total || 0 : 0;
+      if (o.ownerId) touch(byOwner, o.ownerId, o.id, amount);
+      if (o.mobile) touch(byMobile, o.mobile, o.id, amount);
+    }
+    const result = new Map<string, { orderCount: number; totalSpent: number }>();
+    for (const c of customers) {
+      const seen = new Set<string>();
+      let spent = 0;
+      const ob = byOwner.get(c.id);
+      if (ob) {
+        for (const id of ob.ids) seen.add(id);
+        spent += ob.spent;
+      }
+      const mb = c.mobile ? byMobile.get(c.mobile) : undefined;
+      if (mb) {
+        let overlap = false;
+        for (const id of mb.ids) {
+          if (seen.has(id)) overlap = true;
+          else seen.add(id);
+        }
+        if (!overlap) {
+          spent += mb.spent;
+        } else {
+          // Exact dedup when same customer matches by both ownerId and mobile
+          spent = 0;
+          for (const o of orders) {
+            if (seen.has(o.id) && o.status !== 'Cancelled' && o.status !== 'Returned') {
+              spent += o.total || 0;
+            }
+          }
+        }
+      }
+      result.set(c.id, { orderCount: seen.size, totalSpent: spent });
+    }
+    return result;
+  }, [customers, orders]);
 
   // ---------------------------------------------------------------------------
   // AUTH & ALLOWLIST GATE
@@ -1780,6 +1844,7 @@ export const AdminDashboardPage: React.FC = () => {
               onRefreshAll={syncAll}
               onPatchLocalProduct={handlePatchLocalProduct}
               onRemoveLocalProduct={handleRemoveLocalProduct}
+              onUpsertLocalProduct={handleUpsertLocalProduct}
               onOpenLivePage={(p) => navigate(`/product/${encodeURIComponent(p.slug || p.id)}`)}
               pricingMarginType={settingsForm.pricingMarginType === 'fixed' ? 'fixed' : 'percent'}
               pricingMarginValue={
@@ -2563,15 +2628,8 @@ export const AdminDashboardPage: React.FC = () => {
                       onClick={() => {
                         const header = ['Name', 'Email', 'Mobile', 'Orders', 'Total Spent (BDT)'];
                         const rows = filteredCustomers.map((c) => {
-                          const spent = orders
-                            .filter(
-                              (o) =>
-                                o.status !== 'Cancelled' &&
-                                o.status !== 'Returned' &&
-                                (o.ownerId === c.id || (c.mobile && o.mobile === c.mobile))
-                            )
-                            .reduce((s, o) => s + (o.total || 0), 0);
-                          return [c.fullName, c.email, c.mobile || '', c.orderCount, Math.round(spent)];
+                          const stat = customerOrderStats.get(c.id);
+                          return [c.fullName, c.email, c.mobile || '', stat?.orderCount || c.orderCount, Math.round(stat?.totalSpent || 0)];
                         });
                         const csv = [header, ...rows]
                           .map((r) => r.map((cell) => escapeCsvCell(cell)).join(','))
@@ -2603,14 +2661,9 @@ export const AdminDashboardPage: React.FC = () => {
               ) : (
                 <div className="divide-y divide-[#F1F5F9]">
                   {filteredCustomers.map((c) => {
-                    const custOrders = orders.filter(
-                      (o) =>
-                        o.ownerId === c.id ||
-                        (Boolean(c.mobile) && o.mobile === c.mobile)
-                    );
-                    const totalSpent = custOrders
-                      .filter((o) => o.status !== 'Cancelled' && o.status !== 'Returned')
-                      .reduce((s, o) => s + (o.total || 0), 0);
+                    const stat = customerOrderStats.get(c.id);
+                    const totalSpent = stat?.totalSpent || 0;
+                    const count = stat?.orderCount || c.orderCount;
                     return (
                       <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
                         <div>
@@ -2631,8 +2684,8 @@ export const AdminDashboardPage: React.FC = () => {
                             className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] font-semibold text-[#1D4ED8]"
                           >
                             {lang === 'bn'
-                              ? `${custOrders.length || c.orderCount}টি অর্ডার`
-                              : `${custOrders.length || c.orderCount} order(s)`}
+                              ? `${count}টি অর্ডার`
+                              : `${count} order(s)`}
                           </button>
                         </div>
                       </div>
@@ -2776,6 +2829,7 @@ export const AdminDashboardPage: React.FC = () => {
               categories={adminMergedCategories}
               lang={lang}
               showToast={showToast}
+              onProductImported={handleUpsertLocalProduct}
               onProductsChanged={() => void syncAll()}
               onOpenProductEditor={(productId) => {
                 setProductsIntent({ type: 'edit', productId });

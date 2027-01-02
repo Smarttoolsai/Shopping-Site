@@ -236,6 +236,8 @@ export async function sendAiAssistantMessage(params: {
   margin: { type: PricingMarginType; value: number };
   routingStrategy?: AiRoutingStrategy;
   preferredProvider?: AiProviderId;
+  focusedProduct?: AssistantProductSnapshot;
+  focusedProductIssues?: string[];
 }): Promise<{ reply: string; bundle: AssistantActionBundle; meta?: AiRoutingDecisionMeta }> {
   const token = await getAdminToken();
   const res = await fetch('/api/admin/ai-assistant', {
@@ -253,6 +255,10 @@ export async function sendAiAssistantMessage(params: {
       margin: params.margin,
       routingStrategy: params.routingStrategy || 'auto',
       ...(params.preferredProvider ? { preferredProvider: params.preferredProvider } : {}),
+      ...(params.focusedProduct ? { focusedProduct: params.focusedProduct } : {}),
+      ...(params.focusedProductIssues && params.focusedProductIssues.length > 0
+        ? { focusedProductIssues: params.focusedProductIssues.slice(0, 12) }
+        : {}),
     }),
   });
 
@@ -276,6 +282,31 @@ export async function sendAiAssistantMessage(params: {
     bundle: json.bundle,
     meta: json.meta,
   };
+}
+
+export async function sendProductEditorAiMessage(params: {
+  message: string;
+  history: AssistantConversationTurn[];
+  categories: Category[];
+  focusedProduct: AssistantProductSnapshot;
+  focusedProductIssues?: string[];
+  existingProducts: AdminProduct[];
+  margin: { type: PricingMarginType; value: number };
+  routingStrategy?: AiRoutingStrategy;
+  preferredProvider?: AiProviderId;
+}): Promise<{ reply: string; bundle: AssistantActionBundle; meta?: AiRoutingDecisionMeta }> {
+  return sendAiAssistantMessage({
+    message: params.message,
+    history: params.history,
+    categories: params.categories,
+    products: params.existingProducts.filter((p) => p.id !== params.focusedProduct.id).slice(0, 200),
+    salesSummary: { byProductId: {}, byCategorySlug: {} },
+    margin: params.margin,
+    routingStrategy: params.routingStrategy,
+    preferredProvider: params.preferredProvider,
+    focusedProduct: params.focusedProduct,
+    focusedProductIssues: params.focusedProductIssues,
+  });
 }
 
 export async function prepareSupplierImportsViaAssistant(params: {

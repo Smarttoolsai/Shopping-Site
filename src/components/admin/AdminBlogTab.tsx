@@ -341,6 +341,8 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({
                     <img
                       src={post.coverImageUrl}
                       alt={post.title}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />

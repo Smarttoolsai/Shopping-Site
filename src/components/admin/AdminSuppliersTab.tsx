@@ -42,6 +42,7 @@ interface AdminSuppliersTabProps {
   lang: 'en' | 'bn';
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onProductsChanged?: () => void;
+  onProductImported?: (product: AdminProduct) => void;
   onOpenProductEditor?: (productId: string) => void;
   onOpenArchivedProducts?: () => void;
 }
@@ -81,6 +82,7 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
   lang,
   showToast,
   onProductsChanged,
+  onProductImported,
   onOpenProductEditor,
   onOpenArchivedProducts,
 }) => {
@@ -474,6 +476,15 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
             lang={lang}
             showToast={showToast}
             onDataChanged={() => void loadData()}
+            onMappingSaved={(saved) => {
+              setMappings((prev) => {
+                const exists = prev.some((m) => m.localProductId === saved.localProductId);
+                return exists
+                  ? prev.map((m) => (m.localProductId === saved.localProductId ? saved : m))
+                  : [...prev, saved];
+              });
+            }}
+            onProductImported={onProductImported}
             onProductsChanged={onProductsChanged}
             onOpenProductEditor={onOpenProductEditor}
             onOpenArchivedProducts={onOpenArchivedProducts}

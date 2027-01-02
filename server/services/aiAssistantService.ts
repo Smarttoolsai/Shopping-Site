@@ -1747,6 +1747,37 @@ const ASSISTANT_TOOLS: Array<Record<string, unknown>> = [
             tags: { type: 'array', items: { type: 'string' } },
             seoTags: { type: 'array', items: { type: 'string' } },
             features: { type: 'array', items: { type: 'string' } },
+            deliveryEstimateDhaka: { type: 'string' },
+            deliveryEstimateOutside: { type: 'string' },
+            returnWindowDays: { type: 'number' },
+            specs: {
+              type: 'array',
+              description: 'Full list of product specs [{ label, value }] (max 20). Preserve existing specs unless replacing.',
+              items: {
+                type: 'object',
+                properties: {
+                  label: { type: 'string' },
+                  value: { type: 'string' },
+                },
+                required: ['label', 'value'],
+              },
+            },
+            variants: {
+              type: 'array',
+              description:
+                'Full list of product variants [{ id, type: "size"|"color"|"edition", label, value, hex? }] (max 16). Include existing variants you want to keep so nothing is removed accidentally.',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  type: { type: 'string', enum: ['size', 'color', 'edition'] },
+                  label: { type: 'string' },
+                  value: { type: 'string' },
+                  hex: { type: 'string' },
+                },
+                required: ['type', 'label'],
+              },
+            },
           },
         },
       },
@@ -1806,13 +1837,15 @@ const ASSISTANT_TOOLS: Array<Record<string, unknown>> = [
 
 function buildSystemInstruction(
   categories: AssistantCategorySummary[],
-  margin: AiDraftMarginConfig
+  margin: AiDraftMarginConfig,
+  focusedProduct?: AssistantProductSnapshot | null,
+  focusedProductIssues?: string[]
 ): string {
   const catList = categories
     .map((c) => `- ${c.slug} (${c.name}${c.nameBn ? ` / ${c.nameBn}` : ''}${c.season ? `, season: ${c.season}` : ''})`)
     .join('\n');
 
-  return [
+  const lines = [
     'You are the BazarMart BD Admin Product Assistant.',
     'The admin writes in Bangla, Banglish (Bangla in Latin letters), or English. Always reply clearly in the same language style (Bangla script for Bangla, Banglish/English for Banglish).',
     '',
@@ -1830,7 +1863,57 @@ function buildSystemInstruction(
     '',
     'EXISTING STORE CATEGORIES:',
     catList || '(none provided)',
-  ].join('\n');
+  ];
+
+  if (focusedProduct) {
+    const sizeLabels = focusedProduct.variants
+      .filter((v) => v.type === 'size')
+      .map((v) => v.label)
+      .join(', ');
+    const colorLabels = focusedProduct.variants
+      .filter((v) => v.type === 'color')
+      .map((v) => v.label)
+      .join(', ');
+    const issueBlock =
+      Array.isArray(focusedProductIssues) && focusedProductIssues.length > 0
+        ? focusedProductIssues.map((e) => `  - ${e}`).join('\n')
+        : '  - None (ready to publish live)';
+
+    lines.push(
+      '',
+      'CURRENTLY OPEN PRODUCT IN EDITOR (PRIORITY TARGET):',
+      'The admin is chatting from inside this exact product’s edit drawer. Always use propose_product_edit with this exact productId when the admin asks to change, improve, translate, fill, fix, price, add sizes/colors, write SEO, or polish this product.',
+      'Do NOT overwrite uploaded images unless explicitly requested. When updating variants, include existing variants you want to keep.',
+      'If the admin asks to add SPECIFIC sizes/colors they named (e.g., "S, M, L, XL যোগ করো" or "4-5Y, 5-6Y দাও"), immediately propose the merged variants array via propose_product_edit.',
+      'If a required apparel size is missing and the admin did NOT specify real sizes, do NOT invent sizes — politely ask the admin which real sizes to add (or suggest clicking the quick size buttons in the editor).',
+      `- productId: ${focusedProduct.id}`,
+      `- name: ${focusedProduct.name || '(empty)'}`,
+      `- nameBn: ${focusedProduct.nameBn || '(empty)'}`,
+      `- sku: ${focusedProduct.sku || '(empty)'}`,
+      `- categorySlug: ${focusedProduct.categorySlug} (${focusedProduct.categoryName || ''})`,
+      `- sellingPrice: ${focusedProduct.sellingPrice} BDT`,
+      `- originalPrice: ${focusedProduct.originalPrice ?? '(none)'}`,
+      `- supplierCost: ${focusedProduct.supplierCost} BDT`,
+      `- applicableExpenses: ${focusedProduct.applicableExpenses} BDT`,
+      `- stock: ${focusedProduct.stock}`,
+      `- status: ${focusedProduct.status || 'draft'}`,
+      `- imagesCount: ${focusedProduct.images.length}`,
+      `- sizes: ${sizeLabels || '(none)'}`,
+      `- colors: ${colorLabels || '(none)'}`,
+      `- featuresCount: ${focusedProduct.features.length}`,
+      `- specsCount: ${focusedProduct.specs.length}`,
+      `- description: ${focusedProduct.description ? focusedProduct.description.slice(0, 600) : '(empty)'}`,
+      `- descriptionBn: ${focusedProduct.descriptionBn ? focusedProduct.descriptionBn.slice(0, 400) : '(empty)'}`,
+      `- seoTitle: ${focusedProduct.seoTitle || '(empty)'}`,
+      `- seoDescription: ${focusedProduct.seoDescription || '(empty)'}`,
+      `- tags: ${focusedProduct.tags.join(', ') || '(none)'}`,
+      `- seoTags: ${(focusedProduct.seoTags || []).join(', ') || '(none)'}`,
+      '- Current publish checklist issues:',
+      issueBlock
+    );
+  }
+
+  return lines.join('\n');
 }
 
 const TOOL_DECLARATIONS: ToolDeclaration[] = ASSISTANT_TOOLS.map((t) => ({
@@ -1943,12 +2026,22 @@ export async function handleAiAssistantRequest(
     };
   }
 
-  const storeProducts = Array.isArray(body.storeProducts)
+  const rawStoreProducts = Array.isArray(body.storeProducts)
     ? body.storeProducts
         .slice(0, MAX_STORE_PRODUCTS_ACCEPTED)
         .map(sanitizeStoreProduct)
         .filter((p): p is AssistantProductSnapshot => p !== null)
     : [];
+  const focusedProduct = body.focusedProduct ? sanitizeStoreProduct(body.focusedProduct) : null;
+  const focusedProductIssues = Array.isArray(body.focusedProductIssues)
+    ? body.focusedProductIssues
+        .map((x) => cleanSingleLine(x, 220))
+        .filter(Boolean)
+        .slice(0, 12)
+    : [];
+  const storeProducts = focusedProduct
+    ? [focusedProduct, ...rawStoreProducts.filter((p) => p.id !== focusedProduct.id)]
+    : rawStoreProducts;
   const salesSummary = sanitizeSalesSummary(body.salesSummary);
   const margin = sanitizeMargin(body.margin);
   const bundle = createEmptyBundle();
@@ -2010,7 +2103,12 @@ export async function handleAiAssistantRequest(
   }
 
   const history = sanitizeConversationHistory(body.history);
-  const systemInstruction = buildSystemInstruction(categories, margin);
+  const systemInstruction = buildSystemInstruction(
+    categories,
+    margin,
+    focusedProduct,
+    focusedProductIssues
+  );
 
   // Build stateless conversation input (store: false)
   const historyPrefix =
