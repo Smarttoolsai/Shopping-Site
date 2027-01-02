@@ -45,6 +45,7 @@ import {
   type AdminAuthReason,
 } from '../utils/firestoreDb';
 import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
+import { mergeBlogPostsWithBuiltIns } from '../config/builtInBlogPosts';
 import type {
   BlogPost,
   CartItem,
@@ -210,7 +211,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [products, setProducts] = useState<PublicProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
-  const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(() => mergeBlogPostsWithBuiltIns([]));
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -296,7 +297,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setProducts(prods);
       setCategories(mergeCategoriesWithCatalog(cats));
       setSettings(resolvedSettings);
-      setBlogPosts(posts);
+      setBlogPosts(mergeBlogPostsWithBuiltIns(posts));
       if (resolvedSettings.showCouponsOnHomepage) {
         const cpns = await fetchHomepageCoupons();
         setCoupons(cpns);
@@ -896,15 +897,19 @@ export interface PageSeoOptions extends Partial<Omit<SeoMetadata, 'title' | 'des
 
 export function usePageSeo(title: string, description: string, options?: PageSeoOptions): void {
   const serializedLd = options?.structuredData ? JSON.stringify(options.structuredData) : '';
+  const serializedProductMeta = options?.productMeta ? JSON.stringify(options.productMeta) : '';
+  const serializedArticleMeta = options?.articleMeta ? JSON.stringify(options.articleMeta) : '';
   const canonicalPath = options?.canonicalPath;
   const canonicalUrl = options?.canonicalUrl;
   const exactTitle = options?.exactTitle;
   const robots = options?.robots;
+  const keywords = options?.keywords;
   const ogType = options?.ogType;
   const ogImage = options?.ogImage;
   const ogImageAlt = options?.ogImageAlt;
   const ogLocale = options?.ogLocale;
   const twitterCard = options?.twitterCard;
+  const twitterImageAlt = options?.twitterImageAlt;
 
   useEffect(() => {
     const origin = resolveSiteOrigin();
@@ -922,11 +927,15 @@ export function usePageSeo(title: string, description: string, options?: PageSeo
       description,
       canonicalUrl: resolvedCanonical,
       robots: robots || 'index, follow',
+      keywords,
       ogType: ogType || 'website',
       ogImage: resolvedOgImage,
       ogImageAlt: ogImageAlt || resolvedTitle,
       ogLocale: ogLocale || 'bn_BD',
       twitterCard: twitterCard || 'summary_large_image',
+      twitterImageAlt: twitterImageAlt || ogImageAlt || resolvedTitle,
+      productMeta: serializedProductMeta ? JSON.parse(serializedProductMeta) : undefined,
+      articleMeta: serializedArticleMeta ? JSON.parse(serializedArticleMeta) : undefined,
       structuredData: serializedLd ? JSON.parse(serializedLd) : undefined,
     });
   }, [
@@ -936,21 +945,29 @@ export function usePageSeo(title: string, description: string, options?: PageSeo
     canonicalPath,
     canonicalUrl,
     robots,
+    keywords,
     ogType,
     ogImage,
     ogImageAlt,
     ogLocale,
     twitterCard,
+    twitterImageAlt,
+    serializedProductMeta,
+    serializedArticleMeta,
     serializedLd,
   ]);
 }
 
 export function useSeoMetadata(meta: SeoMetadata | null): void {
   const serializedLd = meta?.structuredData ? JSON.stringify(meta.structuredData) : '';
+  const serializedProductMeta = meta?.productMeta ? JSON.stringify(meta.productMeta) : '';
+  const serializedArticleMeta = meta?.articleMeta ? JSON.stringify(meta.articleMeta) : '';
   useEffect(() => {
     if (!meta) return;
     applySeoToDocument({
       ...meta,
+      productMeta: serializedProductMeta ? JSON.parse(serializedProductMeta) : undefined,
+      articleMeta: serializedArticleMeta ? JSON.parse(serializedArticleMeta) : undefined,
       structuredData: serializedLd ? JSON.parse(serializedLd) : undefined,
     });
   }, [
@@ -958,11 +975,15 @@ export function useSeoMetadata(meta: SeoMetadata | null): void {
     meta?.description,
     meta?.canonicalUrl,
     meta?.robots,
+    meta?.keywords,
     meta?.ogType,
     meta?.ogImage,
     meta?.ogImageAlt,
     meta?.ogLocale,
     meta?.twitterCard,
+    meta?.twitterImageAlt,
+    serializedProductMeta,
+    serializedArticleMeta,
     serializedLd,
   ]);
 }

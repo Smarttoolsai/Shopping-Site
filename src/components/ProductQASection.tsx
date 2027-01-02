@@ -135,8 +135,8 @@ export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) =
       {rulesPending && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           {isBn
-            ? 'Q&A ফিচারটি সক্রিয় করতে সর্বশেষ Firestore Rules Firebase Console-এ পাবলিশ করুন।'
-            : 'Publish the latest Firestore Rules in Firebase Console to activate Product Q&A.'}
+            ? 'প্রশ্ন ও উত্তর (Q&A) সেবাটি সাময়িকভাবে হালনাগাদ হচ্ছে। দ্রুত জানার জন্য WhatsApp বা কল করে সরাসরি যোগাযোগ করুন।'
+            : 'Product Q&A is temporarily unavailable. For quick answers, please reach out via WhatsApp or phone.'}
         </div>
       )}
 
@@ -193,7 +193,7 @@ export const ProductQASection: React.FC<ProductQASectionProps> = ({ product }) =
         </div>
         <p className="text-[11px] text-[#64748B]">
           {isBn
-            ? 'ব্যক্তিগত ফোন নম্বর বা ইমেইল লিখবেন না। অ্যাডমিন উত্তর দেওয়ার পর প্রশ্নটি এখানে দেখানো হবে।'
+            ? 'ব্যক্তিগত ফোন নম্বর বা ইমেইল লিখবেন না। আমাদের টিম উত্তর দেওয়ার পর প্রশ্নটি এখানে দেখানো হবে।'
             : 'Please avoid sharing personal phone numbers or emails. Questions appear after our team answers.'}
         </p>
       </form>

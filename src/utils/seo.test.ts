@@ -5,7 +5,9 @@ import path from 'node:path';
 import {
   buildCanonicalUrl,
   buildCategorySeo,
+  buildFaqSchema,
   buildHomepageSeo,
+  buildOrganizationSchema,
   buildProductSchema,
   buildProductSeo,
   buildSitemapEntries,
@@ -78,6 +80,18 @@ describe('SEO Domain, Homepage & Canonical Helpers', () => {
     assert.equal(Array.isArray(schemas), true);
     assert.equal(schemas[0]['@type'], 'Organization');
     assert.equal(schemas[1]['@type'], 'WebSite');
+    const org = buildOrganizationSchema();
+    const sameAs = org.sameAs as string[];
+    assert.equal(Array.isArray(sameAs) && sameAs.length >= 4, true);
+    assert.equal(Array.isArray(org.contactPoint) && org.contactPoint.length > 0, true);
+    assert.ok(org.areaServed);
+    const faq = buildFaqSchema([
+      { question: 'How do I pay?', answer: 'Full Cash on Delivery.' },
+      { question: '', answer: 'Ignored' },
+    ]);
+    assert.ok(faq);
+    assert.equal(faq['@type'], 'FAQPage');
+    assert.equal((faq.mainEntity as unknown[]).length, 1);
   });
 
   it('normalizes trailing slashes and strips query/hash from canonical URLs', () => {
@@ -116,6 +130,14 @@ describe('Product & Category SEO + JSON-LD Safety', () => {
     assert.equal(meta.robots, 'index, follow');
     assert.equal(meta.ogType, 'product');
     assert.equal(meta.ogImageAlt, 'Black wireless earbuds in charging case');
+    assert.equal(meta.twitterImageAlt, 'Black wireless earbuds in charging case');
+    assert.deepEqual(meta.productMeta, {
+      priceAmount: 1850,
+      priceCurrency: 'BDT',
+      availability: 'in stock',
+      brand: 'SoundCore',
+      category: 'Electronics',
+    });
 
     const schema = buildProductSchema(product) as Record<string, unknown>;
     assert.equal(schema['@type'], 'Product');
@@ -123,10 +145,14 @@ describe('Product & Category SEO + JSON-LD Safety', () => {
     assert.equal('review' in schema, false);
     assert.equal('supplierCost' in schema, false);
     assert.equal('applicableExpenses' in schema, false);
+    assert.equal(Array.isArray(schema.additionalProperty), true);
     const offers = schema.offers as Record<string, unknown>;
     assert.equal(offers.priceCurrency, 'BDT');
     assert.equal(offers.price, 1850);
     assert.equal(offers.availability, 'https://schema.org/InStock');
+    const retPolicy = offers.hasMerchantReturnPolicy as Record<string, unknown>;
+    assert.equal(retPolicy.merchantReturnDays, 7);
+    assert.equal(retPolicy.applicableCountry, 'BD');
   });
 
   it('marks out-of-stock products as OutOfStock and draft products as noindex', () => {
@@ -279,7 +305,7 @@ describe('Static HTML, robots.txt, sitemap.xml & Unused Asset Cleanup', () => {
 
   it('validates robots.txt disallows private routes and points to production sitemap', () => {
     const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
-    for (const blocked of ['/admin', '/account', '/login', '/checkout', '/cart', '/api/']) {
+    for (const blocked of ['/admin', '/account', '/login', '/checkout', '/cart', '/track-order', '/api/']) {
       assert.equal(robots.includes(`Disallow: ${blocked}`), true, `Missing Disallow: ${blocked}`);
     }
     assert.equal(robots.includes('Sitemap: https://bazarmartbd.com/sitemap.xml'), true);

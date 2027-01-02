@@ -517,7 +517,7 @@ export const Header: React.FC = () => {
                       : 'Delivery rates apply per order.'}
                     {settings.deliveryRatesConfirmed === false && (
                       <span className="block text-[10px] font-semibold text-amber-700 mt-0.5">
-                        {lang === 'bn' ? 'ডেলিভারি চার্জ চূড়ান্ত যাচাই সাপেক্ষে' : 'Rates pending final confirmation'}
+                        {lang === 'bn' ? 'অর্ডার নিশ্চিত করার সময় চূড়ান্ত চার্জ জানানো হবে' : 'Final charge confirmed before dispatch'}
                       </span>
                     )}
                   </p>

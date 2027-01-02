@@ -11,12 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
-import { buildBreadcrumbSchema, buildCanonicalUrl, toAbsoluteUrl } from '../utils/seo';
+import { buildBlogIndexSchema, buildBreadcrumbSchema, buildCanonicalUrl, toAbsoluteUrl } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl } from '../config/siteConfig';
 import { simpleSmartTextMatch } from '../utils/smartSearch';
 import { BLOG_CATEGORIES, type BlogCategory, type BlogPost } from '../types/commerce';
+import { BeginnerGuideArticle } from '../components/BeginnerGuideArticle';
+import { BEGINNER_GUIDE_SLUG } from '../config/builtInBlogPosts';
 
 function formatBlogDate(iso: string, lang: 'en' | 'bn'): string {
   try {
@@ -76,11 +78,19 @@ function renderSafeArticleBody(content: string) {
 const BlogDetailView: React.FC<{ post: BlogPost; related: BlogPost[] }> = ({ post, related }) => {
   const { navigate, showToast } = useStore();
   const { lang, t } = useLanguage();
+  const isBeginnerGuide = post.slug === BEGINNER_GUIDE_SLUG;
   usePageSeo(post.title, post.excerpt || `${post.title} — BazarMart BD`, {
     canonicalPath: `/blog/${post.slug || post.id}`,
     ogType: 'article',
     ogImage: post.coverImageUrl || undefined,
     ogImageAlt: post.title,
+    twitterImageAlt: post.title,
+    articleMeta: {
+      publishedTime: post.createdAt,
+      modifiedTime: post.updatedAt || post.createdAt,
+      author: post.author || 'BazarMart BD',
+      section: post.category,
+    },
     robots: post.published ? 'index, follow' : 'noindex, nofollow',
     structuredData: [
       {
@@ -99,6 +109,23 @@ const BlogDetailView: React.FC<{ post: BlogPost; related: BlogPost[] }> = ({ pos
         mainEntityOfPage: buildCanonicalUrl(`/blog/${post.slug || post.id}`),
         ...(post.coverImageUrl ? { image: [toAbsoluteUrl(post.coverImageUrl)] } : {}),
       },
+      ...(isBeginnerGuide
+        ? [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'HowTo',
+              name: 'How to Order on BazarMart BD (Full Cash on Delivery)',
+              description: post.excerpt,
+              step: [
+                { '@type': 'HowToStep', name: 'Find a product', text: 'Browse 49 categories or search by name and review photos and specs.' },
+                { '@type': 'HowToStep', name: 'Select variant and add to cart', text: 'Choose size, color, or edition and click Add to Cart or Buy Now.' },
+                { '@type': 'HowToStep', name: 'Review cart and apply coupon', text: 'Adjust quantity and apply any active coupon code on the Cart page.' },
+                { '@type': 'HowToStep', name: 'Enter delivery address', text: 'Fill in your name, mobile number, division, district, upazila, and full address.' },
+                { '@type': 'HowToStep', name: 'Confirm Full COD order', text: 'Review the total bill with zero advance required and confirm your order to receive your Order Number and receipt.' },
+              ],
+            },
+          ]
+        : []),
       buildBreadcrumbSchema([
         { name: 'Home', path: '/' },
         { name: 'Blog', path: '/blog' },
@@ -118,7 +145,7 @@ const BlogDetailView: React.FC<{ post: BlogPost; related: BlogPost[] }> = ({ pos
   };
 
   return (
-    <main className="max-w-4xl mx-auto px-4 lg:px-6 py-8 sm:py-10 space-y-8">
+    <main className={`${isBeginnerGuide ? 'max-w-5xl' : 'max-w-4xl'} mx-auto px-4 lg:px-6 py-8 sm:py-10 space-y-8`}>
       <button
         type="button"
         onClick={() => navigate('/blog')}
@@ -167,7 +194,13 @@ const BlogDetailView: React.FC<{ post: BlogPost; related: BlogPost[] }> = ({ pos
             {post.excerpt}
           </p>
 
-          <div className="pt-2 space-y-5">{renderSafeArticleBody(post.content)}</div>
+          {isBeginnerGuide ? (
+            <div className="pt-2">
+              <BeginnerGuideArticle />
+            </div>
+          ) : (
+            <div className="pt-2 space-y-5">{renderSafeArticleBody(post.content)}</div>
+          )}
 
           <div className="pt-6 mt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold text-[#374151]">
@@ -246,6 +279,16 @@ export const BlogPage: React.FC<{ slug?: string }> = ({ slug }) => {
     {
       canonicalPath: '/blog',
       robots: blogPosts.length > 0 ? 'index, follow' : 'noindex, follow',
+      structuredData:
+        blogPosts.length > 0
+          ? [
+              buildBlogIndexSchema(blogPosts),
+              buildBreadcrumbSchema([
+                { name: 'Home', path: '/' },
+                { name: 'Blog', path: '/blog' },
+              ]),
+            ]
+          : undefined,
     }
   );
 

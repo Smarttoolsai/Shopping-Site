@@ -165,6 +165,8 @@ export const Footer: React.FC<{ variant?: FooterVariant }> = ({ variant = 'full'
                   { label: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding', to: '/category/bedding-blankets' },
                   { label: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances', to: '/category/winter-appliances' },
                   { label: lang === 'bn' ? 'অর্গানিক ফুড ও গ্রোসারি' : 'Organic Foods & Grocery', to: '/category/organic-grocery' },
+                  { label: lang === 'bn' ? 'ই-বুকস ও ডিজিটাল বই' : 'eBooks & Digital Books', to: '/category/ebooks-digital-books' },
+                  { label: lang === 'bn' ? 'ডিজিটাল প্রোডাক্টস' : 'Digital Products', to: '/category/digital-products' },
                   { label: t.nav.allCategories, to: '/categories' },
                 ].map((link) => (
                   <li key={link.label}>

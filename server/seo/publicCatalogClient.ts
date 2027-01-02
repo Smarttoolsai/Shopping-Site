@@ -15,6 +15,7 @@ import {
 } from '../../src/utils/merchandising';
 import { isPubliclyVisibleProduct } from '../../src/utils/productValidation';
 import { mergeCategoriesWithCatalog } from '../../src/config/categoryCatalog';
+import { mergeBlogPostsWithBuiltIns } from '../../src/config/builtInBlogPosts';
 
 /**
  * Unauthenticated, zero-privilege public catalog loader using the Firestore REST API.
@@ -599,9 +600,10 @@ export function createFirestorePublicCatalogLoader(options: {
       (cat) => !archivedSlugs.has(cat.slug)
     );
 
-    const blogPosts = blogRows
+    const rawBlogPosts = blogRows
       .map((row) => sanitizePublicBlogPost(row.id, row.data))
       .filter((post): post is BlogPost => Boolean(post));
+    const blogPosts = mergeBlogPostsWithBuiltIns(rawBlogPosts);
 
     const snapshot: PublicCatalogSnapshot = {
       products,

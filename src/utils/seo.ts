@@ -1,6 +1,6 @@
 import type { BlogPost, Category, PublicProduct } from '../types/commerce';
 import type { DealCampaign, PublicCollection, PublicDealCampaign, StoreCollection } from '../types/merchandising';
-import { SITE_CONFIG } from '../config/siteConfig';
+import { getPublicSocialLinks, SITE_CONFIG } from '../config/siteConfig';
 import { isPubliclyVisibleProduct } from './productValidation';
 import {
   isCampaignPubliclyActive,
@@ -22,7 +22,9 @@ export const DEFAULT_CANONICAL_ORIGIN = SITE_CONFIG.domain;
 
 export const HOMEPAGE_SEO_TITLE = 'BazarMart BD | Online Shopping in Bangladesh';
 export const HOMEPAGE_SEO_DESCRIPTION =
-  'Shop quality products online in Bangladesh. Discover electronics, lifestyle essentials and everyday products with convenient Cash on Delivery.';
+  'Shop fashion, makeup, ornaments, mobiles, smart TVs, watches, electronics & home essentials online in Bangladesh with Cash on Delivery across 64 districts.';
+export const HOMEPAGE_SEO_KEYWORDS =
+  'BazarMart BD, online shopping Bangladesh, cash on delivery Bangladesh, fashion BD, makeup cosmetics BD, jewelry ornaments BD, mobiles electronics BD, smart TV watches BD';
 
 export const DEFAULT_OG_IMAGE_PATH = SITE_CONFIG.logoUrl;
 
@@ -61,16 +63,35 @@ export const RESERVED_ROUTE_SLUGS: ReadonlySet<string> = new Set([
   'robots',
 ]);
 
+export interface SeoProductMeta {
+  priceAmount: number;
+  priceCurrency: 'BDT';
+  availability: 'in stock' | 'out of stock';
+  brand?: string;
+  category?: string;
+}
+
+export interface SeoArticleMeta {
+  publishedTime?: string;
+  modifiedTime?: string;
+  author?: string;
+  section?: string;
+}
+
 export interface SeoMetadata {
   title: string;
   description: string;
   canonicalUrl: string;
   robots: string;
+  keywords?: string;
   ogType: 'website' | 'product' | 'article';
   ogImage: string;
   ogImageAlt: string;
   ogLocale: string;
   twitterCard: 'summary_large_image' | 'summary';
+  twitterImageAlt?: string;
+  productMeta?: SeoProductMeta;
+  articleMeta?: SeoArticleMeta;
   structuredData?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
@@ -240,14 +261,22 @@ export function safeJsonLdStringify(data: unknown): string {
 
 export function buildOrganizationSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<string, unknown> {
   const base = resolveSiteOrigin(origin);
+  const socialProfiles = getPublicSocialLinks()
+    .filter((s) => s.id === 'facebook' || s.id === 'instagram' || s.id === 'youtube' || s.id === 'tiktok')
+    .map((s) => s.href);
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: SITE_CONFIG.brandName,
     url: base,
     logo: toAbsoluteUrl(SITE_CONFIG.logoUrl, base),
+    description: HOMEPAGE_SEO_DESCRIPTION,
     telephone: SITE_CONFIG.contact.phoneNumber,
     email: SITE_CONFIG.contact.emailText,
+    areaServed: {
+      '@type': 'Country',
+      name: 'Bangladesh',
+    },
     address: {
       '@type': 'PostalAddress',
       streetAddress: 'Bir Uttam Mir Shawkat Sarak, Tejgaon Link Road, Tejgaon',
@@ -255,7 +284,17 @@ export function buildOrganizationSchema(origin = DEFAULT_CANONICAL_ORIGIN): Reco
       postalCode: '1212',
       addressCountry: 'BD',
     },
-    sameAs: [SITE_CONFIG.contact.facebookUrl],
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        telephone: SITE_CONFIG.contact.phoneNumber,
+        email: SITE_CONFIG.contact.emailText,
+        contactType: 'customer service',
+        areaServed: 'BD',
+        availableLanguage: ['Bengali', 'English'],
+      },
+    ],
+    sameAs: socialProfiles.length > 0 ? socialProfiles : [SITE_CONFIG.contact.facebookUrl],
   };
 }
 
@@ -266,6 +305,7 @@ export function buildWebSiteSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<st
     '@type': 'WebSite',
     name: SITE_CONFIG.brandName,
     url: base,
+    description: HOMEPAGE_SEO_DESCRIPTION,
     inLanguage: ['bn', 'en'],
     potentialAction: {
       '@type': 'SearchAction',
@@ -275,6 +315,97 @@ export function buildWebSiteSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<st
       },
       'query-input': 'required name=search_term_string',
     },
+  };
+}
+
+export function buildFaqSchema(
+  entries: Array<{ question: string; answer: string }>
+): Record<string, unknown> | null {
+  const clean = entries
+    .map((e) => ({
+      question: sanitizeMetaText(e.question),
+      answer: sanitizeMetaText(e.answer),
+    }))
+    .filter((e) => e.question.length > 0 && e.answer.length > 0);
+  if (clean.length === 0) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: clean.map((e) => ({
+      '@type': 'Question',
+      name: e.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: e.answer,
+      },
+    })),
+  };
+}
+
+export function buildAboutPageSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<string, unknown> {
+  const base = resolveSiteOrigin(origin);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'AboutPage',
+    name: `About ${SITE_CONFIG.brandName}`,
+    url: buildCanonicalUrl('/about', base),
+    description:
+      'Learn about BazarMart BD, a transparent online shopping marketplace serving all 64 districts of Bangladesh with Cash on Delivery.',
+    mainEntity: {
+      '@type': 'Organization',
+      name: SITE_CONFIG.brandName,
+      url: base,
+    },
+  };
+}
+
+export function buildContactPageSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<string, unknown> {
+  const base = resolveSiteOrigin(origin);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ContactPage',
+    name: `Contact ${SITE_CONFIG.brandName}`,
+    url: buildCanonicalUrl('/contact', base),
+    description:
+      'Contact BazarMart BD customer care via phone, WhatsApp, or email for order inquiries and support across Bangladesh.',
+    mainEntity: {
+      '@type': 'Organization',
+      name: SITE_CONFIG.brandName,
+      telephone: SITE_CONFIG.contact.phoneNumber,
+      email: SITE_CONFIG.contact.emailText,
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: 'Bir Uttam Mir Shawkat Sarak, Tejgaon Link Road, Tejgaon',
+        addressLocality: 'Dhaka',
+        postalCode: '1212',
+        addressCountry: 'BD',
+      },
+    },
+  };
+}
+
+export function buildBlogIndexSchema(
+  posts: BlogPost[],
+  origin = DEFAULT_CANONICAL_ORIGIN
+): Record<string, unknown> {
+  const base = resolveSiteOrigin(origin);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Blog',
+    name: `${SITE_CONFIG.brandName} Blog & Guides`,
+    url: buildCanonicalUrl('/blog', base),
+    publisher: {
+      '@type': 'Organization',
+      name: SITE_CONFIG.brandName,
+      logo: { '@type': 'ImageObject', url: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, base) },
+    },
+    blogPost: posts.slice(0, 20).map((post) => ({
+      '@type': 'BlogPosting',
+      headline: sanitizeMetaText(post.title),
+      url: buildCanonicalUrl(`/blog/${post.slug || post.id}`, base),
+      datePublished: post.createdAt,
+      dateModified: post.updatedAt || post.createdAt,
+    })),
   };
 }
 
@@ -309,6 +440,31 @@ export function buildProductSchema(
     product.status !== 'out_of_stock' &&
     product.availability !== 'out_of_stock' &&
     Number(product.stock) > 0;
+  const offer: Record<string, unknown> = {
+    '@type': 'Offer',
+    url: canonicalUrl,
+    priceCurrency: 'BDT',
+    price: Number.isFinite(product.sellingPrice) ? Math.round(product.sellingPrice) : 0,
+    availability: isAvailable ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    itemCondition: 'https://schema.org/NewCondition',
+    areaServed: {
+      '@type': 'Country',
+      name: 'Bangladesh',
+    },
+    seller: {
+      '@type': 'Organization',
+      name: SITE_CONFIG.brandName,
+    },
+  };
+  const returnDays = Number(product.returnWindowDays);
+  if (Number.isInteger(returnDays) && returnDays > 0 && returnDays <= 90) {
+    offer.hasMerchantReturnPolicy = {
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: 'BD',
+      returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+      merchantReturnDays: returnDays,
+    };
+  }
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -317,24 +473,23 @@ export function buildProductSchema(
     image: images.length > 0 ? images : [toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin)],
     url: canonicalUrl,
     category: sanitizeMetaText(product.categoryName) || undefined,
-    offers: {
-      '@type': 'Offer',
-      url: canonicalUrl,
-      priceCurrency: 'BDT',
-      price: Number.isFinite(product.sellingPrice) ? Math.round(product.sellingPrice) : 0,
-      availability: isAvailable ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      itemCondition: 'https://schema.org/NewCondition',
-      seller: {
-        '@type': 'Organization',
-        name: SITE_CONFIG.brandName,
-      },
-    },
+    offers: offer,
   };
   if (product.brand && product.brand.trim() && product.brand.trim().toLowerCase() !== 'unbranded') {
     schema.brand = {
       '@type': 'Brand',
       name: sanitizeMetaText(product.brand),
     };
+  }
+  const validSpecs = (product.specs || [])
+    .filter((s) => s && sanitizeMetaText(s.label) && sanitizeMetaText(s.value))
+    .slice(0, 10);
+  if (validSpecs.length > 0) {
+    schema.additionalProperty = validSpecs.map((s) => ({
+      '@type': 'PropertyValue',
+      name: sanitizeMetaText(s.label),
+      value: sanitizeMetaText(s.value),
+    }));
   }
   const ratingAvg = Number(product.ratingAverage || 0);
   const reviewCnt = Number(product.reviewCount || 0);
@@ -383,11 +538,13 @@ export function buildHomepageSeo(origin = DEFAULT_CANONICAL_ORIGIN): SeoMetadata
     description: HOMEPAGE_SEO_DESCRIPTION,
     canonicalUrl: buildCanonicalUrl('/', base),
     robots: 'index, follow',
+    keywords: HOMEPAGE_SEO_KEYWORDS,
     ogType: 'website',
     ogImage: toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, base),
     ogImageAlt: 'BazarMart BD — Online Shopping in Bangladesh',
     ogLocale: 'bn_BD',
     twitterCard: 'summary_large_image',
+    twitterImageAlt: 'BazarMart BD — Online Shopping in Bangladesh',
     structuredData: [buildOrganizationSchema(base), buildWebSiteSchema(base)],
   };
 }
@@ -399,6 +556,10 @@ export function buildProductSeo(product: PublicProduct, origin = DEFAULT_CANONIC
       ? product.canonicalUrlOverride.trim()
       : buildCanonicalUrl(`/product/${product.slug || product.id}`, base);
   const isPublic = isPubliclyVisibleProduct(product);
+  const isAvailable =
+    product.status !== 'out_of_stock' &&
+    product.availability !== 'out_of_stock' &&
+    Number(product.stock) > 0;
   const primaryImage = product.images?.[0];
   const ogImage = toAbsoluteUrl(primaryImage?.url || DEFAULT_OG_IMAGE_PATH, base);
   const ogImageAlt =
@@ -415,17 +576,41 @@ export function buildProductSeo(product: PublicProduct, origin = DEFAULT_CANONIC
     ],
     base
   );
+  const safeBrand =
+    product.brand && product.brand.trim() && product.brand.trim().toLowerCase() !== 'unbranded'
+      ? sanitizeMetaText(product.brand)
+      : undefined;
+  const safeCategory = sanitizeMetaText(product.categoryName) || undefined;
+  const keywordParts = [
+    sanitizeMetaText(product.name),
+    safeCategory,
+    safeBrand,
+    `${sanitizeMetaText(product.name)} price in Bangladesh`,
+    SITE_CONFIG.brandName,
+  ].filter(Boolean) as string[];
 
   return {
     title: formatProductTitle(product),
     description: formatProductDescription(product),
     canonicalUrl,
     robots: isPublic ? 'index, follow' : 'noindex, nofollow',
+    keywords: Array.from(new Set(keywordParts)).join(', '),
     ogType: 'product',
     ogImage,
     ogImageAlt,
     ogLocale: 'bn_BD',
     twitterCard: 'summary_large_image',
+    twitterImageAlt: ogImageAlt,
+    productMeta:
+      Number.isFinite(product.sellingPrice) && product.sellingPrice > 0
+        ? {
+            priceAmount: Math.round(product.sellingPrice),
+            priceCurrency: 'BDT',
+            availability: isAvailable ? 'in stock' : 'out of stock',
+            ...(safeBrand ? { brand: safeBrand } : {}),
+            ...(safeCategory ? { category: safeCategory } : {}),
+          }
+        : undefined,
     structuredData: isPublic ? [buildProductSchema(product, base), breadcrumb] : undefined,
   };
 }
@@ -447,21 +632,24 @@ export function buildCategorySeo(
   const description =
     sanitizeMetaText(category?.seoDescription) ||
     sanitizeMetaText(category?.description, 155) ||
-    `Shop ${name} online at BazarMart BD with Cash on Delivery across Bangladesh.`;
+    `Buy ${name} online in Bangladesh at ${SITE_CONFIG.brandName}. Enjoy verified pricing and Cash on Delivery across all 64 districts.`;
   const canonicalUrl = buildCanonicalUrl(`/category/${category?.slug || categorySlug}`, base);
   const shouldIndex = Boolean(category && !category.isArchived && products.length > 0 && !options.hasActiveFilters);
   const ogImage = toAbsoluteUrl(products[0]?.images?.[0]?.url || DEFAULT_OG_IMAGE_PATH, base);
+  const ogImageAlt = `${name} — ${SITE_CONFIG.brandName}`;
 
   return {
     title,
     description,
     canonicalUrl,
     robots: shouldIndex ? 'index, follow' : 'noindex, follow',
+    keywords: `${name}, ${name} Bangladesh, buy ${name} online BD, cash on delivery, ${SITE_CONFIG.brandName}`,
     ogType: 'website',
     ogImage,
-    ogImageAlt: `${name} — ${SITE_CONFIG.brandName}`,
+    ogImageAlt,
     ogLocale: 'bn_BD',
     twitterCard: 'summary_large_image',
+    twitterImageAlt: ogImageAlt,
     structuredData: shouldIndex
       ? [
           buildBreadcrumbSchema(
@@ -689,53 +877,63 @@ export const STATIC_INDEXABLE_ROUTES: ReadonlyArray<{ path: string; title: strin
   { path: '/', title: HOMEPAGE_SEO_TITLE, description: HOMEPAGE_SEO_DESCRIPTION },
   {
     path: '/categories',
-    title: 'All Categories | BazarMart BD',
-    description: 'Browse all product categories at BazarMart BD — electronics, fashion, beauty, watches, and home essentials with Cash on Delivery.',
+    title: 'All Shopping Categories in Bangladesh | BazarMart BD',
+    description:
+      'Browse all categories at BazarMart BD — fashion, makeup, ornaments, mobiles, smart TVs, electronics, watches, shoes & home essentials with Cash on Delivery.',
   },
   {
     path: '/about',
     title: 'About BazarMart BD | Online Shopping in Bangladesh',
-    description: 'Learn about BazarMart BD, our Bangladesh-focused online marketplace, Cash on Delivery policy, and customer support.',
+    description:
+      'Learn about BazarMart BD, a transparent online shopping marketplace serving all 8 divisions and 64 districts of Bangladesh with Cash on Delivery.',
   },
   {
     path: '/contact',
-    title: 'Contact Us | BazarMart BD',
-    description: 'Get in touch with BazarMart BD customer care via phone, WhatsApp, or email for order inquiries and support.',
+    title: 'Contact Customer Support | BazarMart BD',
+    description:
+      'Reach BazarMart BD customer care via phone, WhatsApp, or email for order help, delivery updates, and product inquiries across Bangladesh.',
   },
   {
     path: '/faq',
-    title: 'Frequently Asked Questions | BazarMart BD',
-    description: 'Find answers about Cash on Delivery, nationwide Bangladesh delivery, coupon codes, and order tracking at BazarMart BD.',
+    title: 'Frequently Asked Questions (FAQ) | BazarMart BD',
+    description:
+      'Get answers on Full Cash on Delivery, nationwide 64-district delivery charges, parcel inspection, returns, coupon codes & order tracking at BazarMart BD.',
   },
   {
     path: '/shipping-policy',
     title: 'Shipping & Delivery Policy | BazarMart BD',
-    description: 'Read about BazarMart BD delivery coverage across Bangladesh, timelines, and checkout delivery charges.',
+    description:
+      'See BazarMart BD shipping coverage across 64 districts in Bangladesh, estimated delivery timelines, Dhaka & outside-Dhaka charges, and COD terms.',
   },
   {
     path: '/return-policy',
-    title: 'Return & Refund Policy | BazarMart BD',
-    description: 'Review BazarMart BD return window guidelines for damaged, defective, or incorrect items.',
+    title: 'Return, Exchange & Refund Policy | BazarMart BD',
+    description:
+      'Review BazarMart BD return window guidelines, unboxing proof tips, and refund or replacement options for damaged, defective, or wrong items.',
   },
   {
     path: '/privacy-policy',
     title: 'Privacy Policy | BazarMart BD',
-    description: 'Understand how BazarMart BD handles customer account and order information.',
+    description:
+      'Understand how BazarMart BD protects and handles customer account, contact, and order information responsibly.',
   },
   {
     path: '/terms',
     title: 'Terms & Conditions | BazarMart BD',
-    description: 'Read the terms and conditions governing orders and use of BazarMart BD.',
+    description:
+      'Read the clear terms and conditions governing online orders, Cash on Delivery, pricing, and storefront use at BazarMart BD.',
   },
   {
     path: '/cookie-policy',
     title: 'Cookie Policy | BazarMart BD',
-    description: 'Learn how BazarMart BD uses essential browser storage for cart, wishlist, and language preferences.',
+    description:
+      'Learn how BazarMart BD uses essential browser storage to keep your shopping cart, wishlist, and Bengali/English language preference saved.',
   },
   {
     path: '/sitemap',
-    title: 'HTML Sitemap | BazarMart BD',
-    description: 'Browse the complete BazarMart BD directory — all pages, shopping categories, active products, guides, policies, and XML sitemap.',
+    title: 'HTML Sitemap & Store Directory | BazarMart BD',
+    description:
+      'Browse the complete BazarMart BD directory — all pages, shopping categories, active products, guides, and policies.',
   },
 ];
 
@@ -892,6 +1090,7 @@ export function buildRobotsTxt(origin = DEFAULT_CANONICAL_ORIGIN): string {
     'Disallow: /cart',
     'Disallow: /checkout',
     'Disallow: /order-confirmation',
+    'Disallow: /track-order',
     'Disallow: /wishlist',
     'Disallow: /search',
     'Disallow: /api/',

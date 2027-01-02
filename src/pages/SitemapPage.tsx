@@ -1,10 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Check,
   ChevronRight,
-  Copy,
-  ExternalLink,
-  FileCode2,
   FileText,
   FolderTree,
   Home,
@@ -17,7 +13,6 @@ import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { buildBreadcrumbSchema } from '../utils/seo';
 import { formatBDT } from '../utils/commerce';
-import { SITE_CONFIG } from '../config/siteConfig';
 
 interface SitemapLinkItem {
   label: string;
@@ -29,11 +24,10 @@ export const SitemapPage: React.FC = () => {
   const { products, categories, blogPosts, navigate } = useStore();
   const { lang } = useLanguage();
   const [query, setQuery] = useState('');
-  const [copied, setCopied] = useState(false);
 
   usePageSeo(
     'HTML Sitemap',
-    'Browse the complete BazarMart BD directory — all pages, shopping categories, active products, guides, policies, and XML sitemap.',
+    'Browse the complete BazarMart BD directory — all pages, shopping categories, active products, guides, and policies.',
     {
       canonicalPath: '/sitemap',
       structuredData: buildBreadcrumbSchema([
@@ -42,8 +36,6 @@ export const SitemapPage: React.FC = () => {
       ]),
     }
   );
-
-  const xmlSitemapUrl = `${SITE_CONFIG.domain}/sitemap.xml`;
 
   const mainPages: SitemapLinkItem[] = useMemo(
     () => [
@@ -121,16 +113,6 @@ export const SitemapPage: React.FC = () => {
     navigate(to);
   };
 
-  const handleCopyXml = async () => {
-    try {
-      await navigator.clipboard.writeText(xmlSitemapUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   const totalMatches =
     filteredMainPages.length +
     filteredPolicyPages.length +
@@ -165,8 +147,8 @@ export const SitemapPage: React.FC = () => {
             </h1>
             <p className="text-sm text-[#CBD5E1] leading-relaxed">
               {lang === 'bn'
-                ? 'আমাদের ওয়েবসাইটের সকল পেজ, ক্যাটাগরি, পণ্য ও নীতিমালার সরাসরি লিংক এখানে সাজানো আছে—কাস্টমার এবং সার্চ ইঞ্জিন উভয়ের জন্যই সহজ নেভিগেশন।'
-                : 'Quickly browse every page, shopping category, product, guide, and policy across BazarMart BD—built for both customers and search engines.'}
+                ? 'আমাদের ওয়েবসাইটের সকল পেজ, ক্যাটাগরি, পণ্য ও নীতিমালার সরাসরি লিংক এখানে সাজানো আছে—সহজ ও দ্রুত নেভিগেশনের জন্য।'
+                : 'Quickly browse every page, shopping category, product, guide, and policy across BazarMart BD in one convenient directory.'}
             </p>
           </div>
 
@@ -402,49 +384,6 @@ export const SitemapPage: React.FC = () => {
           </ul>
         </section>
       )}
-
-      {/* XML Sitemap for Google Search Console */}
-      <section className="bg-[#F8FAFC] rounded-2xl border border-[#CBD5E1] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#07162E] text-[#FFD24C] flex items-center justify-center shrink-0">
-            <FileCode2 className="w-5 h-5" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="font-display text-base font-extrabold text-[#0B192C]">
-              {lang === 'bn'
-                ? 'সার্চ ইঞ্জিনের জন্য XML সাইটম্যাপ (Google Search Console)'
-                : 'XML Sitemap for Search Engines (Google Search Console)'}
-            </h2>
-            <p className="text-xs text-[#475569] leading-relaxed">
-              {lang === 'bn'
-                ? 'Google Search Console-এর Sitemaps বক্সে শুধু “sitemap.xml” লিখে Submit করুন—এতে স্বয়ংক্রিয়ভাবে সব পাবলিক পেজ, ক্যাটাগরি ও পণ্য ইনডেক্স হবে।'
-                : 'Submit “sitemap.xml” inside Google Search Console → Sitemaps so Google automatically crawls all public pages, categories, and active products.'}
-            </p>
-            <p className="font-mono text-xs font-semibold text-[#0B5FD7] break-all">
-              {xmlSitemapUrl}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void handleCopyXml()}
-            className="h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-xs font-bold text-[#0B192C] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            {copied ? <Check className="w-4 h-4 text-[#047857]" /> : <Copy className="w-4 h-4" />}
-            <span>{copied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'লিংক কপি' : 'Copy URL')}</span>
-          </button>
-          <a
-            href="/sitemap.xml"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="h-10 px-4 rounded-xl btn-bm-cobalt text-xs font-bold inline-flex items-center gap-1.5 transition-all"
-          >
-            <span>{lang === 'bn' ? 'sitemap.xml খুলুন' : 'Open sitemap.xml'}</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      </section>
     </main>
   );
 };

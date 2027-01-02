@@ -248,7 +248,7 @@ export const HomePage: React.FC = () => {
     [t, lang]
   );
 
-  // Full 22-card grouped e-commerce showcase rail (every card uses a unique photo)
+  // Full 28-card grouped e-commerce showcase rail (every card uses a unique photo)
   const heroMarqueeItems = useMemo(
     (): HeroMarqueeCardItem[] => [
       {
@@ -410,6 +410,50 @@ export const HomePage: React.FC = () => {
         subtitle: lang === 'bn' ? 'ফিটনেস, বোতল ও আউটডোর গিয়ার' : 'Tumblers, fitness & outdoor',
         image: '/src/assets/images/prod_steel_tumbler_1798375845810.jpg',
         to: '/category/lifestyle-products',
+      },
+      {
+        id: 'ebooks-digital-books',
+        title: lang === 'bn' ? 'ই-বুকস ও ডিজিটাল বই' : 'eBooks & Digital Books',
+        subtitle: lang === 'bn' ? 'PDF, EPUB ও অডিওবুক (KDP স্টাইল)' : 'PDF, EPUB & audiobooks',
+        image: '/src/assets/images/cat_ebooks_digital_1798905916158.jpg',
+        to: '/category/ebooks-digital-books',
+        badge: lang === 'bn' ? 'নতুন' : 'New',
+      },
+      {
+        id: 'digital-products',
+        title: lang === 'bn' ? 'ডিজিটাল প্রোডাক্টস' : 'Digital Products',
+        subtitle: lang === 'bn' ? 'সফটওয়্যার, টেমপ্লেট, কোর্স ও কার্ড' : 'Software, templates & courses',
+        image: '/src/assets/images/cat_digital_products_v2_1798905939373.jpg',
+        to: '/category/digital-products',
+        badge: lang === 'bn' ? 'ডিজিটাল' : 'Digital',
+      },
+      {
+        id: 'cameras-drones',
+        title: lang === 'bn' ? 'ক্যামেরা ও ড্রোন' : 'Cameras & Drones',
+        subtitle: lang === 'bn' ? 'DSLR, অ্যাকশন ক্যাম ও গিম্বল' : 'Mirrorless, drones & gimbals',
+        image: '/src/assets/images/cat_cameras_drones_1798905916496.jpg',
+        to: '/category/cameras-drones',
+      },
+      {
+        id: 'video-games-consoles',
+        title: lang === 'bn' ? 'ভিডিও গেমস ও কনসোল' : 'Gaming & Consoles',
+        subtitle: lang === 'bn' ? 'কনসোল, কন্ট্রোলার ও গেমিং চেয়ার' : 'Consoles, controllers & gear',
+        image: '/src/assets/images/cat_gaming_consoles_1798905915053.jpg',
+        to: '/category/video-games-consoles',
+      },
+      {
+        id: 'major-home-appliances',
+        title: lang === 'bn' ? 'এসি, ফ্রিজ ও ওয়াশিং' : 'Major Appliances',
+        subtitle: lang === 'bn' ? 'বড় হোম অ্যাপ্লায়েন্স ও ওভেন' : 'AC, fridge, washer & ovens',
+        image: '/src/assets/images/cat_major_appliances_1798905916669.jpg',
+        to: '/category/major-home-appliances',
+      },
+      {
+        id: 'patio-garden-outdoor',
+        title: lang === 'bn' ? 'গার্ডেন ও ব্যালকনি' : 'Garden & Outdoor',
+        subtitle: lang === 'bn' ? 'গাছ, টব, বীজ ও ব্যালকনি সাজসজ্জা' : 'Plants, planters & patio gear',
+        image: '/src/assets/images/cat_garden_patio_1798905917240.jpg',
+        to: '/category/patio-garden-outdoor',
       },
     ],
     [t, lang]

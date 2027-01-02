@@ -512,41 +512,313 @@ html.dark .luxury-pill-sheen::after {
   animation-play-state: paused;
 }
 
-/* Cohesive dark-mode surface & text harmonizer for existing utility-styled storefront pages */
-html.dark .bg-white:not(.keep-light) {
+/* Cohesive dark-mode surface, text, border & contrast harmonizer */
+html.dark .bg-white:not(.keep-light),
+html.dark .bg-\[\#FFFFFF\]:not(.keep-light) {
   background-color: #111827;
 }
-html.dark .bg-\[\#F8FAFC\],
-html.dark .bg-\[\#F7F9FC\],
-html.dark .bg-\[\#F3F6FB\],
-html.dark .bg-\[\#F7F8FA\],
-html.dark .bg-\[\#EAEDED\],
-html.dark .bg-\[\#EEF2F7\],
-html.dark .bg-\[\#EEF2F6\],
-html.dark .bg-\[\#F1F5F9\] {
+html.dark .bg-\[\#F8FAFC\]:not(.keep-light),
+html.dark .bg-\[\#F7F9FC\]:not(.keep-light),
+html.dark .bg-\[\#F3F6FB\]:not(.keep-light),
+html.dark .bg-\[\#F7F8FA\]:not(.keep-light),
+html.dark .bg-\[\#F9FAFB\]:not(.keep-light),
+html.dark .bg-\[\#F4F6FA\]:not(.keep-light),
+html.dark .bg-\[\#EAEDED\]:not(.keep-light),
+html.dark .bg-\[\#EEF2F7\]:not(.keep-light),
+html.dark .bg-\[\#EEF2F6\]:not(.keep-light),
+html.dark .bg-\[\#F0F2F2\]:not(.keep-light),
+html.dark .bg-\[\#F1F5F9\]:not(.keep-light),
+html.dark .bg-\[\#F3F4F6\]:not(.keep-light),
+html.dark .bg-slate-50:not(.keep-light),
+html.dark .bg-gray-50:not(.keep-light) {
   background-color: #0E1525;
 }
+html.dark .bg-\[\#E2E8F0\]:not(.keep-light),
+html.dark .bg-\[\#E3E6E6\]:not(.keep-light),
+html.dark .bg-\[\#E5E7EB\]:not(.keep-light),
+html.dark .bg-slate-100:not(.keep-light),
+html.dark .bg-slate-200:not(.keep-light),
+html.dark .bg-gray-100:not(.keep-light),
+html.dark .bg-gray-200:not(.keep-light) {
+  background-color: #1E293B;
+}
+
+/* Soft tinted callout & icon boxes in dark mode */
+html.dark .bg-\[\#EFF6FF\]:not(.keep-light),
+html.dark .bg-\[\#DBEAFE\]:not(.keep-light),
+html.dark .bg-blue-50:not(.keep-light),
+html.dark .bg-blue-100:not(.keep-light),
+html.dark .bg-sky-50:not(.keep-light) {
+  background-color: rgba(37, 99, 235, 0.16);
+}
+html.dark .bg-\[\#ECFDF5\]:not(.keep-light),
+html.dark .bg-\[\#F0FDF4\]:not(.keep-light),
+html.dark .bg-emerald-50:not(.keep-light),
+html.dark .bg-emerald-100:not(.keep-light) {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+html.dark .bg-\[\#FFFBEB\]:not(.keep-light),
+html.dark .bg-\[\#FEF3C7\]:not(.keep-light),
+html.dark .bg-\[\#FFF7ED\]:not(.keep-light),
+html.dark .bg-amber-50:not(.keep-light),
+html.dark .bg-amber-100:not(.keep-light),
+html.dark .bg-amber-200:not(.keep-light),
+html.dark .bg-orange-100:not(.keep-light) {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+html.dark .bg-red-50:not(.keep-light),
+html.dark .bg-red-100:not(.keep-light),
+html.dark .bg-rose-50:not(.keep-light),
+html.dark .bg-rose-100:not(.keep-light) {
+  background-color: rgba(244, 63, 94, 0.16);
+}
+html.dark .bg-\[\#F5F3FF\]:not(.keep-light),
+html.dark .bg-purple-50:not(.keep-light),
+html.dark .bg-indigo-50:not(.keep-light) {
+  background-color: rgba(139, 92, 246, 0.16);
+}
+
+/* Dark-mode hover surfaces */
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-\[\#F8FAFC\]:hover,
+html.dark .hover\:bg-\[\#F1F5F9\]:hover,
+html.dark .hover\:bg-\[\#F3F4F6\]:hover,
+html.dark .hover\:bg-\[\#E2E8F0\]:hover,
+html.dark .hover\:bg-\[\#E3E6E6\]:hover,
+html.dark .hover\:bg-\[\#E5E7EB\]:hover,
+html.dark .hover\:bg-\[\#F0F2F2\]:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-gray-100:hover {
+  background-color: #1E293B;
+}
+html.dark .hover\:bg-\[\#EFF6FF\]:hover,
+html.dark .hover\:bg-blue-50:hover {
+  background-color: rgba(59, 130, 246, 0.22);
+}
+html.dark .hover\:bg-\[\#ECFDF5\]:hover,
+html.dark .hover\:bg-emerald-50:hover {
+  background-color: rgba(16, 185, 129, 0.22);
+}
+html.dark .hover\:bg-\[\#FFFBEB\]:hover,
+html.dark .hover\:bg-amber-50:hover,
+html.dark .hover\:bg-amber-100:hover {
+  background-color: rgba(245, 158, 11, 0.22);
+}
+html.dark .hover\:bg-\[\#F5F3FF\]:hover {
+  background-color: rgba(139, 92, 246, 0.22);
+}
+
+/* Readable light ink for dark utility text classes */
 html.dark .text-\[\#0B192C\],
 html.dark .text-\[\#0F1111\],
+html.dark .text-\[\#0F172A\],
 html.dark .text-\[\#07162E\],
-html.dark .text-\[\#131921\] {
+html.dark .text-\[\#131921\],
+html.dark .text-\[\#0B1F3A\],
+html.dark .text-\[\#111827\],
+html.dark .text-\[\#1E293B\],
+html.dark .text-\[\#1F2937\],
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-gray-900,
+html.dark .text-gray-800 {
   color: #F1F5F9;
 }
 html.dark .text-\[\#334155\],
-html.dark .text-\[\#475569\] {
+html.dark .text-\[\#374151\],
+html.dark .text-\[\#475569\],
+html.dark .text-\[\#4B5563\],
+html.dark .text-slate-700,
+html.dark .text-gray-700 {
   color: #CBD5E1;
 }
 html.dark .text-\[\#526277\],
 html.dark .text-\[\#565959\],
-html.dark .text-\[\#64748B\] {
+html.dark .text-\[\#64748B\],
+html.dark .text-\[\#6B7280\],
+html.dark .text-slate-600,
+html.dark .text-gray-600 {
   color: #94A3B8;
 }
+
+/* Accessible brighter accent text colors on dark backgrounds */
+html.dark .text-\[\#0B5FD7\],
+html.dark .text-\[\#1D4ED8\],
+html.dark .hover\:text-\[\#0B5FD7\]:hover {
+  color: #60A5FA;
+}
+html.dark .text-\[\#007185\],
+html.dark .text-\[\#0F766E\] {
+  color: #38BDF8;
+}
+html.dark .text-\[\#007600\],
+html.dark .text-\[\#047857\],
+html.dark .text-\[\#059669\],
+html.dark .text-\[\#065F46\],
+html.dark .text-\[\#166534\],
+html.dark .hover\:text-\[\#047857\]:hover {
+  color: #34D399;
+}
+html.dark .text-\[\#B45309\],
+html.dark .text-\[\#92400E\],
+html.dark .text-\[\#C2410C\],
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .hover\:text-\[\#92400E\]:hover {
+  color: #FCD34D;
+}
+html.dark .text-\[\#C81E3A\],
+html.dark .text-\[\#B12704\],
+html.dark .text-red-700,
+html.dark .text-red-800,
+html.dark .text-rose-700,
+html.dark .text-rose-800 {
+  color: #FB7185;
+}
+html.dark .text-\[\#6D28D9\],
+html.dark .hover\:text-\[\#6D28D9\]:hover {
+  color: #C4B5FD;
+}
+
+/* Dark-mode borders & dividers */
 html.dark .border-\[\#E2E8F0\],
 html.dark .border-\[\#D5D9D9\],
 html.dark .border-\[\#CBD5E1\],
-html.dark .border-\[\#E7E7E7\] {
-  border-color: rgba(148, 163, 184, 0.18);
+html.dark .border-\[\#E7E7E7\],
+html.dark .border-\[\#E5E7EB\],
+html.dark .border-\[\#E3E6E6\],
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-gray-200,
+html.dark .border-gray-300 {
+  border-color: rgba(148, 163, 184, 0.22);
 }
+html.dark .divide-\[\#E5E7EB\] > :not(:last-child),
+html.dark .divide-\[\#E2E8F0\] > :not(:last-child) {
+  border-color: rgba(148, 163, 184, 0.16);
+}
+html.dark .border-amber-200,
+html.dark .border-amber-300,
+html.dark .border-\[\#FDE68A\],
+html.dark .hover\:border-\[\#FDE68A\]:hover {
+  border-color: rgba(245, 158, 11, 0.34);
+}
+html.dark .border-red-200,
+html.dark .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.34);
+}
+html.dark .border-blue-200,
+html.dark .border-\[\#BFDBFE\],
+html.dark .hover\:border-\[\#BFDBFE\]:hover {
+  border-color: rgba(59, 130, 246, 0.34);
+}
+html.dark .border-emerald-200,
+html.dark .border-\[\#A7F3D0\],
+html.dark .hover\:border-\[\#A7F3D0\]:hover {
+  border-color: rgba(16, 185, 129, 0.34);
+}
+html.dark .border-\[\#DDD6FE\],
+html.dark .hover\:border-\[\#DDD6FE\]:hover {
+  border-color: rgba(139, 92, 246, 0.34);
+}
+
+/* Dark-mode form controls */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.keep-light),
+html.dark select:not(.keep-light),
+html.dark textarea:not(.keep-light) {
+  color: #F1F5F9;
+}
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.keep-light)::placeholder,
+html.dark textarea:not(.keep-light)::placeholder {
+  color: #94A3B8;
+}
+html.dark select:not(.keep-light) option {
+  background-color: #111827;
+  color: #F1F5F9;
+}
+
+/* Keep crisp dark ink on bright yellow/gold/amber buttons, badges & pills in dark mode */
+html.dark :is(
+  .btn-bm-gold,
+  .bg-\[\#FFD814\],
+  .bg-\[\#F7CA00\],
+  .bg-\[\#FCD200\],
+  .bg-\[\#FFC83D\],
+  .bg-\[\#FFA200\],
+  .bg-\[\#FFB703\],
+  .bg-\[\#FFD24C\],
+  .bg-\[\#FF9900\],
+  .bg-\[\#FA8900\],
+  .bg-\[\#FEF08A\],
+  .from-\[\#FFD24C\],
+  .from-\[\#FFC83D\],
+  .from-\[\#FFD814\],
+  .from-\[\#FFA200\],
+  .bg-amber-300,
+  .bg-amber-400,
+  .bg-yellow-300,
+  .bg-yellow-400
+):not(:disabled):not(.text-white),
+html.dark :is(
+  .btn-bm-gold,
+  .bg-\[\#FFD814\],
+  .bg-\[\#F7CA00\],
+  .bg-\[\#FCD200\],
+  .bg-\[\#FFC83D\],
+  .bg-\[\#FFA200\],
+  .bg-\[\#FFB703\],
+  .bg-\[\#FFD24C\],
+  .bg-\[\#FF9900\],
+  .bg-\[\#FA8900\],
+  .bg-\[\#FEF08A\],
+  .from-\[\#FFD24C\],
+  .from-\[\#FFC83D\],
+  .from-\[\#FFD814\],
+  .from-\[\#FFA200\],
+  .bg-amber-300,
+  .bg-amber-400,
+  .bg-yellow-300,
+  .bg-yellow-400
+):not(:disabled):not(.text-white) :is(span, svg, strong, b, p, div):not(.text-white),
+html.dark .hover\:text-\[\#07162E\]:hover {
+  color: #07162E !important;
+}
+html.dark :is(.bg-\[\#FFD814\], .bg-\[\#F7CA00\], .bg-\[\#FA8900\]):disabled {
+  background-color: #334155 !important;
+  border-color: #475569 !important;
+  color: #94A3B8 !important;
+}
+html.dark :is(.bg-\[\#FFD814\], .bg-\[\#F7CA00\], .bg-\[\#FA8900\]):disabled :is(span, svg) {
+  color: #94A3B8 !important;
+}
+
+/* Preserve white-paper readability inside printable receipts & explicit .keep-light islands */
+html.dark .receipt-sheet,
+html.dark .keep-light {
+  background-color: #FFFFFF !important;
+  color: #0F1111 !important;
+}
+html.dark .receipt-sheet .text-\[\#0F1111\],
+html.dark .receipt-sheet .text-\[\#0B192C\],
+html.dark .receipt-sheet .text-\[\#131921\],
+html.dark .receipt-sheet .text-\[\#0F172A\],
+html.dark .keep-light .text-\[\#0F1111\],
+html.dark .keep-light .text-\[\#0B192C\] {
+  color: #0F1111 !important;
+}
+html.dark .receipt-sheet .text-\[\#565959\],
+html.dark .receipt-sheet .text-\[\#475569\],
+html.dark .receipt-sheet .text-\[\#64748B\] {
+  color: #475569 !important;
+}
+html.dark .receipt-sheet .bg-\[\#F8FAFC\],
+html.dark .receipt-sheet .bg-\[\#F3F6FB\] {
+  background-color: #F8FAFC !important;
+}
+
 html.dark .skeleton-shimmer {
   background: linear-gradient(90deg, #1E293B 25%, #334155 50%, #1E293B 75%);
   background-size: 200% 100%;

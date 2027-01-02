@@ -1438,7 +1438,9 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                   Inside Dhaka: {product.deliveryEstimateDhaka} ({formatBDT(settings.deliveryChargeInsideDhaka)}) · Outside Dhaka: {product.deliveryEstimateOutside} ({formatBDT(settings.deliveryChargeOutsideDhaka)})
                   {settings.deliveryRatesConfirmed === false && (
                     <span className="block text-[11px] font-semibold text-amber-700 mt-0.5">
-                      Rates pending final confirmation with courier partner.
+                      {lang === 'bn'
+                        ? 'অর্ডার নিশ্চিত করার সময় চূড়ান্ত ডেলিভারি চার্জ জানানো হবে।'
+                        : 'Final delivery charge is confirmed before dispatch.'}
                     </span>
                   )}
                 </p>

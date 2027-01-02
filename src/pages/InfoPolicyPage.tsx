@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { usePageSeo, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
-import { buildBreadcrumbSchema } from '../utils/seo';
+import { buildAboutPageSchema, buildBreadcrumbSchema, buildFaqSchema } from '../utils/seo';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { formatCurrency } from '../utils/format';
 
@@ -80,8 +80,8 @@ function buildPageData(kind: InfoPageKind, lang: 'bn' | 'en', ctx: PolicyRuntime
   const pendingNote = ctx.confirmed
     ? ''
     : isBn
-      ? ' (বর্তমান রেটগুলো অ্যাডমিন কর্তৃক চূড়ান্ত নিশ্চিতকরণের অপেক্ষায় রয়েছে; ডিসপ্যাচের আগে আপনাকে চূড়ান্ত চার্জ জানিয়ে দেওয়া হবে।)'
-      : ' (Current rates are pending final confirmation; our team confirms the final delivery charge before dispatch.)';
+      ? ' (ডেলিভারি চার্জ অর্ডার নিশ্চিত করার আগে জানিয়ে দেওয়া হবে।)'
+      : ' (Final delivery charge is confirmed with you before dispatch.)';
 
   const freeDeliverySentenceBn =
     ctx.freeDeliveryEnabled && ctx.freeDeliveryThreshold > 0
@@ -768,7 +768,7 @@ function buildPageData(kind: InfoPageKind, lang: 'bn' | 'en', ctx: PolicyRuntime
                 id: 'security',
                 heading: '৫. তথ্যের সুরক্ষা ও সংরক্ষণ',
                 body: [
-                  'আপনার তথ্য সুরক্ষায় আমরা এনক্রিপ্টেড HTTPS কানেকশন, সার্ভার-সাইড অ্যাক্সেস কন্ট্রোল, Firestore সিকিউরিটি রুলস এবং বট/স্প্যাম প্রতিরোধ ব্যবস্থা ব্যবহার করি। অর্ডার ও হিসাবরক্ষণের প্রয়োজনীয় সময় পর্যন্ত তথ্য সংরক্ষণ করা হয় এবং আইনি প্রয়োজন ছাড়া অন্য কোনো উদ্দেশ্যে রাখা হয় না।',
+                  'আপনার তথ্য সুরক্ষায় আমরা এনক্রিপ্টেড HTTPS কানেকশন, সার্ভার-সাইড অ্যাক্সেস কন্ট্রোল, সুরক্ষিত ডেটাবেস নিরাপত্তা ব্যবস্থা এবং বট/স্প্যাম প্রতিরোধ ব্যবস্থা ব্যবহার করি। অর্ডার ও হিসাবরক্ষণের প্রয়োজনীয় সময় পর্যন্ত তথ্য সংরক্ষণ করা হয় এবং আইনি প্রয়োজন ছাড়া অন্য কোনো উদ্দেশ্যে রাখা হয় না।',
                 ],
               },
               {
@@ -1098,7 +1098,7 @@ function buildPageData(kind: InfoPageKind, lang: 'bn' | 'en', ctx: PolicyRuntime
                 id: 'analytics-storage',
                 heading: '৩. অ্যানালিটিক্স ও পারফরম্যান্স (সক্রিয় থাকলে)',
                 body: [
-                  'অ্যাডমিন সেটিংসে চালু থাকলে ওয়েবসাইটের ভিজিটর সংখ্যা, জনপ্রিয় পণ্য এবং বিজ্ঞাপনের কার্যকারিতা বুঝতে Google Analytics 4 (GA4) এবং Meta Pixel ব্যবহার করা হতে পারে। এগুলো শুধুমাত্র সামগ্রিক পরিসংখ্যান ও কনভার্সন পরিমাপে সাহায্য করে।',
+                  'প্রযোজ্য ক্ষেত্রে ওয়েবসাইটের ভিজিটর সংখ্যা, জনপ্রিয় পণ্য এবং বিজ্ঞাপনের কার্যকারিতা বুঝতে Google Analytics 4 (GA4) এবং Meta Pixel ব্যবহার করা হতে পারে। এগুলো শুধুমাত্র সামগ্রিক পরিসংখ্যান ও কনভার্সন পরিমাপে সাহায্য করে।',
                 ],
               },
               {
@@ -1202,12 +1202,29 @@ export const InfoPolicyPage: React.FC<{ kind: InfoPageKind }> = ({ kind }) => {
     domain,
   });
 
-  usePageSeo(data.title, data.subtitle, {
-    canonicalPath: `/${kind}`,
-    structuredData: buildBreadcrumbSchema([
+  const pageSchemas: Array<Record<string, unknown>> = [
+    buildBreadcrumbSchema([
       { name: 'Home', path: '/' },
       { name: data.title, path: `/${kind}` },
     ]),
+  ];
+  if (kind === 'about') {
+    pageSchemas.push(buildAboutPageSchema());
+  } else if (kind === 'faq') {
+    const faqSchema = buildFaqSchema(
+      data.sections.map((section) => ({
+        question: section.heading,
+        answer: [...section.body, ...(section.bullets || []), section.note || '']
+          .filter(Boolean)
+          .join(' '),
+      }))
+    );
+    if (faqSchema) pageSchemas.push(faqSchema);
+  }
+
+  usePageSeo(data.title, data.subtitle, {
+    canonicalPath: `/${kind}`,
+    structuredData: pageSchemas.length === 1 ? pageSchemas[0] : pageSchemas,
   });
 
   const handleNav = (path: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {

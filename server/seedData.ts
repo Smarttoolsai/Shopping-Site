@@ -6,6 +6,7 @@ import type {
   StoreSettings,
 } from '../src/types/commerce';
 import { CATEGORY_CATALOG } from '../src/config/categoryCatalog';
+import { BUILT_IN_BLOG_POSTS } from '../src/config/builtInBlogPosts';
 
 export const IMG_MENS_FASHION = '/src/assets/images/prod_fashion_mens_1797880337027.jpg';
 export const IMG_WOMENS_FASHION = '/src/assets/images/prod_fashion_womens_1797880335944.jpg';
@@ -758,6 +759,7 @@ export const INITIAL_COUPONS: CouponItem[] = [
 ];
 
 export const INITIAL_BLOG_POSTS: BlogPost[] = [
+  ...BUILT_IN_BLOG_POSTS,
   {
     id: 'blog-101',
     slug: 'smart-online-shopping-guide-bangladesh',

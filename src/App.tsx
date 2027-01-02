@@ -120,7 +120,7 @@ const AppRouter: React.FC = () => {
     const slug = safeDecodeSegment(clean.slice('/category/'.length));
     page =
       slug === 'ebooks' ? (
-        <CatalogPage mode="categories-dir" />
+        <CatalogPage mode="category" categorySlug="ebooks-digital-books" />
       ) : (
         <CatalogPage mode="category" categorySlug={slug} />
       );
@@ -163,7 +163,7 @@ const AppRouter: React.FC = () => {
     const slug = clean.slice('/blog/'.length);
     page = <BlogPage slug={safeDecodeSegment(slug)} />;
   } else if (clean === '/ebooks') {
-    page = <CatalogPage mode="categories-dir" />;
+    page = <CatalogPage mode="category" categorySlug="ebooks-digital-books" />;
   } else if (clean === '/contact') {
     page = <ContactPage />;
   } else if (clean === '/sitemap') {

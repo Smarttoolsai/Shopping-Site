@@ -11,16 +11,22 @@ import {
   sanitizePublicDealCampaign,
 } from '../../src/utils/merchandising';
 import {
+  buildAboutPageSchema,
+  buildBlogIndexSchema,
   buildBreadcrumbSchema,
   buildCanonicalUrl,
   buildCategorySeo,
   buildCollectionSeo,
   buildCollectionsIndexSeo,
+  buildContactPageSchema,
   buildDealSeo,
   buildDealsIndexSeo,
+  buildFaqSchema,
   buildHomepageSeo,
   buildProductSeo,
   DEFAULT_OG_IMAGE_PATH,
+  HOMEPAGE_SEO_DESCRIPTION,
+  HOMEPAGE_SEO_TITLE,
   resolveSiteOrigin,
   safeJsonLdStringify,
   sanitizeMetaText,
@@ -125,8 +131,8 @@ function safeDecode(seg: string): string {
 function stripExistingHeadSeo(html: string): string {
   return html
     .replace(/<title>[\s\S]*?<\/title>/gi, '')
-    .replace(/<meta\s+name="(?:description|robots|twitter:[^"]+)"[^>]*\/?>/gi, '')
-    .replace(/<meta\s+property="og:[^"]+"[^>]*\/?>/gi, '')
+    .replace(/<meta\s+name="(?:description|keywords|robots|twitter:[^"]+)"[^>]*\/?>/gi, '')
+    .replace(/<meta\s+property="(?:og|product|article):[^"]+"[^>]*\/?>/gi, '')
     .replace(/<link\s+rel="canonical"[^>]*\/?>/gi, '')
     .replace(/<script\s+id="bm-(?:site|page)-ldjson"[^>]*>[\s\S]*?<\/script>/gi, '');
 }
@@ -135,6 +141,9 @@ function buildHeadTags(meta: SeoMetadata, scriptId: 'bm-site-ldjson' | 'bm-page-
   const tags = [
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="description" content="${escapeAttr(meta.description)}" />`,
+    ...(meta.keywords && meta.keywords.trim()
+      ? [`<meta name="keywords" content="${escapeAttr(meta.keywords.trim())}" />`]
+      : []),
     `<meta name="robots" content="${escapeAttr(meta.robots)}" />`,
     `<link rel="canonical" href="${escapeAttr(meta.canonicalUrl)}" />`,
     `<meta property="og:type" content="${escapeAttr(meta.ogType)}" />`,
@@ -150,7 +159,35 @@ function buildHeadTags(meta: SeoMetadata, scriptId: 'bm-site-ldjson' | 'bm-page-
     `<meta name="twitter:title" content="${escapeAttr(meta.title)}" />`,
     `<meta name="twitter:description" content="${escapeAttr(meta.description)}" />`,
     `<meta name="twitter:image" content="${escapeAttr(meta.ogImage)}" />`,
+    `<meta name="twitter:image:alt" content="${escapeAttr(meta.twitterImageAlt || meta.ogImageAlt)}" />`,
   ];
+  if (meta.productMeta) {
+    tags.push(
+      `<meta property="product:price:amount" content="${escapeAttr(meta.productMeta.priceAmount)}" />`,
+      `<meta property="product:price:currency" content="${escapeAttr(meta.productMeta.priceCurrency)}" />`,
+      `<meta property="product:availability" content="${escapeAttr(meta.productMeta.availability)}" />`
+    );
+    if (meta.productMeta.brand) {
+      tags.push(`<meta property="product:brand" content="${escapeAttr(meta.productMeta.brand)}" />`);
+    }
+    if (meta.productMeta.category) {
+      tags.push(`<meta property="product:category" content="${escapeAttr(meta.productMeta.category)}" />`);
+    }
+  }
+  if (meta.articleMeta) {
+    if (meta.articleMeta.publishedTime) {
+      tags.push(`<meta property="article:published_time" content="${escapeAttr(meta.articleMeta.publishedTime)}" />`);
+    }
+    if (meta.articleMeta.modifiedTime) {
+      tags.push(`<meta property="article:modified_time" content="${escapeAttr(meta.articleMeta.modifiedTime)}" />`);
+    }
+    if (meta.articleMeta.author) {
+      tags.push(`<meta property="article:author" content="${escapeAttr(meta.articleMeta.author)}" />`);
+    }
+    if (meta.articleMeta.section) {
+      tags.push(`<meta property="article:section" content="${escapeAttr(meta.articleMeta.section)}" />`);
+    }
+  }
   if (meta.structuredData) {
     tags.push(
       `<script id="${scriptId}" type="application/ld+json">${safeJsonLdStringify(meta.structuredData)}</script>`
@@ -180,7 +217,8 @@ function renderHomepageFallback(
   featuredProducts: PublicProduct[]
 ): string {
   const catLinks = categories
-    .slice(0, 12)
+    .filter((c) => c && !c.isArchived && c.slug)
+    .slice(0, 48)
     .map(
       (c) =>
         `<li><a href="/category/${escapeAttr(c.slug)}">${escapeHtml(c.name)}</a></li>`
@@ -188,7 +226,7 @@ function renderHomepageFallback(
     .join('');
 
   const prodLinks = featuredProducts
-    .slice(0, 12)
+    .slice(0, 24)
     .map((p) => {
       const img = p.images?.[0]?.url
         ? `<img src="${escapeAttr(toAbsoluteUrl(p.images[0].url))}" alt="${escapeAttr(p.primaryImageAlt || p.images[0].alt || p.name)}" width="240" height="240" />`
@@ -198,17 +236,21 @@ function renderHomepageFallback(
     .join('');
 
   return renderShellHtml(
-    `<header><h1>BazarMart BD | Online Shopping in Bangladesh</h1>` +
-      `<p>Shop quality products online in Bangladesh. Discover electronics, lifestyle essentials and everyday products with convenient Cash on Delivery.</p></header>` +
-      (catLinks ? `<section><h2>Categories</h2><ul>${catLinks}</ul></section>` : '') +
+    `<header><h1>${escapeHtml(HOMEPAGE_SEO_TITLE)}</h1>` +
+      `<p>${escapeHtml(HOMEPAGE_SEO_DESCRIPTION)}</p></header>` +
+      (catLinks ? `<section><h2>Shop by Category</h2><ul>${catLinks}</ul></section>` : '') +
       (prodLinks ? `<section><h2>Available Products</h2><ul>${prodLinks}</ul></section>` : '') +
       `<nav aria-label="Store information"><ul>` +
       `<li><a href="/categories">All Categories</a></li>` +
+      `<li><a href="/collections">Collections</a></li>` +
+      `<li><a href="/deals">Deals &amp; Offers</a></li>` +
       `<li><a href="/about">About BazarMart BD</a></li>` +
       `<li><a href="/shipping-policy">Shipping Policy</a></li>` +
       `<li><a href="/return-policy">Return Policy</a></li>` +
       `<li><a href="/faq">FAQ</a></li>` +
+      `<li><a href="/blog">Blog &amp; Guides</a></li>` +
       `<li><a href="/contact">Contact Us</a></li>` +
+      `<li><a href="/sitemap">Sitemap</a></li>` +
       `</ul></nav>`
   );
 }
@@ -429,7 +471,7 @@ export async function renderSeoPage(params: {
   if (cleanPath === '/ebooks' || cleanPath === '/category/ebooks') {
     return {
       status: 301,
-      headers: { Location: `${origin}/categories`, 'Cache-Control': 'public, max-age=3600' },
+      headers: { Location: `${origin}/category/ebooks-digital-books`, 'Cache-Control': 'public, max-age=3600' },
       body: '',
     };
   }
@@ -449,6 +491,48 @@ export async function renderSeoPage(params: {
   if (cleanPath !== '/') {
     const staticRoute = STATIC_INDEXABLE_ROUTES.find((r) => r.path === cleanPath);
     if (staticRoute) {
+      const breadcrumbSchema = buildBreadcrumbSchema(
+        [
+          { name: 'Home', path: '/' },
+          { name: staticRoute.title.replace(/\s*\|\s*BazarMart BD$/, ''), path: staticRoute.path },
+        ],
+        origin
+      );
+      const staticSchemas: Array<Record<string, unknown>> = [breadcrumbSchema];
+      if (cleanPath === '/about') {
+        staticSchemas.push(buildAboutPageSchema(origin));
+      } else if (cleanPath === '/contact') {
+        staticSchemas.push(buildContactPageSchema(origin));
+      } else if (cleanPath === '/faq') {
+        const faqSchema = buildFaqSchema([
+          {
+            question: 'How do I pay for my order?',
+            answer:
+              'We currently operate on Full Cash on Delivery (Full COD). Pay now is ৳0 — no mandatory advance payment is required at checkout.',
+          },
+          {
+            question: 'Where do you deliver and how long does it take?',
+            answer:
+              'We deliver nationwide across all 8 divisions and 64 districts in Bangladesh via courier partners. Typical estimates are 1–3 business days inside Dhaka Metro, 2–4 days for suburbs and divisional cities, and 3–6 days for other districts.',
+          },
+          {
+            question: 'Can I check my parcel upon delivery?',
+            answer:
+              'Where permitted by the courier rider, inspect the parcel condition and item count upon arrival. Recording a brief unboxing video helps speed up any damage or wrong-item review.',
+          },
+          {
+            question: 'What if I receive a damaged, defective, or wrong item?',
+            answer:
+              'Submit a return or replacement request from your Account order history or contact our WhatsApp support with your order number and clear photos or video.',
+          },
+          {
+            question: 'How do I track my order?',
+            answer:
+              'Sign in to your BazarMart BD account and visit Track Order or Account to view live status updates, courier tracking codes, and downloadable PDF receipts.',
+          },
+        ]);
+        if (faqSchema) staticSchemas.push(faqSchema);
+      }
       const meta: SeoMetadata = {
         title: staticRoute.title,
         description: staticRoute.description,
@@ -459,13 +543,8 @@ export async function renderSeoPage(params: {
         ogImageAlt: staticRoute.title,
         ogLocale: 'bn_BD',
         twitterCard: 'summary_large_image',
-        structuredData: buildBreadcrumbSchema(
-          [
-            { name: 'Home', path: '/' },
-            { name: staticRoute.title.replace(/\s*\|\s*BazarMart BD$/, ''), path: staticRoute.path },
-          ],
-          origin
-        ),
+        twitterImageAlt: staticRoute.title,
+        structuredData: staticSchemas.length === 1 ? staticSchemas[0] : staticSchemas,
       };
       let extraLinks = '';
       if (cleanPath === '/categories') {
@@ -483,7 +562,7 @@ export async function renderSeoPage(params: {
         const pageLinks = STATIC_INDEXABLE_ROUTES.map(
           (r) => `<li><a href="${escapeAttr(r.path)}">${escapeHtml(r.title.replace(/\s*\|\s*BazarMart BD$/, ''))}</a></li>`
         ).join('');
-        extraLinks = `<section><h2>Pages</h2><ul>${pageLinks}<li><a href="/sitemap.xml">XML Sitemap</a></li></ul></section>`;
+        extraLinks = `<section><h2>Pages</h2><ul>${pageLinks}</ul></section>`;
         try {
           const snap = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
           if (snap.categories.length > 0) {
@@ -991,8 +1070,9 @@ export async function renderSeoPage(params: {
     if (cleanPath === '/blog') {
       const posts = snapshot.blogPosts;
       const meta: SeoMetadata = {
-        title: 'Blog & Updates | BazarMart BD',
-        description: 'Latest updates, shopping guides, and announcements from BazarMart BD.',
+        title: 'Blog & Shopping Guides | BazarMart BD',
+        description:
+          'Latest updates, shopping guides, seasonal collections, and Cash on Delivery tips from BazarMart BD.',
         canonicalUrl: buildCanonicalUrl('/blog', origin),
         robots: posts.length > 0 ? 'index, follow' : 'noindex, follow',
         ogType: 'website',
@@ -1000,6 +1080,20 @@ export async function renderSeoPage(params: {
         ogImageAlt: 'BazarMart BD Blog',
         ogLocale: 'bn_BD',
         twitterCard: 'summary_large_image',
+        twitterImageAlt: 'BazarMart BD Blog',
+        structuredData:
+          posts.length > 0
+            ? [
+                buildBlogIndexSchema(posts, origin),
+                buildBreadcrumbSchema(
+                  [
+                    { name: 'Home', path: '/' },
+                    { name: 'Blog', path: '/blog' },
+                  ],
+                  origin
+                ),
+              ]
+            : undefined,
       };
       const listHtml = posts.length
         ? `<ul>${posts
@@ -1038,6 +1132,13 @@ export async function renderSeoPage(params: {
       ogImageAlt: sanitizeMetaText(post.title),
       ogLocale: 'bn_BD',
       twitterCard: 'summary_large_image',
+      twitterImageAlt: sanitizeMetaText(post.title),
+      articleMeta: {
+        publishedTime: post.createdAt,
+        modifiedTime: post.updatedAt || post.createdAt,
+        author: sanitizeMetaText(post.author || SITE_CONFIG.brandName),
+        section: sanitizeMetaText(post.category),
+      },
       structuredData: [
         {
           '@context': 'https://schema.org',

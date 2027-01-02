@@ -680,8 +680,8 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
       ) : rulesPending ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
           {isBn
-            ? 'রিভিউ সিস্টেমটি নতুনভাবে যুক্ত করা হয়েছে। ফায়ারবেস সিকিউরিটি রুলস আপডেট/পাবলিশ করার পর এখানে কাস্টমার রিভিউ দেখা ও জমা দেওয়া যাবে।'
-            : 'Customer reviews are ready in code. Once the updated Firestore security rules are published, live ratings and reviews will appear here.'}
+            ? 'কাস্টমার রিভিউ সেবাটি সাময়িকভাবে হালনাগাদ হচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+            : 'Customer reviews are temporarily unavailable. Please check back shortly.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
