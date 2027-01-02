@@ -27,7 +27,11 @@ import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { ReturnRequestModal } from '../components/ReturnRequestModal';
 import { fetchCustomerOrders } from '../utils/firestoreDb';
 import { fetchCustomerReturnRequests } from '../utils/growthFeaturesDb';
-import { formatOrderStatusLabel } from '../utils/validation';
+import {
+  PASSWORD_MIN_LENGTH,
+  evaluatePasswordPolicy,
+  formatOrderStatusLabel,
+} from '../utils/validation';
 import { formatBDT } from '../utils/commerce';
 import { BANGLADESH_DIVISIONS } from '../config/bangladeshLocations';
 import { SITE_CONFIG } from '../config/siteConfig';
@@ -116,6 +120,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const [resetBusy, setResetBusy] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
 
   useEffect(() => {
@@ -157,6 +162,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     phone: '',
     email: '',
     password: '',
+    confirmPassword: '',
   });
   const [authError, setAuthError] = useState<string | null>(null);
   const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
@@ -287,6 +293,28 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     setAuthError(null);
     setSubmitting(true);
     try {
+      if (authMode === 'register') {
+        const policy = evaluatePasswordPolicy(form.password);
+        if (!policy.valid) {
+          setAuthError(
+            lang === 'bn'
+              ? 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং অন্তত একটি ইংরেজি অক্ষর ও একটি সংখ্যা থাকতে হবে।'
+              : 'Password must be at least 8 characters and include at least one letter and one number.'
+          );
+          setSubmitting(false);
+          return;
+        }
+        if (form.password !== form.confirmPassword) {
+          setAuthError(
+            lang === 'bn'
+              ? 'পাসওয়ার্ড এবং কনফার্ম পাসওয়ার্ড মিলেনি।'
+              : 'Passwords do not match. Please retype your password carefully.'
+          );
+          setSubmitting(false);
+          return;
+        }
+      }
+
       if (authMethod === 'phone') {
         if (!normalizeBangladeshPhoneDigits(form.phone)) {
           setAuthError(
@@ -332,8 +360,8 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
           });
           showToast(
             lang === 'bn'
-              ? 'অ্যাকাউন্ট তৈরি হয়েছে! কোনো ভেরিফিকেশন ছাড়াই এখন সব সুবিধা ব্যবহার করতে পারবেন।'
-              : 'Account created! You can start shopping right away — no verification needed.',
+              ? 'আপনার অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!'
+              : 'Your account has been created successfully!',
             'success'
           );
         }
@@ -347,7 +375,12 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             'success'
           );
         } else {
-          await registerWithEmailPassword(form);
+          await registerWithEmailPassword({
+            fullName: form.fullName,
+            mobile: form.mobile,
+            email: form.email,
+            password: form.password,
+          });
           showToast(
             lang === 'bn'
               ? 'অ্যাকাউন্ট তৈরি হয়েছে! অনুগ্রহ করে আপনার ইমেইল ভেরিফাই করুন।'
@@ -597,6 +630,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 onClick={() => {
                   setAuthMode('login');
                   setAuthError(null);
+                  setForm((f) => ({ ...f, confirmPassword: '' }));
                 }}
                 className={`h-9 text-xs sm:text-sm font-bold rounded-lg transition-all btn-press ${
                   authMode === 'login'
@@ -611,6 +645,7 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                 onClick={() => {
                   setAuthMode('register');
                   setAuthError(null);
+                  setForm((f) => ({ ...f, confirmPassword: '' }));
                 }}
                 className={`h-9 text-xs sm:text-sm font-bold rounded-lg transition-all btn-press ${
                   authMode === 'register'
@@ -914,8 +949,9 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                   <input
                     id="acc-pass"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
                     required
-                    minLength={6}
+                    minLength={authMode === 'register' ? PASSWORD_MIN_LENGTH : undefined}
                     placeholder={authMode === 'register' ? t.auth.minChars : t.auth.enterPassword}
                     value={form.password}
                     onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
@@ -930,14 +966,86 @@ export const AccountPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {authMode === 'register' && (() => {
+                  const policy = evaluatePasswordPolicy(form.password);
+                  const rules = [
+                    {
+                      ok: policy.minLength,
+                      label: lang === 'bn' ? '৮+ অক্ষর' : '8+ characters',
+                    },
+                    {
+                      ok: policy.hasLetter,
+                      label: lang === 'bn' ? '১টি ইংরেজি অক্ষর (A–Z)' : '1 letter (A–Z)',
+                    },
+                    {
+                      ok: policy.hasNumber,
+                      label: lang === 'bn' ? '১টি সংখ্যা (0–9)' : '1 number (0–9)',
+                    },
+                  ];
+                  return (
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[10px] sm:text-[11px] font-medium">
+                      {rules.map((r) => (
+                        <span
+                          key={r.label}
+                          className={`inline-flex items-center gap-1 ${
+                            r.ok ? 'text-emerald-700' : 'text-[#6B7280]'
+                          }`}
+                        >
+                          <CheckCircle2
+                            className={`w-3 h-3 shrink-0 ${
+                              r.ok ? 'text-emerald-600' : 'text-[#9CA3AF]'
+                            }`}
+                          />
+                          {r.label}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
-              {authMethod === 'phone' && authMode === 'register' && (
-                <p className="text-[11px] text-emerald-700 font-medium leading-snug">
-                  {lang === 'bn'
-                    ? 'কোনো OTP বা ইমেইল ভেরিফিকেশন কোড লাগবে না — নম্বর ও পাসওয়ার্ড দিয়েই সাথে সাথে অ্যাকাউন্ট তৈরি হবে।'
-                    : 'No OTP or email verification needed — your account activates immediately.'}
-                </p>
+              {authMode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="acc-pass-confirm"
+                    className="block text-[11px] sm:text-xs font-bold text-[#0F1111] mb-1"
+                  >
+                    {t.auth.confirmPassword}
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B7280] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="acc-pass-confirm"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required
+                      minLength={PASSWORD_MIN_LENGTH}
+                      placeholder={t.auth.confirmPasswordPlaceholder}
+                      value={form.confirmPassword}
+                      onChange={(e) => setForm((f) => ({ ...f, confirmPassword: e.target.value }))}
+                      className={`w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-10 rounded-xl border text-xs sm:text-sm focus:ring-2 focus:outline-none ${
+                        form.confirmPassword && form.confirmPassword !== form.password
+                          ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                          : 'border-[#D5D9D9] focus:border-[#FA8900] focus:ring-[#FF9900]/30'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#0F1111]"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {form.confirmPassword && form.confirmPassword !== form.password && (
+                    <p className="text-[10px] sm:text-[11px] text-red-600 font-medium mt-1">
+                      {lang === 'bn'
+                        ? 'পাসওয়ার্ড মিলেনি।'
+                        : 'Passwords do not match.'}
+                    </p>
+                  )}
+                </div>
               )}
 
               <button

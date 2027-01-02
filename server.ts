@@ -43,6 +43,7 @@ import {
   normalizeBangladeshMobile,
 } from './src/utils/commerce';
 import { evaluateCoupon } from './src/utils/coupons';
+import { evaluatePasswordPolicy } from './src/utils/validation';
 import {
   buildMerchantFeedXml,
   buildSitemapEntries,
@@ -911,8 +912,17 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
     res.status(400).json({ error: 'Enter a valid email address.' });
     return;
   }
-  if (password.length < 6) {
-    res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  const confirmPassword =
+    typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : undefined;
+
+  if (!evaluatePasswordPolicy(password).valid) {
+    res.status(400).json({
+      error: 'Password must be at least 8 characters and include at least one letter and one number.',
+    });
+    return;
+  }
+  if (confirmPassword !== undefined && confirmPassword !== password) {
+    res.status(400).json({ error: 'Passwords do not match.' });
     return;
   }
 
@@ -1105,8 +1115,10 @@ app.post('/api/admin/claim', authLimiter, (req, res) => {
     res.status(400).json({ error: 'Enter a valid admin email address.' });
     return;
   }
-  if (password.length < 6) {
-    res.status(400).json({ error: 'Choose an admin password of at least 6 characters.' });
+  if (!evaluatePasswordPolicy(password).valid) {
+    res.status(400).json({
+      error: 'Choose an admin password of at least 8 characters with at least one letter and one number.',
+    });
     return;
   }
   db.adminEmail = email;
@@ -1176,8 +1188,10 @@ app.post('/api/admin/change-credentials', requireAdminAuth, (req, res) => {
     res.status(400).json({ error: 'Enter a valid email address.' });
     return;
   }
-  if (newPassword && newPassword.length < 6) {
-    res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  if (newPassword && !evaluatePasswordPolicy(newPassword).valid) {
+    res.status(400).json({
+      error: 'New password must be at least 8 characters with at least one letter and one number.',
+    });
     return;
   }
   if (newEmail) db.adminEmail = newEmail;

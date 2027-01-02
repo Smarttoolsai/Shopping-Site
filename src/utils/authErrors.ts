@@ -180,8 +180,8 @@ export function formatFirebaseAuthError(
         code,
         message:
           lang === 'bn'
-            ? 'কমপক্ষে ৬ অক্ষরের একটি শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।'
-            : 'Please choose a stronger password (minimum 6 characters).',
+            ? 'কমপক্ষে ৮ অক্ষরের একটি পাসওয়ার্ড দিন, যেখানে অন্তত একটি ইংরেজি অক্ষর ও একটি সংখ্যা থাকবে।'
+            : 'Password must be at least 8 characters and include at least one letter and one number.',
         isCancelled: false,
         offerRedirectFallback: false,
       };

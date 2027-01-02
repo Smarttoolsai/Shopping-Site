@@ -111,6 +111,8 @@ export interface Translations {
     mobile: string;
     email: string;
     password: string;
+    confirmPassword: string;
+    confirmPasswordPlaceholder: string;
     minChars: string;
     enterPassword: string;
     signInSubmit: string;
@@ -574,7 +576,9 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       mobile: 'Mobile',
       email: 'Email Address',
       password: 'Password',
-      minChars: 'Minimum 6 characters',
+      confirmPassword: 'Confirm Password',
+      confirmPasswordPlaceholder: 'Retype your password',
+      minChars: 'At least 8 characters, 1 letter & 1 number',
       enterPassword: 'Enter your password',
       signInSubmit: 'Sign In',
       createSubmit: 'Create BazarMart BD Account',
@@ -1036,7 +1040,9 @@ const TRANSLATIONS: Record<Lang, Translations> = {
       mobile: 'মোবাইল নম্বর',
       email: 'ইমেইল ঠিকানা',
       password: 'পাসওয়ার্ড',
-      minChars: 'কমপক্ষে ৬ অক্ষর',
+      confirmPassword: 'পাসওয়ার্ড নিশ্চিত করুন',
+      confirmPasswordPlaceholder: 'পাসওয়ার্ডটি পুনরায় লিখুন',
+      minChars: 'কমপক্ষে ৮ অক্ষর, ১টি ইংরেজি অক্ষর ও ১টি সংখ্যা',
       enterPassword: 'আপনার পাসওয়ার্ড দিন',
       signInSubmit: 'লগইন করুন',
       createSubmit: 'অ্যাকাউন্ট তৈরি করুন',

@@ -375,3 +375,26 @@ export function buildOrderRequestPayload(params: {
 
   return docData;
 }
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+export interface PasswordPolicyResult {
+  minLength: boolean;
+  hasLetter: boolean;
+  hasNumber: boolean;
+  valid: boolean;
+}
+
+export function evaluatePasswordPolicy(password: string): PasswordPolicyResult {
+  const value = typeof password === 'string' ? password : '';
+  const minLength = value.length >= PASSWORD_MIN_LENGTH;
+  const hasLetter = /[A-Za-z]/.test(value);
+  const hasNumber = /[0-9]/.test(value);
+  return {
+    minLength,
+    hasLetter,
+    hasNumber,
+    valid: minLength && hasLetter && hasNumber,
+  };
+}
+
