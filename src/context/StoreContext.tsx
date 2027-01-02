@@ -46,6 +46,7 @@ import {
 } from '../utils/firestoreDb';
 import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
 import { mergeBlogPostsWithBuiltIns } from '../config/builtInBlogPosts';
+import { mergeProductsWithBuiltInDigitals } from '../config/builtInDigitalCatalog';
 import type {
   BlogPost,
   CartItem,
@@ -208,7 +209,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     search: window.location.search || '',
   }));
 
-  const [products, setProducts] = useState<PublicProduct[]>([]);
+  const [products, setProducts] = useState<PublicProduct[]>(() => mergeProductsWithBuiltInDigitals([]));
   const [categories, setCategories] = useState<Category[]>([]);
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>(() => mergeBlogPostsWithBuiltIns([]));
@@ -294,7 +295,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fetchPublicBlogPosts(),
       ]);
       const resolvedSettings = cfg ? { ...DEFAULT_SETTINGS, ...cfg } : DEFAULT_SETTINGS;
-      setProducts(prods);
+      setProducts(mergeProductsWithBuiltInDigitals(prods));
       setCategories(mergeCategoriesWithCatalog(cats));
       setSettings(resolvedSettings);
       setBlogPosts(mergeBlogPostsWithBuiltIns(posts));

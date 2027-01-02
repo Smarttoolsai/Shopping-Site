@@ -39,7 +39,7 @@ import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 
 const TOC_ITEMS = [
   { id: 'sec-what-is', label: '১. BazarMart BD কী?' },
-  { id: 'sec-categories', label: '২. কী কী পণ্য পাবেন? (৪৯টি ক্যাটাগরি)' },
+  { id: 'sec-categories', label: '২. কী কী পণ্য পাবেন? (৫০টি ক্যাটাগরি)' },
   { id: 'sec-account', label: '৩. অ্যাকাউন্ট তৈরি ও লগইন' },
   { id: 'sec-browse', label: '৪. পণ্য খোঁজা ও স্মার্ট ফিচার' },
   { id: 'sec-order', label: '৫. ধাপে ধাপে অর্ডার করার নিয়ম' },
@@ -65,7 +65,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'ই-বুকস ও ডিজিটাল প্রোডাক্টস ক্যাটাগরিতে কী থাকে?',
-    a: 'ই-বুকস ও ডিজিটাল বই সেকশনে (Amazon KDP স্টাইল) উপন্যাস, ইসলামিক বই, একাডেমিক গাইড, বিজনেস ও সেল্ফ-হেল্প এবং অডিওবুক সাজানো থাকে। ডিজিটাল প্রোডাক্টস সেকশনে সফটওয়্যার লাইসেন্স, ক্যানভা/ডিজাইন টেমপ্লেট, প্ল্যানার, অনলাইন কোর্স ও ভাউচার থাকে।',
+    a: 'ই-বুকস ও ডিজিটাল বই সেকশনে (Amazon KDP স্টাইল) আপনি প্রথম কিছু পেজ ফ্রি প্রিভিউ পড়তে পারেন, যত পেজ পড়বেন তত টাকা দিতে পারেন অথবা একবারে পুরো বই কিনতে পারেন। ডিজিটাল প্রোডাক্টস সেকশনে সফটওয়্যার লাইসেন্স, ক্যানভা/ডিজাইন টেমপ্লেট, প্ল্যানার, অনলাইন কোর্স ও ভাউচার থাকে।',
   },
   {
     q: 'ঢাকার ভেতরে ও বাইরে ডেলিভারি কীভাবে হয়?',
@@ -122,8 +122,8 @@ const CATEGORY_GROUPS = [
     iconColor: 'text-amber-600 dark:text-amber-400',
   },
   {
-    title: 'শখ, ব্যবসা, অটো ও হস্তশিল্প',
-    items: 'মিউজিক্যাল ইন্সট্রুমেন্ট ও স্টুডিও, হস্তশিল্প ও আর্ট, মুভি-মিউজিক মিডিয়া, ইন্ডাস্ট্রিয়াল সাপ্লাই, গাড়ি-বাইক, টুলস ও পেট কেয়ার',
+    title: 'শখ, বিবাহ, অটো ও হস্তশিল্প',
+    items: 'বিবাহ, পার্টি ও ইভেন্ট ডেকোর, মিউজিক্যাল ইন্সট্রুমেন্ট ও স্টুডিও, হস্তশিল্প ও আর্ট, ইন্ডাস্ট্রিয়াল সাপ্লাই, গাড়ি-বাইক, টুলস ও পেট কেয়ার',
     to: '/categories',
     accent: 'from-cyan-500/15 to-slate-500/10 border-cyan-200 dark:border-cyan-800/60',
     iconColor: 'text-cyan-700 dark:text-cyan-400',
@@ -173,7 +173,7 @@ const EcosystemDiagram: React.FC = () => (
       {/* Center Hub */}
       <rect x="290" y="62" width="180" height="96" rx="18" fill="url(#bmHubGrad)" />
       <text x="380" y="99" textAnchor="middle" fill="#FFD814" fontSize="16" fontWeight="800">BazarMart BD</text>
-      <text x="380" y="120" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="600">৪৯টি ক্যাটাগরি</text>
+      <text x="380" y="120" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="600">৫০টি ক্যাটাগরি</text>
       <text x="380" y="139" textAnchor="middle" fill="#CBD5E1" fontSize="11">বাংলা ও English • Mobile Ready</text>
 
       {/* Right Column: Buyer Benefits */}
@@ -242,7 +242,7 @@ export const BeginnerGuideArticle: React.FC = () => {
       {/* Highlight Metrics Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { icon: Layers, value: '৪৯টি', label: 'সাজানো ক্যাটাগরি', sub: 'ই-বুকস ও ডিজিটালসহ' },
+          { icon: Layers, value: '৫০টি', label: 'সাজানো ক্যাটাগরি', sub: 'ই-বুকস ও ডিজিটালসহ' },
           { icon: Banknote, value: '৳০ অগ্রিম', label: 'Full Cash on Delivery', sub: 'হাতে পেয়ে টাকা দিন' },
           { icon: Truck, value: '৬৪ জেলা', label: 'সারা দেশে ডেলিভারি', sub: 'ঢাকা ও ঢাকার বাইরে' },
           { icon: RotateCcw, value: '৭ দিন', label: 'রিটার্ন / রিপ্লেসমেন্ট', sub: 'ত্রুটি বা ভুল পণ্যে' },
@@ -311,19 +311,20 @@ export const BeginnerGuideArticle: React.FC = () => {
         <EcosystemDiagram />
       </section>
 
-      {/* Section 2: 49 Categories */}
+      {/* Section 2: 50 Categories */}
       <section id="sec-categories" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl bg-[#007185] text-white flex items-center justify-center shrink-0">
             <ShoppingBag className="w-5 h-5" />
           </span>
           <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F1111]">
-            ২. এখানে কী কী ধরনের পণ্য পাবেন? (মোট ৪৯টি ক্যাটাগরি)
+            ২. এখানে কী কী ধরনের পণ্য পাবেন? (মোট ৫০টি ক্যাটাগরি)
           </h2>
         </div>
         <p className="text-[15px] sm:text-base leading-[1.85]">
-          বিশ্বের বড় ই-কমার্স সাইটগুলোর (Amazon, Daraz ও eBay) সাথে মিল রেখে BazarMart BD-তে এখন মোট{' '}
-          <strong>৪৯টি আলাদা বিভাগ</strong> সাজানো রয়েছে। নতুন যুক্ত হওয়া <strong>ই-বুকস ও ডিজিটাল বই</strong> এবং{' '}
+          বিশ্বের বড় ই-কমার্স সাইটগুলোর (Amazon, Daraz ও eBay) সাথে মিল রেখে BazarMart BD-তে এখন পূর্ণ{' '}
+          <strong>৫০টি আলাদা বিভাগ</strong> সাজানো রয়েছে। নতুন যুক্ত হওয়া <strong>বিবাহ, পার্টি ও ইভেন্ট ডেকোর</strong>,{' '}
+          <strong>ই-বুকস ও ডিজিটাল বই (Amazon KDP Reader — ফ্রি প্রিভিউ, পেজ প্রতি পড়া ও একবারে কেনা)</strong> এবং{' '}
           <strong>ডিজিটাল প্রোডাক্টস</strong> বিভাগের মাধ্যমে শুধু ফিজিক্যাল জিনিসই নয়, শেখা ও কাজের ডিজিটাল রিসোর্সও
           এখানে খুঁজে পাওয়া যাবে:
         </p>
@@ -713,15 +714,15 @@ export const BeginnerGuideArticle: React.FC = () => {
             className="h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Layers className="w-4 h-4" />
-            <span>সব ৪৯টি ক্যাটাগরি</span>
+            <span>সব ৫০টি ক্যাটাগরি</span>
           </button>
           <button
             type="button"
-            onClick={() => navigate('/category/ebooks-digital-books')}
+            onClick={() => navigate('/reader/smart-shopping-ecommerce-handbook-bn')}
             className="h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <BookOpen className="w-4 h-4" />
-            <span>ই-বুকস</span>
+            <span>KDP eBook Reader</span>
           </button>
           <button
             type="button"

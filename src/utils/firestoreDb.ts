@@ -198,6 +198,15 @@ function mapProductDoc(id: string, d: Record<string, unknown>): PublicProduct {
           },
         }
       : {}),
+    ...(d.productType === 'ebook' || d.productType === 'digital' || d.productType === 'physical'
+      ? { productType: d.productType }
+      : {}),
+    ...(d.ebookConfig && typeof d.ebookConfig === 'object'
+      ? { ebookConfig: d.ebookConfig as PublicProduct['ebookConfig'] }
+      : {}),
+    ...(d.digitalAsset && typeof d.digitalAsset === 'object'
+      ? { digitalAsset: d.digitalAsset as PublicProduct['digitalAsset'] }
+      : {}),
     createdAt: toIso(d.createdAt),
     updatedAt: toIso(d.updatedAt),
   };
@@ -793,6 +802,9 @@ export async function adminSaveProduct(input: {
   externalLinkLabel?: string;
   supplierSku?: string;
   supplierSource?: string;
+  productType?: PublicProduct['productType'];
+  ebookConfig?: PublicProduct['ebookConfig'];
+  digitalAsset?: PublicProduct['digitalAsset'];
 }): Promise<string> {
   const safeUrl = sanitizeImageUrl(input.imageUrl);
   const id = input.id && isSafeDocumentId(input.id) ? input.id : `prod-${Date.now()}`;
@@ -952,6 +964,14 @@ export async function adminSaveProduct(input: {
       input.isArchived || input.status === 'archived'
         ? 'archived'
         : input.status || (Math.max(0, Math.round(Number(input.stock) || 0)) === 0 ? 'out_of_stock' : 'active'),
+    productType:
+      input.productType === 'ebook' || input.productType === 'digital' || input.productType === 'physical'
+        ? input.productType
+        : existingData?.productType === 'ebook' || existingData?.productType === 'digital'
+          ? existingData.productType
+          : undefined,
+    ebookConfig: input.ebookConfig !== undefined ? input.ebookConfig : existingData?.ebookConfig,
+    digitalAsset: input.digitalAsset !== undefined ? input.digitalAsset : existingData?.digitalAsset,
     createdAt: existingData?.createdAt || nowIso,
     updatedAt: serverTimestamp(),
   });

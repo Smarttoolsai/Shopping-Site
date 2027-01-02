@@ -75,6 +75,53 @@ export interface Category {
   seoDescription?: string;
 }
 
+export type ProductKind = 'physical' | 'ebook' | 'digital';
+
+export interface EbookPageItem {
+  pageNumber: number;
+  title?: string;
+  imageUrl?: string;
+  svgContent?: string;
+  textSummary?: string;
+}
+
+export type EbookPricingMode = 'both' | 'full_only' | 'per_page_only';
+
+export interface EbookConfig {
+  author?: string;
+  language?: 'bn' | 'en' | 'bilingual';
+  format: 'pdf' | 'pages' | 'both';
+  pdfUrl?: string;
+  pages?: EbookPageItem[];
+  totalPages: number;
+  freePreviewPages: number;
+  pricingMode: EbookPricingMode;
+  pricePerPage: number;
+  fullPrice: number;
+  isbnOrCode?: string;
+  allowDownloadAfterFullPurchase?: boolean;
+}
+
+export type DigitalAssetType =
+  | 'pdf'
+  | 'svg'
+  | 'template'
+  | 'software'
+  | 'course'
+  | 'planner'
+  | 'voucher'
+  | 'zip'
+  | 'link';
+
+export interface DigitalAssetConfig {
+  assetType: DigitalAssetType;
+  fileUrl?: string;
+  fileSizeLabel?: string;
+  licenseType?: 'personal' | 'commercial' | 'multi-device';
+  deliveryNote?: string;
+  previewUrl?: string;
+}
+
 export interface PublicProduct {
   id: string;
   sku: string;
@@ -103,6 +150,9 @@ export interface PublicProduct {
   isArchived?: boolean;
   status?: ProductStatus;
   availability?: ProductAvailability;
+  productType?: ProductKind;
+  ebookConfig?: EbookConfig;
+  digitalAsset?: DigitalAssetConfig;
   createdAt: string;
   updatedAt: string;
   seoTitle?: string;

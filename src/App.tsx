@@ -59,6 +59,9 @@ const DealsPage = lazy(() =>
 const SitemapPage = lazy(() =>
   import('./pages/SitemapPage').then((m) => ({ default: m.SitemapPage }))
 );
+const EbookReaderPage = lazy(() =>
+  import('./pages/EbookReaderPage').then((m) => ({ default: m.EbookReaderPage }))
+);
 
 const RouteLoadingFallback: React.FC = () => {
   const { lang } = useLanguage();
@@ -164,6 +167,9 @@ const AppRouter: React.FC = () => {
     page = <BlogPage slug={safeDecodeSegment(slug)} />;
   } else if (clean === '/ebooks') {
     page = <CatalogPage mode="category" categorySlug="ebooks-digital-books" />;
+  } else if (clean.startsWith('/reader/')) {
+    const slug = clean.slice('/reader/'.length);
+    page = <EbookReaderPage slug={safeDecodeSegment(slug)} />;
   } else if (clean === '/contact') {
     page = <ContactPage />;
   } else if (clean === '/sitemap') {
@@ -175,11 +181,13 @@ const AppRouter: React.FC = () => {
   }
 
   const isAdminRoute = clean === '/admin' || clean.startsWith('/admin/');
+  const isReaderRoute = clean.startsWith('/reader/');
   const footerVariant: 'full' | 'minimal' | 'none' =
     clean === '/search' ||
     clean === '/cart' ||
     clean === '/checkout' ||
-    clean === '/wishlist'
+    clean === '/wishlist' ||
+    isReaderRoute
       ? 'none'
       : clean === '/' ||
           clean === '/account' ||
@@ -195,6 +203,15 @@ const AppRouter: React.FC = () => {
   if (isAuthScreen) {
     return (
       <div className="h-dvh w-full overflow-hidden bg-[#131921] text-[#0F1111]">
+        <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
+        <ToastContainer />
+      </div>
+    );
+  }
+
+  if (isReaderRoute) {
+    return (
+      <div className="min-h-screen flex flex-col">
         <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
         <ToastContainer />
       </div>

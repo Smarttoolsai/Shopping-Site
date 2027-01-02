@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   ExternalLink,
   Flame,
   Heart,
@@ -1039,12 +1041,30 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">
-                {productLang === 'bn' ? 'ক্যাশ অন ডেলিভারি সুবিধা' : 'Cash on Delivery Available'}
-              </span>
+              {product.productType === 'ebook' ? (
+                <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold inline-flex items-center gap-1">
+                  <BookOpen className="w-3 h-3" />
+                  {productLang === 'bn' ? 'KDP স্টাইল ই-বুক (ফ্রি প্রিভিউ ও পেজ-প্রতি পড়া)' : 'KDP-Style eBook'}
+                </span>
+              ) : product.productType === 'digital' ? (
+                <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold inline-flex items-center gap-1">
+                  <Download className="w-3 h-3" />
+                  {productLang === 'bn'
+                    ? `ডিজিটাল প্রোডাক্ট (${(product.digitalAsset?.assetType || 'file').toUpperCase()})`
+                    : `Digital Asset (${(product.digitalAsset?.assetType || 'file').toUpperCase()})`}
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">
+                  {productLang === 'bn' ? 'ক্যাশ অন ডেলিভারি সুবিধা' : 'Cash on Delivery Available'}
+                </span>
+              )}
               {inStock ? (
                 <span className="text-xs font-bold text-[#007600]">
-                  {productLang === 'bn' ? 'স্টকে আছে' : 'In Stock'} ({product.stock})
+                  {product.productType === 'ebook' || product.productType === 'digital'
+                    ? productLang === 'bn'
+                      ? 'ডিজিটাল অ্যাক্সেস চালু'
+                      : 'Instant Digital Access'
+                    : `${productLang === 'bn' ? 'স্টকে আছে' : 'In Stock'} (${product.stock})`}
                 </span>
               ) : (
                 <span className="text-xs font-bold text-[#CC0C39]">
@@ -1053,11 +1073,98 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               )}
             </div>
             <p className="text-[11px] text-[#6B7280]">
-              {productLang === 'bn'
+              {product.productType === 'ebook'
+                ? productLang === 'bn'
+                  ? 'প্রথম কয়েক পেজ ফ্রি পড়ুন, যত পেজ পড়বেন তত টাকা দিন অথবা একবারে পুরো বই কিনুন।'
+                  : 'Read free preview pages in our Kindle-style reader, unlock pay-per-page, or own the full eBook.'
+                : product.productType === 'digital'
+                ? product.digitalAsset?.deliveryNote ||
+                  (productLang === 'bn'
+                    ? 'অর্ডার নিশ্চিতকরণের পর ডাউনলোড লিংক ও ব্যবহারের নির্দেশনা প্রদান করা হবে।'
+                    : 'Download link and usage instructions are provided promptly after order confirmation.')
+                : productLang === 'bn'
                 ? 'অর্ডার নিশ্চিত করার আগে আমাদের টিম ফোন বা হোয়াটসঅ্যাপে যোগাযোগ করে।'
                 : 'Our team confirms every order promptly before dispatch via phone or WhatsApp.'}
             </p>
           </div>
+
+          {/* Amazon KDP-Style eBook Interactive Choice Box */}
+          {product.productType === 'ebook' && product.ebookConfig && (
+            <div className="rounded-2xl border-2 border-[#F59E0B]/70 bg-[#FFFBEB] dark:bg-amber-950/30 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#92400E] dark:text-amber-300">
+                  <BookOpen className="w-4 h-4" />
+                  <span>
+                    {productLang === 'bn'
+                      ? 'Amazon KDP-স্টাইল পড়ার ও কেনার অপশন'
+                      : 'Amazon KDP-Style Read & Buy Options'}
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold text-[#78350F] dark:text-amber-200">
+                  {product.ebookConfig.totalPages} {productLang === 'bn' ? 'পেজ' : 'pages'} ·{' '}
+                  {product.ebookConfig.freePreviewPages} {productLang === 'bn' ? 'ফ্রি প্রিভিউ' : 'free'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                {product.ebookConfig.pricingMode !== 'full_only' && (
+                  <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#FCD34D]/80 dark:border-amber-700/60 p-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#0B5FD7] dark:text-sky-400">
+                      {productLang === 'bn' ? 'যত পেজ পড়বেন তত টাকা' : 'Pay-Per-Page'}
+                    </p>
+                    <p className="text-lg font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums mt-0.5">
+                      {formatBDT(product.ebookConfig.pricePerPage)}
+                      <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
+                        /{productLang === 'bn' ? 'পেজ' : 'page'}
+                      </span>
+                    </p>
+                  </div>
+                )}
+                {product.ebookConfig.pricingMode !== 'per_page_only' && (
+                  <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#FCD34D]/80 dark:border-amber-700/60 p-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#92400E] dark:text-amber-400">
+                      {productLang === 'bn' ? 'একবারে পুরো বই' : 'Full Book Ownership'}
+                    </p>
+                    <p className="text-lg font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums mt-0.5">
+                      {formatBDT(product.ebookConfig.fullPrice || product.sellingPrice)}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/reader/${encodeURIComponent(product.slug)}`)}
+                className="w-full h-11 px-4 rounded-xl bg-[#FFD814] hover:bg-[#F7CA00] border border-[#E0B100] text-[#0F1111] text-sm font-extrabold flex items-center justify-center gap-2 transition-all btn-press cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>
+                  {productLang === 'bn'
+                    ? `ফ্রি প্রিভিউ পড়ুন (KDP Reader · পেজ ১–${product.ebookConfig.freePreviewPages})`
+                    : `Read Free Preview (KDP Reader · Pages 1–${product.ebookConfig.freePreviewPages})`}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Digital Product Meta Card */}
+          {product.productType === 'digital' && product.digitalAsset && (
+            <div className="rounded-2xl border border-[#BFDBFE] dark:border-sky-800/70 bg-[#EFF6FF] dark:bg-sky-950/30 p-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="font-bold text-[#1E3A8A] dark:text-sky-300">
+                {productLang === 'bn' ? 'ফরম্যাট:' : 'Format:'}{' '}
+                {product.digitalAsset.assetType.toUpperCase()}
+              </span>
+              {product.digitalAsset.fileSizeLabel && (
+                <span className="font-bold text-[#1E3A8A] dark:text-sky-300">
+                  {product.digitalAsset.fileSizeLabel}
+                </span>
+              )}
+              <span className="font-bold text-[#1E3A8A] dark:text-sky-300 capitalize">
+                {productLang === 'bn' ? 'লাইসেন্স:' : 'License:'}{' '}
+                {product.digitalAsset.licenseType || 'personal'}
+              </span>
+            </div>
+          )}
 
           {/* Variants */}
           {product.variants.length > 0 && (

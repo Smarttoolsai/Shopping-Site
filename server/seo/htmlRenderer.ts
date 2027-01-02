@@ -1,6 +1,7 @@
 import type { BlogPost, Category, PublicProduct } from '../../src/types/commerce';
 import type { DealCampaign, StoreCollection } from '../../src/types/merchandising';
 import { SITE_CONFIG } from '../../src/config/siteConfig';
+import { BUILT_IN_DIGITAL_PRODUCTS } from '../../src/config/builtInDigitalCatalog';
 import { isPubliclyVisibleProduct } from '../../src/utils/productValidation';
 import {
   isCampaignPubliclyActive,
@@ -659,9 +660,13 @@ export async function renderSeoPage(params: {
       };
     }
 
-    const bySlug = snapshot.products.find((p) => p.slug === slugOrId && isPubliclyVisibleProduct(p) && !p.isSampleData);
+    const bySlug =
+      snapshot.products.find((p) => p.slug === slugOrId && isPubliclyVisibleProduct(p) && !p.isSampleData) ||
+      BUILT_IN_DIGITAL_PRODUCTS.find((p) => p.slug === slugOrId);
     if (!bySlug) {
-      const byId = snapshot.products.find((p) => p.id === slugOrId && isPubliclyVisibleProduct(p) && !p.isSampleData);
+      const byId =
+        snapshot.products.find((p) => p.id === slugOrId && isPubliclyVisibleProduct(p) && !p.isSampleData) ||
+        BUILT_IN_DIGITAL_PRODUCTS.find((p) => p.id === slugOrId);
       if (byId && byId.slug && byId.slug !== slugOrId) {
         return {
           status: 301,
@@ -1170,6 +1175,89 @@ export async function renderSeoPage(params: {
       status: 200,
       headers: htmlHeaders(publicCache),
       body: injectIntoDocument(params.templateHtml, meta, renderBlogFallback(post)),
+    };
+  }
+
+  // Dynamic Amazon KDP-Style eBook Reader Route (/reader/:slug)
+  if (cleanPath.startsWith('/reader/')) {
+    const readerSlug = safeDecode(cleanPath.slice('/reader/'.length)).trim();
+    if (!readerSlug || readerSlug.includes('/')) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'eBook Reader Not Found | BazarMart BD',
+        'The requested eBook could not be found.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>eBook Not Found</h1><p><a href="/category/ebooks-digital-books">Browse eBooks</a></p>')
+        ),
+      };
+    }
+
+    let liveProducts: PublicProduct[] = [];
+    try {
+      const snap = await params.catalogLoader.loadCatalog({ bypassCache: params.bypassCache });
+      liveProducts = snap.products;
+    } catch {
+      // Built-in eBooks remain accessible even if live catalog briefly hiccups
+    }
+
+    const book =
+      liveProducts.find(
+        (p) => (p.slug === readerSlug || p.id === readerSlug) && isPubliclyVisibleProduct(p)
+      ) || BUILT_IN_DIGITAL_PRODUCTS.find((p) => p.slug === readerSlug || p.id === readerSlug);
+
+    if (!book) {
+      const meta = notFoundMetadata(
+        origin,
+        cleanPath,
+        'eBook Not Found | BazarMart BD',
+        'The requested eBook is unavailable or has been removed.'
+      );
+      return {
+        status: 404,
+        headers: htmlHeaders('no-store'),
+        body: injectIntoDocument(
+          params.templateHtml,
+          meta,
+          renderShellHtml('<h1>eBook Not Found</h1><p><a href="/category/ebooks-digital-books">Browse eBooks</a></p>')
+        ),
+      };
+    }
+
+    const titleText = sanitizeMetaText(`${book.nameBn || book.name} — KDP Reader | BazarMart BD`);
+    const descText = sanitizeMetaText(
+      book.descriptionBn ||
+        book.description ||
+        'Interactive Amazon KDP-style eBook reader with free preview, pay-per-page, and full purchase options.'
+    );
+    const meta: SeoMetadata = {
+      title: titleText,
+      description: descText,
+      canonicalUrl: buildCanonicalUrl(`/reader/${book.slug}`, origin),
+      robots: 'index, follow',
+      ogType: 'article',
+      ogImage: toAbsoluteUrl(book.images?.[0]?.url || DEFAULT_OG_IMAGE_PATH, origin),
+      ogImageAlt: book.name,
+      ogLocale: 'bn_BD',
+      twitterCard: 'summary_large_image',
+      twitterImageAlt: book.name,
+    };
+    return {
+      status: 200,
+      headers: htmlHeaders(publicCache, { 'X-SEO-Renderer': 'initial-html' }),
+      body: injectIntoDocument(
+        params.templateHtml,
+        meta,
+        renderShellHtml(
+          `<h1>${escapeHtml(book.nameBn || book.name)}</h1><p>${escapeHtml(descText)}</p><p><a href="/product/${escapeAttr(book.slug)}">View eBook details</a></p>`
+        )
+      ),
     };
   }
 

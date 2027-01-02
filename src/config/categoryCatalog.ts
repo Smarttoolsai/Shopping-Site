@@ -54,6 +54,7 @@ const IMG_HANDMADE_CRAFTS = '/src/assets/images/cat_handmade_crafts_179890591700
 const IMG_INDUSTRIAL_BUSINESS = '/src/assets/images/cat_industrial_business_1798905941277.jpg';
 const IMG_MUSIC_MOVIES_MEDIA = '/src/assets/images/cat_music_movies_media_1798905940100.jpg';
 const IMG_DAILY_GROCERY = '/src/assets/images/cat_daily_grocery_1798905940185.jpg';
+const IMG_WEDDING_PARTY = '/src/assets/images/cat_wedding_party_events_1798907552610.jpg';
 
 export const CATEGORY_CATALOG: Category[] = [
   // =========================================================================
@@ -1078,6 +1079,27 @@ export const CATEGORY_CATALOG: Category[] = [
     bannerSubtitle: 'Physical albums, cinema editions, and educational collections for enthusiasts.',
     bannerSubtitleBn: 'সঙ্গীত, সিনেমা ও শিক্ষামূলক সংগ্রহের জন্য ভিনাইল ও কালেক্টর এডিশন।',
     sourceSites: ['amazon.com', 'ebay.com'],
+    isArchived: false,
+  },
+  {
+    id: 'cat-wedding-party-events',
+    slug: 'wedding-party-events',
+    name: 'Wedding, Party & Event Decor',
+    nameBn: 'বিবাহ, পার্টি ও ইভেন্ট ডেকোর',
+    description: 'Wedding stage & home fairy lights, birthday & anniversary balloon kits, floral centerpieces, candle holders, invitation packs, gift wrapping, and festive return gifts.',
+    descriptionBn: 'বিয়ে, গায়ে হলুদ, জন্মদিন ও উৎসবের জন্য ফেয়ারি লাইট, বেলুন ডেকোর কিট, ফুলের সাজ, ক্যান্ডেল হোল্ডার, ইনভিটেশন কার্ড, গিফট র‍্যাপিং ও রিটার্ন গিফট।',
+    parentGroup: 'Accessories',
+    parentGroupBn: 'অ্যাক্সেসরিজ ও গিফট',
+    subcategories: ['Wedding & Holud Decor', 'Fairy & Festive Lights', 'Balloon & Birthday Kits', 'Candles & Table Decor', 'Gift Wrap & Ribbons', 'Return Gifts & Favors'],
+    subcategoriesBn: ['বিয়ে ও হলুদ ডেকোর', 'ফেয়ারি ও উৎসব লাইট', 'বেলুন ও জন্মদিন কিট', 'ক্যান্ডেল ও টেবিল ডেকোর', 'গিফট র‍্যাপিং ও রিবন', 'রিটার্ন গিফট'],
+    featured: true,
+    trending: true,
+    season: 'festive',
+    displayOrder: 33.98,
+    imageUrl: IMG_WEDDING_PARTY,
+    bannerSubtitle: 'Celebrate weddings, birthdays, and milestones with warm lights and tasteful decor.',
+    bannerSubtitleBn: 'বিয়ে, জন্মদিন ও যেকোনো উৎসবকে প্রাণবন্ত ও সুন্দরভাবে সাজানোর সব ডেকোর সামগ্রী।',
+    sourceSites: ['amazon.com', 'daraz.com.bd', 'ebay.com'],
     isArchived: false,
   },
 

@@ -117,7 +117,7 @@ const BlogDetailView: React.FC<{ post: BlogPost; related: BlogPost[] }> = ({ pos
               name: 'How to Order on BazarMart BD (Full Cash on Delivery)',
               description: post.excerpt,
               step: [
-                { '@type': 'HowToStep', name: 'Find a product', text: 'Browse 49 categories or search by name and review photos and specs.' },
+                { '@type': 'HowToStep', name: 'Find a product', text: 'Browse 50 categories or search by name and review photos and specs.' },
                 { '@type': 'HowToStep', name: 'Select variant and add to cart', text: 'Choose size, color, or edition and click Add to Cart or Buy Now.' },
                 { '@type': 'HowToStep', name: 'Review cart and apply coupon', text: 'Adjust quantity and apply any active coupon code on the Cart page.' },
                 { '@type': 'HowToStep', name: 'Enter delivery address', text: 'Fill in your name, mobile number, division, district, upazila, and full address.' },

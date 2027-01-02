@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   Boxes,
   CheckCircle2,
   Copy,
@@ -62,6 +63,8 @@ import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminReviewsTab } from '../components/admin/AdminReviewsTab';
 import { AdminGrowthHubTab } from '../components/admin/AdminGrowthHubTab';
 import { AdminCourierReportsTab } from '../components/admin/AdminCourierReportsTab';
+import { AdminDigitalTab } from '../components/admin/AdminDigitalTab';
+import { mergeProductsWithBuiltInDigitals } from '../config/builtInDigitalCatalog';
 import { mergeCategoriesWithCatalog } from '../config/categoryCatalog';
 import { OrderReceiptsPanel } from '../components/OrderReceiptsPanel';
 import { formatFirebaseAuthError, toCustomerSafeError } from '../utils/authErrors';
@@ -119,6 +122,7 @@ type AdminTab =
   | 'overview'
   | 'orders'
   | 'products'
+  | 'digital'
   | 'ai-assistant'
   | 'categories'
   | 'coupons'
@@ -331,6 +335,18 @@ export const AdminDashboardPage: React.FC = () => {
     () => mergeCategoriesWithCatalog(categories, { includeArchived: true }),
     [categories]
   );
+
+  const adminMergedDigitalProducts = useMemo(() => {
+    const merged = mergeProductsWithBuiltInDigitals(products);
+    return merged.filter(
+      (p) =>
+        p.productType === 'ebook' ||
+        p.productType === 'digital' ||
+        p.categorySlug === 'ebooks-digital-books' ||
+        p.categorySlug === 'ebooks' ||
+        p.categorySlug === 'digital-products'
+    );
+  }, [products]);
 
   // Strictly aggregate unit counts per product/category (no customer PII, order IDs, or payments)
   const assistantSalesSummary = useMemo(
@@ -1349,6 +1365,7 @@ export const AdminDashboardPage: React.FC = () => {
       title: lang === 'bn' ? 'ক্যাটালগ' : 'Catalog',
       items: [
         { id: 'products', label: t.admin.tabProducts, icon: Package, badge: stats.totalProducts - stats.archivedCount },
+        { id: 'digital', label: lang === 'bn' ? 'ই-বুক ও ডিজিটাল' : 'eBooks & Digital', icon: BookOpen, badge: adminMergedDigitalProducts.length },
         { id: 'ai-assistant', label: lang === 'bn' ? 'AI অ্যাসিস্ট্যান্ট' : 'AI Assistant', icon: Sparkles },
         { id: 'categories', label: t.admin.tabCategories, icon: FolderTree },
         { id: 'inventory', label: lang === 'bn' ? 'ইনভেন্টরি' : 'Inventory', icon: Boxes, badge: stats.lowStockProducts, tone: 'warn' },
@@ -1854,6 +1871,18 @@ export const AdminDashboardPage: React.FC = () => {
                   : 30
               }
               showToast={showToast}
+            />
+          )}
+
+          {tab === 'digital' && (
+            <AdminDigitalTab
+              products={adminMergedDigitalProducts}
+              liveAdminProducts={products}
+              lang={lang}
+              onRefresh={syncAll}
+              showToast={showToast}
+              onOpenReader={(slug) => navigate(`/reader/${encodeURIComponent(slug)}`)}
+              onOpenProduct={(slug) => navigate(`/product/${encodeURIComponent(slug)}`)}
             />
           )}
 

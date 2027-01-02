@@ -20,7 +20,7 @@ import { getCollectionVisualMeta } from './CollectionIconBanner';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme, type ThemeMode } from '../context/ThemeContext';
-import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
+import { buildWhatsAppUrl, getDisplayCopyrightYearRange, SITE_CONFIG } from '../config/siteConfig';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import { getSearchSuggestions, splitHighlightSegments } from '../utils/smartSearch';
 import { getCategoryTitle } from '../config/categoryCatalog';
@@ -568,7 +568,7 @@ export const MetaMobileMenu: React.FC<MetaMobileMenuProps> = ({
                   </button>
                 </div>
                 <p>
-                  {SITE_CONFIG.brandName} © {new Date().getFullYear()}
+                  {SITE_CONFIG.brandName} © {getDisplayCopyrightYearRange()}
                 </p>
               </footer>
             </div>

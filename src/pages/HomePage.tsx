@@ -414,10 +414,10 @@ export const HomePage: React.FC = () => {
       {
         id: 'ebooks-digital-books',
         title: lang === 'bn' ? 'ই-বুকস ও ডিজিটাল বই' : 'eBooks & Digital Books',
-        subtitle: lang === 'bn' ? 'PDF, EPUB ও অডিওবুক (KDP স্টাইল)' : 'PDF, EPUB & audiobooks',
+        subtitle: lang === 'bn' ? 'KDP Reader · ফ্রি প্রিভিউ ও পেজ-প্রতি' : 'KDP Reader · preview & pay-per-page',
         image: '/src/assets/images/cat_ebooks_digital_1798905916158.jpg',
         to: '/category/ebooks-digital-books',
-        badge: lang === 'bn' ? 'নতুন' : 'New',
+        badge: lang === 'bn' ? 'KDP' : 'KDP',
       },
       {
         id: 'digital-products',
@@ -426,6 +426,14 @@ export const HomePage: React.FC = () => {
         image: '/src/assets/images/cat_digital_products_v2_1798905939373.jpg',
         to: '/category/digital-products',
         badge: lang === 'bn' ? 'ডিজিটাল' : 'Digital',
+      },
+      {
+        id: 'wedding-party-events',
+        title: lang === 'bn' ? 'বিবাহ ও পার্টি ডেকোর' : 'Wedding & Party Decor',
+        subtitle: lang === 'bn' ? 'গায়ে হলুদ, বেলুন ও ইভেন্ট সাজসজ্জা' : 'Wedding stages, balloons & events',
+        image: '/src/assets/images/cat_wedding_party_events_1798907552610.jpg',
+        to: '/category/wedding-party-events',
+        badge: lang === 'bn' ? 'নতুন' : 'New',
       },
       {
         id: 'cameras-drones',
