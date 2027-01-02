@@ -426,24 +426,26 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({
 
                 {rev.images.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {rev.images.map((url, idx) => (
-                      <a
-                        key={`${rev.id}-p-${idx}`}
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 block"
-                      >
-                        <img
-                          src={url}
-                          alt={`Review attachment ${idx + 1}`}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      </a>
-                    ))}
+                    {rev.images
+                      .filter((url) => typeof url === 'string' && url.startsWith('https://'))
+                      .map((url, idx) => (
+                        <a
+                          key={`${rev.id}-p-${idx}`}
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 block"
+                        >
+                          <img
+                            src={url}
+                            alt={`Review attachment ${idx + 1}`}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </a>
+                      ))}
                   </div>
                 )}
 

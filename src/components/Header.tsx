@@ -22,6 +22,7 @@ import { ProductVisual } from './ProductVisual';
 import { SocialIcon } from './SocialIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MetaMobileMenu, type MetaMenuInitialView } from './MetaMobileMenu';
+import { MobileHeaderTicker } from './MobileHeaderTicker';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -396,8 +397,8 @@ export const Header: React.FC = () => {
 
       {/* Sticky Header: Ultra-Minimal dev.meta.ai-style bar on Mobile (< lg), Full Sapphire Bar on Desktop (>= lg) */}
       <header className="sticky top-0 z-40 transition-colors duration-200 bg-white/95 dark:bg-[#07162E]/95 backdrop-blur-xl border-b border-[#E2E8F0]/80 dark:border-white/10 lg:border-b-0 lg:bg-bm-sapphire lg:text-white lg:shadow-[0_6px_24px_rgba(4,14,31,0.32)]">
-        {/* Mobile Ultra-Minimal Single Row: Logo Left + Circular Menu Icon Right */}
-        <div className="flex lg:hidden items-center justify-between h-[58px] px-4">
+        {/* Mobile Ultra-Minimal Single Row: Logo Left + Luxury Live Ticker Pill + Circular Menu Icon Right */}
+        <div className="flex lg:hidden items-center justify-between gap-2.5 h-[58px] px-3.5">
           <a
             href="/"
             onClick={(e) => {
@@ -409,6 +410,7 @@ export const Header: React.FC = () => {
           >
             <BrandLogo variant={resolvedTheme === 'dark' ? 'light' : 'dark'} transparent compact />
           </a>
+          <MobileHeaderTicker />
           <button
             type="button"
             data-testid="mobile-menu-btn"

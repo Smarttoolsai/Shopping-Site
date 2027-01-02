@@ -17,15 +17,15 @@ import type { Category, CategorySeason } from '../types/commerce';
  * - Order 34:    Off-season summer & monsoon essentials (placed further back)
  */
 
-const IMG_WINTER_FASHION = '/src/assets/images/cat_winter_fashion_1798434071194.jpg';
-const IMG_KIDS_COLLECTION = '/src/assets/images/cat_kids_collection_1798434071446.jpg';
-const IMG_BEDDING_COMFORTER = '/src/assets/images/cat_bedding_comforter_1798434072341.jpg';
-const IMG_WINTER_APPLIANCES = '/src/assets/images/cat_winter_appliances_1798434072907.jpg';
+const IMG_WINTER_FASHION = '/src/assets/images/cat_winter_family_1798893323212.jpg';
+const IMG_KIDS_COLLECTION = '/src/assets/images/cat_kids_collection_1798893326307.jpg';
+const IMG_BEDDING_COMFORTER = '/src/assets/images/cat_bedding_bangladesh_1798893327777.jpg';
+const IMG_WINTER_APPLIANCES = '/src/assets/images/cat_winter_appliances_1798893327952.jpg';
 const IMG_NEWYEAR_GIFTS = '/src/assets/images/cat_newyear_gifts_1798434073491.jpg';
 const IMG_ORGANIC_GROCERY = '/src/assets/images/cat_organic_grocery_1798434074171.jpg';
 
-const IMG_MENS_FASHION = '/src/assets/images/prod_fashion_mens_1797880337027.jpg';
-const IMG_WOMENS_FASHION = '/src/assets/images/prod_fashion_womens_1797880335944.jpg';
+const IMG_MENS_FASHION = '/src/assets/images/cat_mens_fashion_1798893325383.jpg';
+const IMG_WOMENS_FASHION = '/src/assets/images/cat_womens_fashion_1798893324580.jpg';
 const IMG_ELECTRONICS_AUDIO = '/src/assets/images/prod_electronics_audio_1797880339626.jpg';
 const IMG_WATCH_LEATHER = '/src/assets/images/prod_watch_leather_1797880339644.jpg';
 const IMG_HOME_KITCHEN = '/src/assets/images/prod_home_kitchen_1797880340244.jpg';

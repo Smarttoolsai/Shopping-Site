@@ -531,13 +531,13 @@ export const AdminSuppliersTab: React.FC<AdminSuppliersTabProps> = ({
                     <div>
                       <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
                         <span>{rule.name}</span>
-                        {rule.website && (
+                        {rule.website && /^https:\/\//i.test(rule.website.trim()) && (
                           <a
-                            href={rule.website}
+                            href={rule.website.trim()}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-[#1D4ED8] hover:underline"
-                            title={rule.website}
+                            title={rule.website.trim()}
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>

@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUp,
   Banknote,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Flame,
   Headphones,
@@ -24,6 +22,7 @@ import { FlashSaleBanner } from '../components/FlashSaleBanner';
 import { RecentlyViewedSection } from '../components/RecentlyViewedSection';
 import { CategoryVisual } from '../components/CategoryVisual';
 import { CollectionIconBanner } from '../components/CollectionIconBanner';
+import { HeroShowcaseMarquee, type HeroMarqueeCardItem } from '../components/HeroShowcaseMarquee';
 import { RevealSection } from '../components/RevealSection';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
@@ -62,7 +61,7 @@ export const HomePage: React.FC = () => {
   const { t, lang } = useLanguage();
   const appearanceOverrides = useAppearanceOverrides();
   const merchandising = useMerchandisingState();
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
 
   const activeSeason = useMemo(
     () => resolveActiveSeason(merchandising.seasonalConfig, now),
@@ -89,7 +88,7 @@ export const HomePage: React.FC = () => {
         ctaTo: '/category/winter-collection',
         secondaryLabel: lang === 'bn' ? 'সব ক্যাটাগরি' : 'All Categories',
         secondaryTo: '/categories',
-        image: '/src/assets/images/cat_winter_fashion_1798434071194.jpg',
+        image: '/src/assets/images/cat_winter_family_1798893323212.jpg',
         imageAlt:
           lang === 'bn'
             ? 'উইন্টার ২০২৬ হুডি, প্যাডেড জ্যাকেট, সোয়েটার ও শাল কালেকশন'
@@ -177,88 +176,52 @@ export const HomePage: React.FC = () => {
         slug: 'winter-collection',
         title: lang === 'bn' ? 'উইন্টার ফ্যাশন' : 'Winter Wear',
         subtitle: lang === 'bn' ? 'হুডি, জ্যাকেট ও শাল' : 'Hoodies, jackets & shawls',
-        image: '/src/assets/images/cat_winter_fashion_1798434071194.jpg',
+        image: '/src/assets/images/cat_winter_family_1798893323212.jpg',
       },
       {
         slug: 'mens-fashion',
         title: t.home.deptMens,
         subtitle: lang === 'bn' ? 'শার্ট, পাঞ্জাবি ও জগার্স' : 'Shirts, panjabi & joggers',
-        image: '/src/assets/images/prod_fashion_mens_1797880337027.jpg',
+        image: '/src/assets/images/cat_mens_fashion_1798893325383.jpg',
       },
       {
         slug: 'womens-fashion',
         title: t.home.deptWomens,
         subtitle: lang === 'bn' ? 'থ্রি-পিস, শাড়ি ও কুর্তি' : 'Three-piece, saree & kurtis',
-        image: '/src/assets/images/prod_fashion_womens_1797880335944.jpg',
+        image: '/src/assets/images/cat_womens_fashion_1798893324580.jpg',
       },
       {
         slug: 'kids-collection',
         title: lang === 'bn' ? 'কিডস কালেকশন' : 'Kids Collection',
         subtitle: lang === 'bn' ? 'শীতের সেট ও শিশুদের পোশাক' : 'Warm sets & kids wear',
-        image: '/src/assets/images/cat_kids_collection_1798434071446.jpg',
+        image: '/src/assets/images/cat_kids_collection_1798893326307.jpg',
       },
       {
         slug: 'bedding-blankets',
         title: lang === 'bn' ? 'কম্বল ও বেডিং' : 'Blankets & Bedding',
         subtitle: lang === 'bn' ? 'কমফোর্টার ও বেডশিট' : 'Comforters & bedsheets',
-        image: '/src/assets/images/cat_bedding_comforter_1798434072341.jpg',
+        image: '/src/assets/images/cat_bedding_bangladesh_1798893327777.jpg',
       },
       {
         slug: 'winter-appliances',
         title: lang === 'bn' ? 'উইন্টার অ্যাপ্লায়েন্স' : 'Winter Appliances',
         subtitle: lang === 'bn' ? 'হিটার, কেটলি ও গিজার' : 'Heaters, kettles & geysers',
-        image: '/src/assets/images/cat_winter_appliances_1798434072907.jpg',
+        image: '/src/assets/images/cat_winter_appliances_1798893327952.jpg',
       },
     ],
     [t, lang]
   );
 
-  const [heroIdx, setHeroIdx] = useState(0);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const touchStartXRef = useRef<number | null>(null);
 
   const homepageSeo = buildHomepageSeo();
   useSeoMetadata(homepageSeo);
-
-  const slideCount = heroSlides.length;
-
-  useEffect(() => {
-    if (heroIdx >= slideCount) setHeroIdx(0);
-  }, [heroIdx, slideCount]);
-
-  useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced || slideCount <= 1) return;
-    const id = window.setInterval(() => {
-      if (document.hidden) return;
-      setHeroIdx((prev) => (prev + 1) % slideCount);
-    }, 6500);
-    return () => window.clearInterval(id);
-  }, [slideCount]);
 
   useEffect(() => {
     const onScroll = () => setShowBackToTop(window.scrollY > 680);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-
-  const handleHeroTouchStart = (e: React.TouchEvent) => {
-    touchStartXRef.current = e.touches[0]?.clientX ?? null;
-  };
-
-  const handleHeroTouchEnd = (e: React.TouchEvent) => {
-    const startX = touchStartXRef.current;
-    touchStartXRef.current = null;
-    if (startX === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? startX;
-    const delta = endX - startX;
-    if (Math.abs(delta) < 42) return;
-    setHeroIdx((prev) =>
-      delta < 0 ? (prev + 1) % heroSlides.length : (prev - 1 + heroSlides.length) % heroSlides.length
-    );
-  };
 
   const handleCopyCoupon = (code: string) => {
     setAppliedCouponCode(code);
@@ -268,7 +231,7 @@ export const HomePage: React.FC = () => {
     showToast(t.common.couponCopied.replace('{code}', code), 'success');
   };
 
-  const activeSlide = heroSlides[heroIdx] || heroSlides[0];
+  const activeSlide = heroSlides[0];
   const hasDemoItems = products.some((p) => p.isSampleData);
 
   // Ordered, scheduled, visible homepage sections
@@ -369,114 +332,26 @@ export const HomePage: React.FC = () => {
         return (
           <section key={section.id} className="bg-bm-hero-stage border-b border-white/10">
             <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-6">
-              <div
-                onTouchStart={handleHeroTouchStart}
-                onTouchEnd={handleHeroTouchEnd}
-                onKeyDown={(e) => {
-                  if (heroSlides.length <= 1) return;
-                  if (e.key === 'ArrowLeft') {
-                    setHeroIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length);
-                  } else if (e.key === 'ArrowRight') {
-                    setHeroIdx((i) => (i + 1) % heroSlides.length);
-                  }
-                }}
-                tabIndex={0}
-                aria-roledescription="carousel"
-                aria-label={lang === 'bn' ? 'প্রধান প্রোমোশনাল ব্যানার' : 'Featured storefront banner'}
-                className="relative rounded-3xl overflow-hidden bg-[#0A2247] min-h-[340px] sm:min-h-[390px] lg:min-h-[440px] flex items-center shadow-[0_24px_60px_rgba(4,14,31,0.45)] ring-1 ring-white/10 touch-pan-y focus:outline-none focus:ring-2 focus:ring-[#FFC83D]"
-              >
-                {heroSlides.map((slide, idx) => {
-                  const isActive = idx === heroIdx;
-                  return (
-                    <img
-                      key={slide.id}
-                      src={slide.image}
-                      alt={slide.imageAlt}
-                      width={1440}
-                      height={440}
-                      decoding="async"
-                      loading={idx === 0 ? 'eager' : 'lazy'}
-                      aria-hidden={!isActive}
-                      referrerPolicy="no-referrer"
-                      className={`absolute inset-0 w-full h-full object-cover object-center lg:object-right transition-[opacity,transform] duration-700 ease-out ${
-                        isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
-                      }`}
-                    />
-                  );
-                })}
-                <div
-                  className="absolute inset-0 bg-gradient-to-r from-[#051126]/95 via-[#092042]/78 to-[#0B2A55]/28 lg:from-[#051126]/92 lg:via-[#092042]/68 lg:to-[#0C2C59]/14"
-                  aria-hidden="true"
-                />
-
-                <div
-                  key={`copy-${activeSlide.id}`}
-                  className="relative z-10 max-w-xl px-6 sm:px-10 lg:px-14 py-9 sm:py-12 text-white animate-fade-up"
-                >
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-gradient-to-r from-[#FFD24C] to-[#FFA200] text-[#07162E] text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap mb-3.5 shadow-md max-w-full">
-                    <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                    <span className="truncate">{activeSlide.eyebrow}</span>
-                  </span>
-                  <h1 className="font-display text-[1.85rem] sm:text-[2.5rem] lg:text-[3.1rem] font-extrabold leading-[1.1] tracking-tight text-balance mb-3.5 drop-shadow-[0_2px_12px_rgba(4,14,31,0.35)]">
-                    {activeSlide.headline}
-                  </h1>
-                  <p className="text-sm sm:text-base text-[#E2E8F0] leading-relaxed max-w-md mb-6">
-                    {activeSlide.subtitle}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => navigate(activeSlide.ctaTo)}
-                      className="h-12 px-6 sm:px-7 rounded-xl btn-bm-gold text-sm sm:text-[15px] font-extrabold inline-flex items-center gap-2 transition-all whitespace-nowrap btn-press cursor-pointer"
-                    >
-                      <span>{activeSlide.ctaLabel}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate(activeSlide.secondaryTo)}
-                      className="h-12 px-5 sm:px-6 rounded-xl bg-white/14 hover:bg-white/24 backdrop-blur-md text-white border border-white/35 text-sm font-semibold transition-all whitespace-nowrap btn-press cursor-pointer"
-                    >
-                      {activeSlide.secondaryLabel}
-                    </button>
-                  </div>
-                </div>
-
-                {heroSlides.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={lang === 'bn' ? 'আগের স্লাইড' : 'Previous slide'}
-                      onClick={() => setHeroIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)}
-                      className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#051126]/55 hover:bg-[#051126]/80 backdrop-blur-sm text-white border border-white/15 items-center justify-center z-10 transition-colors btn-press cursor-pointer"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={lang === 'bn' ? 'পরের স্লাইড' : 'Next slide'}
-                      onClick={() => setHeroIdx((i) => (i + 1) % heroSlides.length)}
-                      className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#051126]/55 hover:bg-[#051126]/80 backdrop-blur-sm text-white border border-white/15 items-center justify-center z-10 transition-colors btn-press cursor-pointer"
-                    >
-                      <ChevronRight className="w-5 h-5" />
-                    </button>
-                    <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-                      {heroSlides.map((s, idx) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          aria-label={lang === 'bn' ? `স্লাইড ${idx + 1} দেখুন` : `Show slide ${idx + 1}`}
-                          aria-current={idx === heroIdx ? 'true' : undefined}
-                          onClick={() => setHeroIdx(idx)}
-                          className={`h-2 rounded-full transition-all cursor-pointer ${
-                            idx === heroIdx ? 'w-7 bg-gradient-to-r from-[#FFD24C] to-[#FFA200] shadow-sm' : 'w-2 bg-white/50 hover:bg-white/80'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </>
+              <HeroShowcaseMarquee
+                eyebrow={activeSlide.eyebrow}
+                headline={activeSlide.headline}
+                subtitle={activeSlide.subtitle}
+                primaryCtaLabel={activeSlide.ctaLabel}
+                primaryCtaTo={activeSlide.ctaTo}
+                secondaryCtaLabel={activeSlide.secondaryLabel}
+                secondaryCtaTo={activeSlide.secondaryTo}
+                items={categoryTiles.map(
+                  (tile): HeroMarqueeCardItem => ({
+                    id: tile.slug,
+                    title: tile.title,
+                    subtitle: tile.subtitle,
+                    image: tile.image,
+                    to: `/category/${tile.slug}`,
+                  })
                 )}
-              </div>
+                lang={lang}
+                onNavigate={navigate}
+              />
 
               {/* Trust & Shopping Benefits Strip (Full COD — no free-delivery claim or online payment icons) */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4">

@@ -282,11 +282,13 @@ export const AdminGrowthHubTab: React.FC<AdminGrowthHubTabProps> = ({ lang, show
                 <p className="text-xs text-[#475569]">{r.details}</p>
                 {r.images && r.images.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {r.images.map((url) => (
-                      <a key={url} href={url} target="_blank" rel="noopener noreferrer">
-                        <img src={url} alt="Return proof" className="w-14 h-14 object-cover rounded-lg border" />
-                      </a>
-                    ))}
+                    {r.images
+                      .filter((url) => typeof url === 'string' && url.startsWith('https://'))
+                      .map((url) => (
+                        <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+                          <img src={url} alt="Return proof" className="w-14 h-14 object-cover rounded-lg border" />
+                        </a>
+                      ))}
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2 items-center pt-1">

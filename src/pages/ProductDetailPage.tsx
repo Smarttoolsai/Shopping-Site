@@ -26,6 +26,10 @@ import { buildCanonicalUrl, buildProductSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
 import { ProductLangToggle } from '../components/ProductLangToggle';
+import {
+  ProductAiGuideButton,
+  ProductAiGuideModal,
+} from '../components/ProductAiGuideModal';
 import { ProductCard } from '../components/ProductCard';
 import { StarRating } from '../components/StarRating';
 import { Bell, Ruler } from 'lucide-react';
@@ -125,6 +129,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const lastTapTime = useRef<number>(0);
 
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
+  const [aiGuideOpen, setAiGuideOpen] = useState(false);
   const [notifyContact, setNotifyContact] = useState('');
   const [notifySaved, setNotifySaved] = useState(false);
   const [notifyBusy, setNotifyBusy] = useState(false);
@@ -995,6 +1000,12 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               </a>
             </div>
 
+            {/* One-Tap No-Typing AI Product Guide */}
+            <ProductAiGuideButton
+              lang={productLang}
+              onClick={() => setAiGuideOpen(true)}
+            />
+
             {!inStock && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
@@ -1523,6 +1534,19 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
           </p>
         </div>
       )}
+
+      <ProductAiGuideModal
+        open={aiGuideOpen}
+        onClose={() => setAiGuideOpen(false)}
+        product={product}
+        settings={settings}
+        productLang={productLang}
+        onChangeLang={setProductLang}
+        quantity={quantity}
+        selectedVariantLabel={selectedVariant?.label}
+        onAddToCart={() => handleAddToCart(false)}
+        onOpenSizeChart={() => setSizeChartOpen(true)}
+      />
     </main>
   );
 };

@@ -4,6 +4,10 @@ import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from './ProductVisual';
 import { ProductLangToggle } from './ProductLangToggle';
+import {
+  ProductAiGuideButton,
+  ProductAiGuideModal,
+} from './ProductAiGuideModal';
 import { openCartDrawer } from './CartDrawer';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import {
@@ -18,6 +22,7 @@ export const QuickViewModal: React.FC = () => {
     addToCart,
     toggleWishlist,
     isWishlisted,
+    settings,
     navigate,
   } = useStore();
   const { t, lang } = useLanguage();
@@ -26,6 +31,7 @@ export const QuickViewModal: React.FC = () => {
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [heartPop, setHeartPop] = useState(false);
   const [productLang, setProductLang] = useState<'en' | 'bn'>(lang);
+  const [aiGuideOpen, setAiGuideOpen] = useState(false);
 
   useEffect(() => {
     setProductLang(lang);
@@ -36,17 +42,18 @@ export const QuickViewModal: React.FC = () => {
       setSelectedVariantId(quickViewProduct.variants[0]?.id);
       setQuantity(1);
       setActiveImgIdx(0);
+      setAiGuideOpen(false);
     }
   }, [quickViewProduct]);
 
   useEffect(() => {
     if (!quickViewProduct) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') openQuickView(null);
+      if (e.key === 'Escape' && !aiGuideOpen) openQuickView(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [quickViewProduct, openQuickView]);
+  }, [quickViewProduct, openQuickView, aiGuideOpen]);
 
   if (!quickViewProduct) return null;
 
@@ -269,6 +276,11 @@ export const QuickViewModal: React.FC = () => {
                 />
               </button>
             </div>
+            <ProductAiGuideButton
+              compact
+              lang={productLang}
+              onClick={() => setAiGuideOpen(true)}
+            />
             <button
               type="button"
               onClick={() => {
@@ -283,6 +295,36 @@ export const QuickViewModal: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ProductAiGuideModal
+        open={aiGuideOpen}
+        onClose={() => setAiGuideOpen(false)}
+        product={quickViewProduct}
+        settings={settings}
+        productLang={productLang}
+        onChangeLang={setProductLang}
+        quantity={quantity}
+        selectedVariantLabel={selectedVariant?.label}
+        onAddToCart={() => {
+          addToCart({
+            productId: quickViewProduct.id,
+            variantId: selectedVariant?.id,
+            variantLabel: selectedVariant?.label,
+            quantity,
+            name: displayName,
+            sellingPrice: quickViewProduct.sellingPrice,
+            originalPrice: quickViewProduct.originalPrice,
+            imageUrl: quickViewProduct.images[0]?.url || '',
+            imageAlt: displayName,
+            slug: quickViewProduct.slug,
+            maxStock: quickViewProduct.stock,
+            svgKind: quickViewProduct.images[0]?.svgKind,
+            variantStyle: quickViewProduct.images[0]?.variantStyle,
+          });
+          openQuickView(null);
+          openCartDrawer();
+        }}
+      />
     </div>
   );
 };

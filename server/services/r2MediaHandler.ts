@@ -250,7 +250,7 @@ const defaultDeps: R2MediaDeps = {
     createLiveDropbazarAdminAuthDeps().verifyTokenAndCheckAdmin(authHeader),
   verifyCustomerToken: async (token) => {
     const verified = await verifyFirebaseIdToken(token);
-    return verified?.uid ? { uid: verified.uid } : null;
+    return verified?.uid && verified.emailVerified ? { uid: verified.uid } : null;
   },
 };
 

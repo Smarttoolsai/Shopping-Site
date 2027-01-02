@@ -392,6 +392,126 @@
   animation: metaSubBackIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes luxuryTickerIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  12%, 86% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes luxurySheenSweep {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  28%, 100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.animate-luxury-ticker {
+  animation: luxuryTickerIn 3600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.luxury-pill-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: luxurySheenSweep 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+html.dark .luxury-pill-sheen::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 50%,
+    transparent 100%
+  );
+}
+
+/* Flagship continuous bolt.new-style horizontal marquee rails */
+@keyframes heroMarqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.hero-marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 40px,
+    black calc(100% - 40px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 40px,
+    black calc(100% - 40px),
+    transparent 100%
+  );
+}
+
+@media (min-width: 768px) {
+  .hero-marquee-mask {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      black 72px,
+      black calc(100% - 72px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      black 72px,
+      black calc(100% - 72px),
+      transparent 100%
+    );
+  }
+}
+
+.animate-hero-marquee {
+  display: flex;
+  width: max-content;
+  animation: heroMarqueeScroll 32s linear infinite;
+  will-change: transform;
+}
+
+.animate-trust-marquee {
+  display: flex;
+  width: max-content;
+  animation: heroMarqueeScroll 40s linear infinite;
+  will-change: transform;
+}
+
+.hero-marquee-wrap:hover .animate-hero-marquee,
+.hero-marquee-wrap:focus-within .animate-hero-marquee,
+.hero-marquee-wrap:active .animate-hero-marquee,
+.trust-marquee-wrap:hover .animate-trust-marquee,
+.trust-marquee-wrap:focus-within .animate-trust-marquee {
+  animation-play-state: paused;
+}
+
 /* Cohesive dark-mode surface & text harmonizer for existing utility-styled storefront pages */
 html.dark .bg-white:not(.keep-light) {
   background-color: #111827;

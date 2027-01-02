@@ -470,6 +470,12 @@ export async function handleDropbazarWebhookRequest(params: {
   }
 
   // Persist idempotency marker and update matching order when Admin Firestore IAM is available.
+  if (!/^[a-zA-Z0-9._-]{1,128}$/.test(event.deliveryId) || event.deliveryId.includes('..')) {
+    return {
+      statusCode: 400,
+      body: { received: false, error: 'invalid_delivery_id' },
+    };
+  }
   try {
     const webhookDocRef = handle.db.doc(`webhookEvents/dropbazar_${event.deliveryId}`);
     const alreadyExists = await handle.db.runTransaction(async (tx) => {
@@ -506,6 +512,8 @@ export async function handleDropbazarWebhookRequest(params: {
       if (!snap.empty) {
         const orderDoc = snap.docs[0];
         const existing = orderDoc.data() as Record<string, unknown>;
+        const currentStatus = String(existing.status || '');
+        const isTerminal = currentStatus === 'Cancelled' || currentStatus === 'Returned';
         const prevHistory = Array.isArray(existing.statusHistory) ? existing.statusHistory : [];
         const noteParts = [`DropbazarBD webhook (${event.event})`];
         if (event.rawStatus) noteParts.push(`status: ${event.rawStatus}`);
@@ -519,10 +527,10 @@ export async function handleDropbazarWebhookRequest(params: {
         if (event.dropbazarOrderId && !existing.supplierOrderRef) {
           updates.supplierOrderRef = event.dropbazarOrderId;
         }
-        if (mappedStatus.orderStatus) {
+        if (mappedStatus.orderStatus && !isTerminal) {
           updates.status = mappedStatus.orderStatus;
         }
-        if (mappedStatus.paymentStatus) {
+        if (mappedStatus.paymentStatus && !isTerminal) {
           updates.paymentStatus = mappedStatus.paymentStatus;
         }
         if (prevHistory.length < 25) {

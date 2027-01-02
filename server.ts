@@ -86,17 +86,21 @@ app.post(
   async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const rawBody = Buffer.isBuffer(req.body)
-      ? req.body
-      : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
-    const sig = req.headers['x-webhook-signature'];
-    const deliveryId = req.headers['x-webhook-id'];
-    const result = await handleDropbazarWebhookRequest({
-      rawBody,
-      signatureHeader: Array.isArray(sig) ? sig[0] : sig,
-      webhookIdHeader: Array.isArray(deliveryId) ? deliveryId[0] : deliveryId,
-    });
-    res.status(result.statusCode).json(result.body);
+    try {
+      const rawBody = Buffer.isBuffer(req.body)
+        ? req.body
+        : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
+      const sig = req.headers['x-webhook-signature'];
+      const deliveryId = req.headers['x-webhook-id'];
+      const result = await handleDropbazarWebhookRequest({
+        rawBody,
+        signatureHeader: Array.isArray(sig) ? sig[0] : sig,
+        webhookIdHeader: Array.isArray(deliveryId) ? deliveryId[0] : deliveryId,
+      });
+      res.status(result.statusCode).json(result.body);
+    } catch {
+      res.status(502).json({ received: false, error: 'webhook_processing_error' });
+    }
   }
 );
 
@@ -112,23 +116,27 @@ app.all('/api/admin/dropbazar', async (req, res) => {
     res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
     return;
   }
-  const query: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(req.query || {})) {
-    query[k] = typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined;
+  try {
+    const query: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(req.query || {})) {
+      query[k] = typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined;
+    }
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const action = String(query.action || body.action || 'status');
+    const result = await handleDropbazarAdminRequest({
+      method,
+      action,
+      query,
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.status(result.statusCode).json(result.body);
+  } catch {
+    res.status(502).json({ error: { code: 'UPSTREAM_ERROR', message: 'Supplier request failed unexpectedly.' } });
   }
-  const body =
-    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? (req.body as Record<string, unknown>)
-      : {};
-  const action = String(query.action || body.action || 'status');
-  const result = await handleDropbazarAdminRequest({
-    method,
-    action,
-    query,
-    body,
-    authHeader: req.headers.authorization,
-  });
-  res.status(result.statusCode).json(result.body);
 });
 
 app.all('/api/admin/courier', async (req, res) => {
@@ -140,18 +148,22 @@ app.all('/api/admin/courier', async (req, res) => {
     res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
     return;
   }
-  const body =
-    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? (req.body as Record<string, unknown>)
-      : {};
-  const action = String(req.query?.action || body.action || 'status');
-  const result = await handleCourierAdminRequest({
-    method,
-    action,
-    body,
-    authHeader: req.headers.authorization,
-  });
-  res.status(result.statusCode).json(result.body);
+  try {
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const action = String(req.query?.action || body.action || 'status');
+    const result = await handleCourierAdminRequest({
+      method,
+      action,
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.status(result.statusCode).json(result.body);
+  } catch {
+    res.status(502).json({ error: { code: 'COURIER_UNAVAILABLE', message: 'Courier request failed or timed out.' } });
+  }
 });
 
 app.all('/api/admin/notify', async (req, res) => {
@@ -163,34 +175,42 @@ app.all('/api/admin/notify', async (req, res) => {
     res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
     return;
   }
-  const body =
-    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? (req.body as Record<string, unknown>)
-      : {};
-  const action = String(req.query?.action || body.action || 'status');
-  const result = await handleNotifyAdminRequest({
-    method,
-    action,
-    body,
-    authHeader: req.headers.authorization,
-  });
-  res.status(result.statusCode).json(result.body);
+  try {
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const action = String(req.query?.action || body.action || 'status');
+    const result = await handleNotifyAdminRequest({
+      method,
+      action,
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.status(result.statusCode).json(result.body);
+  } catch {
+    res.status(502).json({ error: { code: 'NOTIFY_UNAVAILABLE', message: 'Notification request failed unexpectedly.' } });
+  }
 });
 
 const aiDraftLimiter = createRateLimiter('ai-product-draft', 20, 60_000);
 app.post('/api/admin/ai-product-draft', aiDraftLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const body =
-    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? (req.body as Record<string, unknown>)
-      : {};
-  const result = await handleAiProductDraftRequest({
-    method: 'POST',
-    body,
-    authHeader: req.headers.authorization,
-  });
-  res.status(result.statusCode).json(result.body);
+  try {
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const result = await handleAiProductDraftRequest({
+      method: 'POST',
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.status(result.statusCode).json(result.body);
+  } catch {
+    res.status(502).json({ error: { code: 'AI_DRAFT_FAILED', message: 'Draft generation failed unexpectedly.' } });
+  }
 });
 
 const aiAssistantLimiter = createRateLimiter('ai-assistant', 30, 60_000);
@@ -203,17 +223,21 @@ app.all('/api/admin/ai-assistant', aiAssistantLimiter, async (req, res) => {
     res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
     return;
   }
-  const body =
-    method === 'POST' && req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? (req.body as Record<string, unknown>)
-      : undefined;
-  const result = await handleAiAssistantRequest({
-    method,
-    action: typeof req.query.action === 'string' ? req.query.action : undefined,
-    body,
-    authHeader: req.headers.authorization,
-  });
-  res.status(result.statusCode).json(result.body);
+  try {
+    const body =
+      method === 'POST' && req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : undefined;
+    const result = await handleAiAssistantRequest({
+      method,
+      action: typeof req.query.action === 'string' ? req.query.action : undefined,
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.status(result.statusCode).json(result.body);
+  } catch {
+    res.status(502).json({ error: { code: 'AI_ASSISTANT_FAILED', message: 'Assistant request failed unexpectedly.' } });
+  }
 });
 
 const mediaUploadLimiter = createRateLimiter('media-upload', 40, 60_000);
@@ -226,45 +250,57 @@ app.all('/api/media/upload', mediaUploadLimiter, async (req, res) => {
     res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST.' } });
     return;
   }
-  const body =
-    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? (req.body as Record<string, unknown>)
-      : {};
-  const action = String(req.query?.action || body.action || 'status');
-  const result = await handleR2MediaRequest({
-    method,
-    action,
-    body,
-    authHeader: req.headers.authorization,
-  });
-  res.status(result.statusCode).json(result.body);
+  try {
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const action = String(req.query?.action || body.action || 'status');
+    const result = await handleR2MediaRequest({
+      method,
+      action,
+      body,
+      authHeader: req.headers.authorization,
+    });
+    res.status(result.statusCode).json(result.body);
+  } catch {
+    res.status(502).json({ error: { code: 'MEDIA_UPLOAD_FAILED', message: 'Media upload request failed unexpectedly.' } });
+  }
 });
 
 const orderNotifyLimiter = createRateLimiter('order-notify', 15, 60_000);
 app.post('/api/orders/notify-admin', orderNotifyLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const token = extractBearerToken(req);
-  if (!token) {
-    res.status(401).json({ error: 'Authentication required.' });
-    return;
+  try {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const fbUser = await verifyFirebaseIdToken(token);
+    if (!fbUser) {
+      res.status(401).json({ error: 'Invalid or expired session token.' });
+      return;
+    }
+    if (!fbUser.emailVerified) {
+      res.status(403).json({ error: 'Verified email address required.' });
+      return;
+    }
+    const orderNumber = typeof req.body?.orderNumber === 'string' ? req.body.orderNumber.trim().slice(0, 40) : '';
+    if (!orderNumber || !/^[A-Za-z0-9_-]{3,40}$/.test(orderNumber)) {
+      res.status(400).json({ error: 'Invalid order number.' });
+      return;
+    }
+    const total = Math.max(0, Math.min(100_000_000, Math.round(Number(req.body?.total) || 0)));
+    const itemCount = Math.max(1, Math.min(99, Math.round(Number(req.body?.itemCount) || 1)));
+    const deliveryZone = req.body?.deliveryZone === 'inside-dhaka' ? 'inside-dhaka' : 'outside-dhaka';
+    const district = typeof req.body?.district === 'string' ? req.body.district.trim().slice(0, 60) : '';
+    const sent = await sendNewOrderAdminAlert({ orderNumber, total, itemCount, deliveryZone, district });
+    res.status(200).json({ ok: true, sent });
+  } catch {
+    res.status(502).json({ error: 'Could not dispatch order notification.' });
   }
-  const fbUser = await verifyFirebaseIdToken(token);
-  if (!fbUser) {
-    res.status(401).json({ error: 'Invalid or expired session token.' });
-    return;
-  }
-  const orderNumber = typeof req.body?.orderNumber === 'string' ? req.body.orderNumber.trim().slice(0, 40) : '';
-  if (!orderNumber || !/^[A-Za-z0-9_-]{3,40}$/.test(orderNumber)) {
-    res.status(400).json({ error: 'Invalid order number.' });
-    return;
-  }
-  const total = Math.max(0, Math.round(Number(req.body?.total) || 0));
-  const itemCount = Math.max(1, Math.min(99, Math.round(Number(req.body?.itemCount) || 1)));
-  const deliveryZone = req.body?.deliveryZone === 'inside-dhaka' ? 'inside-dhaka' : 'outside-dhaka';
-  const district = typeof req.body?.district === 'string' ? req.body.district.trim().slice(0, 60) : '';
-  const sent = await sendNewOrderAdminAlert({ orderNumber, total, itemCount, deliveryZone, district });
-  res.status(200).json({ ok: true, sent });
 });
 
 // Security headers (iframe-friendly for AI Studio preview: no X-Frame-Options)

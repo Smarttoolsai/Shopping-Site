@@ -378,7 +378,7 @@ export function parseDropbazarWebhookEvent(
     .trim()
     .slice(0, 128);
 
-  if (!deliveryId) {
+  if (!deliveryId || !/^[a-zA-Z0-9._-]{1,128}$/.test(deliveryId) || deliveryId.includes('..')) {
     return null;
   }
 

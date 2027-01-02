@@ -201,7 +201,7 @@ export async function handleCourierAdminRequest(params: {
       if (!res.ok) {
         return {
           statusCode: 502,
-          body: { error: { code: 'COURIER_ERROR', message: 'Steadfast API rejected parcel creation.' }, detail: res.data },
+          body: { error: { code: 'COURIER_ERROR', message: 'Steadfast API rejected parcel creation.' } },
         };
       }
       const consignment = (res.data.consignment || res.data) as Record<string, unknown>;
@@ -239,7 +239,7 @@ export async function handleCourierAdminRequest(params: {
       if (!res.ok) {
         return {
           statusCode: 502,
-          body: { error: { code: 'COURIER_ERROR', message: 'RedX API rejected parcel creation.' }, detail: res.data },
+          body: { error: { code: 'COURIER_ERROR', message: 'RedX API rejected parcel creation.' } },
         };
       }
       return {
@@ -296,7 +296,7 @@ export async function handleCourierAdminRequest(params: {
     if (!orderRes.ok) {
       return {
         statusCode: 502,
-        body: { error: { code: 'COURIER_ERROR', message: 'Pathao API rejected parcel creation.' }, detail: orderRes.data },
+        body: { error: { code: 'COURIER_ERROR', message: 'Pathao API rejected parcel creation.' } },
       };
     }
     const pData = (orderRes.data.data || orderRes.data) as Record<string, unknown>;
