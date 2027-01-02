@@ -57,9 +57,14 @@
         {
           "@context": "https://schema.org",
           "@type": "Organization",
+          "@id": "https://bazarmartbd.com/#organization",
           "name": "BazarMart BD",
+          "alternateName": "BazarMart Bangladesh",
           "url": "https://bazarmartbd.com",
-          "logo": "https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png"
+          },
           "description": "Shop fashion, makeup, ornaments, mobiles, smart TVs, watches, electronics & home essentials online in Bangladesh with Cash on Delivery across 64 districts.",
           "telephone": "+8801766784315",
           "email": "bazarmartbds@gmail.com",
@@ -93,11 +98,60 @@
         },
         {
           "@context": "https://schema.org",
+          "@type": "OnlineStore",
+          "@id": "https://bazarmartbd.com/#store",
+          "name": "BazarMart BD",
+          "url": "https://bazarmartbd.com",
+          "image": "https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png",
+          "logo": "https://bazarmartbd.com/assets/aistudio/BazarMart_BD_Blue_Shopping_Logo_c186b9a0.png",
+          "description": "Shop fashion, makeup, ornaments, mobiles, smart TVs, watches, electronics & home essentials online in Bangladesh with Cash on Delivery across 64 districts.",
+          "telephone": "+8801766784315",
+          "email": "bazarmartbds@gmail.com",
+          "currenciesAccepted": "BDT",
+          "paymentAccepted": "Cash on Delivery, bKash, Nagad, Rocket, Visa, Mastercard",
+          "priceRange": "৳",
+          "parentOrganization": {
+            "@id": "https://bazarmartbd.com/#organization"
+          },
+          "areaServed": {
+            "@type": "Country",
+            "name": "Bangladesh"
+          },
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Bir Uttam Mir Shawkat Sarak, Tejgaon Link Road, Tejgaon",
+            "addressLocality": "Dhaka",
+            "postalCode": "1212",
+            "addressCountry": "BD"
+          },
+          "contactPoint": [
+            {
+              "@type": "ContactPoint",
+              "telephone": "+8801766784315",
+              "email": "bazarmartbds@gmail.com",
+              "contactType": "customer service",
+              "areaServed": "BD",
+              "availableLanguage": ["Bengali", "English"]
+            }
+          ],
+          "sameAs": [
+            "https://www.facebook.com/share/1DpzsEKLCk/",
+            "https://www.instagram.com/bazarmart_bd/",
+            "https://youtube.com/@bazarmartbd?si=oTtyL_CkmehJ41tx",
+            "https://www.tiktok.com/@bazarmartbd"
+          ]
+        },
+        {
+          "@context": "https://schema.org",
           "@type": "WebSite",
+          "@id": "https://bazarmartbd.com/#website",
           "name": "BazarMart BD",
           "url": "https://bazarmartbd.com",
           "description": "Shop fashion, makeup, ornaments, mobiles, smart TVs, watches, electronics & home essentials online in Bangladesh with Cash on Delivery across 64 districts.",
           "inLanguage": ["bn", "en"],
+          "publisher": {
+            "@id": "https://bazarmartbd.com/#organization"
+          },
           "potentialAction": {
             "@type": "SearchAction",
             "target": {

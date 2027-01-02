@@ -267,12 +267,65 @@ export function buildOrganizationSchema(origin = DEFAULT_CANONICAL_ORIGIN): Reco
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': `${base}/#organization`,
     name: SITE_CONFIG.brandName,
+    alternateName: 'BazarMart Bangladesh',
     url: base,
-    logo: toAbsoluteUrl(SITE_CONFIG.logoUrl, base),
+    logo: {
+      '@type': 'ImageObject',
+      url: toAbsoluteUrl(SITE_CONFIG.logoUrl, base),
+    },
     description: HOMEPAGE_SEO_DESCRIPTION,
     telephone: SITE_CONFIG.contact.phoneNumber,
     email: SITE_CONFIG.contact.emailText,
+    areaServed: {
+      '@type': 'Country',
+      name: 'Bangladesh',
+    },
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: 'Bir Uttam Mir Shawkat Sarak, Tejgaon Link Road, Tejgaon',
+      addressLocality: 'Dhaka',
+      postalCode: '1212',
+      addressCountry: 'BD',
+    },
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        telephone: SITE_CONFIG.contact.phoneNumber,
+        email: SITE_CONFIG.contact.emailText,
+        contactType: 'customer service',
+        areaServed: 'BD',
+        availableLanguage: ['Bengali', 'English'],
+      },
+    ],
+    sameAs: socialProfiles.length > 0 ? socialProfiles : [SITE_CONFIG.contact.facebookUrl],
+  };
+}
+
+export function buildOnlineStoreSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<string, unknown> {
+  const base = resolveSiteOrigin(origin);
+  const socialProfiles = getPublicSocialLinks()
+    .filter((s) => s.id === 'facebook' || s.id === 'instagram' || s.id === 'youtube' || s.id === 'tiktok')
+    .map((s) => s.href);
+  const logoAbs = toAbsoluteUrl(SITE_CONFIG.logoUrl, base);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'OnlineStore',
+    '@id': `${base}/#store`,
+    name: SITE_CONFIG.brandName,
+    url: base,
+    image: logoAbs,
+    logo: logoAbs,
+    description: HOMEPAGE_SEO_DESCRIPTION,
+    telephone: SITE_CONFIG.contact.phoneNumber,
+    email: SITE_CONFIG.contact.emailText,
+    currenciesAccepted: 'BDT',
+    paymentAccepted: 'Cash on Delivery, bKash, Nagad, Rocket, Visa, Mastercard',
+    priceRange: '৳',
+    parentOrganization: {
+      '@id': `${base}/#organization`,
+    },
     areaServed: {
       '@type': 'Country',
       name: 'Bangladesh',
@@ -303,10 +356,14 @@ export function buildWebSiteSchema(origin = DEFAULT_CANONICAL_ORIGIN): Record<st
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${base}/#website`,
     name: SITE_CONFIG.brandName,
     url: base,
     description: HOMEPAGE_SEO_DESCRIPTION,
     inLanguage: ['bn', 'en'],
+    publisher: {
+      '@id': `${base}/#organization`,
+    },
     potentialAction: {
       '@type': 'SearchAction',
       target: {
@@ -453,7 +510,9 @@ export function buildProductSchema(
     },
     seller: {
       '@type': 'Organization',
+      '@id': `${resolveSiteOrigin(origin)}/#organization`,
       name: SITE_CONFIG.brandName,
+      url: resolveSiteOrigin(origin),
     },
   };
   const returnDays = Number(product.returnWindowDays);
@@ -463,11 +522,14 @@ export function buildProductSchema(
       applicableCountry: 'BD',
       returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
       merchantReturnDays: returnDays,
+      url: buildCanonicalUrl('/return-policy', origin),
     };
   }
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
+    '@id': `${canonicalUrl}#product`,
+    mainEntityOfPage: canonicalUrl,
     name: sanitizeMetaText(product.name),
     description: sanitizeMetaText(product.description) || formatProductDescription(product),
     image: images.length > 0 ? images : [toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin)],
@@ -545,7 +607,11 @@ export function buildHomepageSeo(origin = DEFAULT_CANONICAL_ORIGIN): SeoMetadata
     ogLocale: 'bn_BD',
     twitterCard: 'summary_large_image',
     twitterImageAlt: 'BazarMart BD — Online Shopping in Bangladesh',
-    structuredData: [buildOrganizationSchema(base), buildWebSiteSchema(base)],
+    structuredData: [
+      buildOrganizationSchema(base),
+      buildWebSiteSchema(base),
+      buildOnlineStoreSchema(base),
+    ],
   };
 }
 
