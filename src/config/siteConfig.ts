@@ -7,7 +7,7 @@ export interface SocialLinkItem {
 }
 
 export const DEFAULT_WHATSAPP_MESSAGE =
-  'Assalamualaikum, BazarMart BD! আমার একটি বিষয়ে সাহায্য লাগবে। আপনি কি আমাকে হেল্প করতে পারবেন?';
+  'হ্যালো, BazarMart BD! আমার একটি বিষয়ে সাহায্য লাগবে। আপনি কি আমাকে হেল্প করতে পারবেন?';
 
 export const WHATSAPP_NUMBER_DIGITS = '8801766784315';
 export const PHONE_NUMBER_E164 = '+8801766784315';
@@ -28,7 +28,7 @@ export function buildProductWhatsAppUrl(product: {
     typeof window !== 'undefined'
       ? `${window.location.origin}/product/${product.slug}`
       : `https://bazarmartbd.com/product/${product.slug}`;
-  const message = `Assalamualaikum, BazarMart BD! আমি এই প্রোডাক্ট সম্পর্কে বিস্তারিত জানতে চাই:\n• প্রোডাক্ট: ${product.name}\n• SKU: ${product.sku}\n• মূল্য: ${priceText}\n• লিংক: ${pageUrl}`;
+  const message = `হ্যালো, BazarMart BD! আমি এই প্রোডাক্ট সম্পর্কে বিস্তারিত জানতে চাই:\n• প্রোডাক্ট: ${product.name}\n• SKU: ${product.sku}\n• মূল্য: ${priceText}\n• লিংক: ${pageUrl}`;
   return buildWhatsAppUrl(message);
 }
 

@@ -251,7 +251,7 @@ test('evaluateCoupon validates percentage, fixed, min subtotal, and invalid code
 test('WhatsApp URL helpers target +8801766784315 with encoded message', () => {
   const general = buildWhatsAppUrl();
   assert.ok(general.startsWith('https://wa.me/8801766784315?text='));
-  assert.ok(decodeURIComponent(general).includes('Assalamualaikum'));
+  assert.ok(decodeURIComponent(general).includes('হ্যালো'));
 
   const productUrl = buildProductWhatsAppUrl({
     name: 'Meridian Watch',

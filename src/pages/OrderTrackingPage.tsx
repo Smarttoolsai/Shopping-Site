@@ -188,7 +188,7 @@ export const OrderTrackingPage: React.FC = () => {
             </button>
             <a
               href={buildWhatsAppUrl(
-                `Assalamualaikum, BazarMart BD! আমি আমার অর্ডারের স্ট্যাটাস জানতে চাই।${
+                `হ্যালো, BazarMart BD! আমি আমার অর্ডারের স্ট্যাটাস জানতে চাই।${
                   orderNumber ? ` Order No: ${orderNumber}` : ''
                 }`
               )}
@@ -620,7 +620,7 @@ export const OrderTrackingPage: React.FC = () => {
                                 ) : (
                                   <a
                                     href={buildWhatsAppUrl(
-                                      `Assalamualaikum, BazarMart BD! Order ${selected.orderNumber} ${
+                                      `হ্যালো, BazarMart BD! Order ${selected.orderNumber} ${
                                         actionMode === 'cancel' ? 'Cancellation' : 'Return'
                                       } Request: ${actionReason || '(please assist)'}`
                                     )}

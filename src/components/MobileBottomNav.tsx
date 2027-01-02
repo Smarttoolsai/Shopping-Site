@@ -80,7 +80,7 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <nav
       aria-label={lang === 'bn' ? 'মোবাইল নেভিগেশন' : 'Mobile navigation'}
-      className="lg:hidden fixed inset-x-0 bottom-0 z-40 pb-[var(--mobile-nav-offset)] bg-white/95 backdrop-blur-xl border-t border-[#CBD5E1]/90 shadow-[0_-4px_20px_rgba(7,22,46,0.08)]"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 pb-[var(--mobile-nav-offset)] bg-white/95 dark:bg-[#0D1117]/95 backdrop-blur-xl border-t border-[#CBD5E1]/90 dark:border-white/10 shadow-[0_-4px_20px_rgba(7,22,46,0.08)] transition-colors duration-200"
     >
       <div className="grid grid-cols-5 h-[var(--mobile-nav-height)] max-w-2xl mx-auto items-stretch">
         {items.map((item) => {
@@ -92,7 +92,9 @@ export const MobileBottomNav: React.FC = () => {
               onClick={item.onClick}
               aria-current={item.active ? 'page' : undefined}
               className={`relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 btn-press cursor-pointer ${
-                item.active ? 'text-[#0B5FD7] bg-[#EFF6FF]/90' : 'text-[#475569] hover:text-[#07162E]'
+                item.active
+                  ? 'text-[#0B5FD7] dark:text-[#60A5FA] bg-[#EFF6FF]/90 dark:bg-[#0B5FD7]/15'
+                  : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#07162E] dark:hover:text-white'
               }`}
             >
               {item.active && (

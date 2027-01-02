@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
@@ -22,8 +21,10 @@ import { BrandLogo } from './BrandLogo';
 import { ProductVisual } from './ProductVisual';
 import { SocialIcon } from './SocialIcons';
 import { PWAInstallButton } from './PWAInstallButton';
+import { MetaMobileMenu, type MetaMenuInitialView } from './MetaMobileMenu';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
 import { calculateDiscountPercent, filterAndSortProducts, formatBDT } from '../utils/commerce';
 import { getSearchSuggestions, splitHighlightSegments } from '../utils/smartSearch';
@@ -107,6 +108,7 @@ export const Header: React.FC = () => {
     customerProfile,
   } = useStore();
   const { lang, setLang, toggleLang, t } = useLanguage();
+  const { resolvedTheme } = useTheme();
 
   const [bannerDismissed, setBannerDismissed] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -120,14 +122,18 @@ export const Header: React.FC = () => {
   const [searchCategory, setSearchCategory] = useState('all');
   const [searchFocused, setSearchFocused] = useState(false);
   const [activeOptionIdx, setActiveOptionIdx] = useState(-1);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [metaMenuOpen, setMetaMenuOpen] = useState(false);
+  const [metaMenuView, setMetaMenuView] = useState<MetaMenuInitialView>('root');
   const [megaOpen, setMegaOpen] = useState(false);
-  const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>('Winter & Fashion');
   const [locationMenuOpen, setLocationMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [cartPop, setCartPop] = useState(false);
   const [trendingIdx, setTrendingIdx] = useState(0);
+
+  const openMetaMenu = (view: MetaMenuInitialView = 'root') => {
+    setMetaMenuView(view);
+    setMetaMenuOpen(true);
+  };
 
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const megaRef = useRef<HTMLDivElement>(null);
@@ -165,7 +171,7 @@ export const Header: React.FC = () => {
   }, [cartCount]);
 
   useEffect(() => {
-    const onOpenMobileSearch = () => setMobileSearchOpen(true);
+    const onOpenMobileSearch = () => openMetaMenu('search');
     window.addEventListener(MOBILE_SEARCH_EVENT, onOpenMobileSearch);
     return () => window.removeEventListener(MOBILE_SEARCH_EVENT, onOpenMobileSearch);
   }, []);
@@ -180,7 +186,7 @@ export const Header: React.FC = () => {
       }
       e.preventDefault();
       if (window.innerWidth < 1024) {
-        setMobileSearchOpen(true);
+        openMetaMenu('search');
       } else {
         const el = document.getElementById('desktop-search-input');
         el?.focus();
@@ -262,8 +268,6 @@ export const Header: React.FC = () => {
       if (e.key === 'Escape') {
         setSearchFocused(false);
         setMegaOpen(false);
-        setMobileSearchOpen(false);
-        setMobileDrawerOpen(false);
         setLocationMenuOpen(false);
         setAccountMenuOpen(false);
       }
@@ -285,7 +289,7 @@ export const Header: React.FC = () => {
     if (q) params.set('q', q);
     if (cat && cat !== 'all') params.set('category', cat);
     setSearchFocused(false);
-    setMobileSearchOpen(false);
+    setMetaMenuOpen(false);
     setActiveOptionIdx(-1);
     navigate(`/search${params.toString() ? `?${params.toString()}` : ''}`);
   };
@@ -323,8 +327,7 @@ export const Header: React.FC = () => {
   const handleLink = (to: string) => {
     setMegaOpen(false);
     setAccountMenuOpen(false);
-    setMobileDrawerOpen(false);
-    setMobileSearchOpen(false);
+    setMetaMenuOpen(false);
     navigate(to);
   };
 
@@ -332,9 +335,9 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      {/* Slim Dismissible Top Announcement Bar */}
+      {/* Slim Dismissible Top Announcement Bar (Desktop only for maximum mobile screen space) */}
       {!bannerDismissed && settings.showAnnouncementBar !== false && (
-        <div className="bg-[#040E1F] text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-white/10">
+        <div className="hidden lg:block bg-[#040E1F] text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-white/10">
           <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
             <div className="announcement-marquee-wrap announcement-marquee-mask flex-1 min-w-0 overflow-hidden">
               <div className="animate-marquee text-[#E2E8F0] font-medium">
@@ -391,19 +394,46 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* Sticky Midnight Sapphire Header */}
-      <header className="sticky top-0 z-40 bg-bm-sapphire text-white shadow-[0_6px_24px_rgba(4,14,31,0.32)]">
-        {/* Primary Row */}
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-[72px] flex items-center justify-between gap-2.5 sm:gap-4 lg:gap-6">
+      {/* Sticky Header: Ultra-Minimal dev.meta.ai-style bar on Mobile (< lg), Full Sapphire Bar on Desktop (>= lg) */}
+      <header className="sticky top-0 z-40 transition-colors duration-200 bg-white/95 dark:bg-[#07162E]/95 backdrop-blur-xl border-b border-[#E2E8F0]/80 dark:border-white/10 lg:border-b-0 lg:bg-bm-sapphire lg:text-white lg:shadow-[0_6px_24px_rgba(4,14,31,0.32)]">
+        {/* Mobile Ultra-Minimal Single Row: Logo Left + Circular Menu Icon Right */}
+        <div className="flex lg:hidden items-center justify-between h-[58px] px-4">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              handleLink('/');
+            }}
+            aria-label="BazarMart BD Home"
+            className="inline-flex items-center py-1 rounded-lg shrink-0"
+          >
+            <BrandLogo variant={resolvedTheme === 'dark' ? 'light' : 'dark'} transparent compact />
+          </a>
+          <button
+            type="button"
+            data-testid="mobile-menu-btn"
+            onClick={() => openMetaMenu('root')}
+            aria-label={lang === 'bn' ? 'মেনু খুলুন' : 'Open menu'}
+            className="w-10 h-10 rounded-full flex items-center justify-center bg-[#F1F5F9] dark:bg-white/10 hover:bg-[#E2E8F0] dark:hover:bg-white/20 text-[#0B192C] dark:text-white border border-[#E2E8F0] dark:border-white/15 transition-colors shrink-0 btn-press cursor-pointer"
+          >
+            <span className="flex flex-col items-center justify-center gap-[5px] w-[16px]" aria-hidden="true">
+              <span className="block w-full h-[1.75px] rounded-full bg-current" />
+              <span className="block w-full h-[1.75px] rounded-full bg-current" />
+            </span>
+          </button>
+        </div>
+
+        {/* Desktop Primary Row */}
+        <div className="hidden lg:flex max-w-[1440px] mx-auto px-6 h-[72px] items-center justify-between gap-6">
           {/* Left: Clean Hamburger Button + Unobstructed BrandLogo + Deliver to */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-4 shrink-0">
+          <div className="flex items-center gap-4 shrink-0">
             <button
               type="button"
               data-testid="logo-menu-btn"
-              onClick={() => setMobileDrawerOpen(true)}
+              onClick={() => openMetaMenu('root')}
               aria-label="Open BazarMart BD navigation menu"
               title={lang === 'bn' ? 'মেনু খুলুন' : 'Open Menu'}
-              className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg text-white/90 hover:text-white hover:bg-white/10 transition-colors shrink-0 btn-press cursor-pointer"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-white/90 hover:text-white hover:bg-white/10 transition-colors shrink-0 btn-press cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1034,52 +1064,10 @@ export const Header: React.FC = () => {
           </div>
         </div>
 
-        {/* Mobile Always-Visible Compact Search Row (Amazon-style) */}
-        <div className="lg:hidden px-3 pb-2.5">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              executeSearch();
-            }}
-            onClick={() => setMobileSearchOpen(true)}
-            className="flex items-stretch h-10 rounded-xl bg-white overflow-hidden shadow-md"
-            role="search"
-          >
-            <div className="flex-1 px-3 flex items-center gap-2 min-w-0 overflow-hidden">
-              {activeTrendingProduct ? (
-                <>
-                  <Flame className="w-4 h-4 text-[#E11D48] shrink-0" />
-                  <div
-                    key={activeTrendingProduct.id}
-                    className="flex items-center gap-1.5 min-w-0 flex-1 animate-ticker"
-                  >
-                    <span className="text-[11px] font-bold text-[#B45309] shrink-0 whitespace-nowrap">
-                      {lang === 'bn' ? 'ট্রেন্ডিং:' : 'Trending:'}
-                    </span>
-                    <span className="text-[13px] text-[#334155] font-medium truncate">
-                      {activeTrendingProduct.name}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <Search className="w-4 h-4 text-[#526277] shrink-0" />
-                  <span className="text-sm text-[#526277] truncate">
-                    {t.nav.searchPlaceholder}
-                  </span>
-                </>
-              )}
-            </div>
-            <span className="bg-gradient-to-r from-[#FFD24C] to-[#FFA200] text-[#07162E] px-3.5 flex items-center justify-center">
-              <Search className="w-4 h-4 stroke-[2.2]" />
-            </span>
-          </form>
-        </div>
-
-        {/* Secondary Category Navigation Bar (Sapphire Navy) */}
+        {/* Secondary Category Navigation Bar (Desktop only — mobile uses MetaMobileMenu & bottom nav) */}
         <nav
           aria-label="Main navigation"
-          className="bg-bm-sapphire-nav text-white border-t border-white/10"
+          className="hidden lg:block bg-bm-sapphire-nav text-white border-t border-white/10"
         >
           <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-10 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
             <div className="flex items-center gap-1 sm:gap-2 text-[13px] font-medium shrink-0">
@@ -1199,521 +1187,12 @@ export const Header: React.FC = () => {
         </nav>
       </header>
 
-      {/* Mobile Fullscreen Search Overlay with Auto-Suggest & Trending */}
-      {mobileSearchOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-white flex flex-col animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Search products"
-        >
-          <div className="p-3 bg-bm-sapphire flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileSearchOpen(false)}
-              aria-label={lang === 'bn' ? 'পেছনে যান ও সার্চ বন্ধ করুন' : 'Go back and close search'}
-              title={lang === 'bn' ? 'পেছনে যান' : 'Back'}
-              className="w-10 h-11 shrink-0 rounded-lg text-white hover:bg-white/10 active:bg-white/20 flex items-center justify-center transition-colors btn-press cursor-pointer"
-            >
-              <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-            </button>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                executeSearch();
-              }}
-              className="flex-1 min-w-0 flex items-center h-11 rounded-lg bg-white overflow-hidden"
-            >
-              <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden pl-3">
-                {activeTrendingProduct && !searchQuery ? (
-                  <Flame className="w-4 h-4 text-[#FA8900] shrink-0 mr-2" aria-hidden="true" />
-                ) : (
-                  <Search className="w-4 h-4 text-[#6B7280] shrink-0 mr-2" aria-hidden="true" />
-                )}
-                <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden">
-                  {!searchQuery && activeTrendingProduct && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 flex items-center overflow-hidden z-0 pr-2"
-                    >
-                      <span
-                        key={activeTrendingProduct.id}
-                        className="text-sm text-[#4B5563] font-medium truncate animate-ticker"
-                      >
-                        {activeTrendingProduct.name}
-                      </span>
-                    </div>
-                  )}
-                  <input
-                    autoFocus
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={activeTrendingProduct ? '' : t.nav.searchPlaceholder}
-                    className="w-full h-full pr-2 text-sm text-[#0F1111] placeholder:text-[#6B7280] focus:outline-none bg-transparent relative z-10"
-                  />
-                </div>
-              </div>
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="px-2 text-[#565959]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                type="submit"
-                aria-label="Search"
-                className="h-full px-3.5 btn-bm-gold border-0 rounded-none btn-press cursor-pointer"
-              >
-                <Search className="w-4 h-4 stroke-[2.2]" />
-              </button>
-            </form>
-          </div>
-          <div className="p-4 overflow-y-auto flex-1 space-y-5">
-            {searchQuery.trim() && smartSuggestions && (
-              <div className="space-y-4">
-                {(smartSuggestions.didYouMean ||
-                  smartSuggestions.detectedIntent.hasIntent ||
-                  smartSuggestions.usedFuzzyFallback) && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {smartSuggestions.didYouMean && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const corrected = smartSuggestions.didYouMean!;
-                          setSearchQuery(corrected);
-                          executeSearch(corrected);
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] font-bold"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {lang === 'bn' ? 'আপনি কি বোঝাতে চেয়েছেন:' : 'Did you mean:'}{' '}
-                          <span className="underline">{smartSuggestions.didYouMean}</span>?
-                        </span>
-                      </button>
-                    )}
-                    {formatIntentSummary(smartSuggestions.detectedIntent).map((chip) => (
-                      <span
-                        key={chip}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold"
-                      >
-                        <Tag className="w-3 h-3 shrink-0" />
-                        <span>{chip}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {smartSuggestions.suggestedTerms.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {smartSuggestions.suggestedTerms.map((term) => (
-                      <button
-                        key={term}
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery(term);
-                          executeSearch(term);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F3F4F6] text-xs font-medium text-[#1F2937]"
-                      >
-                        <Search className="w-3 h-3 text-[#6B7280]" />
-                        <span>{term}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {smartSuggestions.categories.length > 0 && (
-                  <div>
-                    <p className="text-[11px] font-bold text-[#565959] uppercase tracking-wider mb-1.5">
-                      {lang === 'bn' ? 'সংশ্লিষ্ট ক্যাটাগরি' : 'Departments'}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {smartSuggestions.categories.map(({ category, count }) => (
-                        <button
-                          key={category.id}
-                          type="button"
-                          onClick={() => {
-                            recordSearch(searchQuery);
-                            setMobileSearchOpen(false);
-                            navigate(`/category/${category.slug}`);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#07162E]"
-                        >
-                          <span>{getCategoryTitle(category, lang)}</span>
-                          <span className="text-[10px] text-[#64748B] tabular-nums">({count})</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {suggestions.length > 0 ? (
-                  <div>
-                    <p className="text-xs font-bold text-[#565959] uppercase tracking-wider mb-2">
-                      {lang === 'bn' ? 'মিল থাকা পণ্য' : 'Matches'}
-                    </p>
-                    <div className="divide-y divide-[#F1F5F9]">
-                      {suggestions.map((match) => {
-                        const p = match.product;
-                        const discount = calculateDiscountPercent(p.sellingPrice, p.originalPrice);
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              recordSearch(searchQuery);
-                              setMobileSearchOpen(false);
-                              navigate(`/product/${p.slug}`);
-                            }}
-                            className="w-full py-2.5 flex items-center gap-3 text-left"
-                          >
-                            <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#EEF2F6] border border-[#E5E7EB] shrink-0">
-                              <ProductVisual image={p.images[0]} alt={p.name} className="w-full h-full" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-medium text-[#0F1111] truncate">
-                                {renderHighlighted(p.name, searchQuery, match.matchedTerms)}
-                              </p>
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#565959]">
-                                <span className="truncate">{p.categoryName}</span>
-                                {match.usedFuzzy && (
-                                  <span className="px-1.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold shrink-0">
-                                    {lang === 'bn' ? 'কাছাকাছি মিল' : 'Close match'}
-                                  </span>
-                                )}
-                                {!match.usedFuzzy && match.usedSynonym && (
-                                  <span className="px-1.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-semibold shrink-0">
-                                    {lang === 'bn' ? 'সমার্থক' : 'Related'}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <span className="block text-xs font-extrabold text-[#C81E3A] tabular-nums">
-                                {formatBDT(p.sellingPrice)}
-                              </span>
-                              {discount > 0 && (
-                                <span className="text-[10px] font-bold text-[#047857] tabular-nums">
-                                  -{discount}%
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => executeSearch()}
-                      className="mt-2 w-full h-10 rounded-xl bg-[#EFF6FF] text-[#0B5FD7] text-xs font-bold flex items-center justify-center gap-1"
-                    >
-                      <span>
-                        {lang === 'bn'
-                          ? `“${searchQuery.trim()}” এর সব ফলাফল দেখুন`
-                          : `See all results for “${searchQuery.trim()}”`}
-                      </span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 text-center space-y-2">
-                    <p className="text-sm text-[#475569]">
-                      {lang === 'bn'
-                        ? `“${searchQuery.trim()}” এর জন্য তাৎক্ষণিক মিল পাওয়া যায়নি।`
-                        : `No instant matches for “${searchQuery.trim()}”.`}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => executeSearch()}
-                      className="h-9 px-4 rounded-lg btn-bm-gold text-xs font-extrabold cursor-pointer"
-                    >
-                      {lang === 'bn' ? 'সব পণ্যে খুঁজুন' : 'Search full catalog'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {!searchQuery.trim() && recentSearches.length > 0 && (
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-bold text-[#526277] uppercase tracking-wider">
-                    {lang === 'bn' ? 'সাম্প্রতিক সার্চ' : 'Recent searches'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={clearRecentSearches}
-                    className="text-xs font-semibold text-[#0B5FD7]"
-                  >
-                    {lang === 'bn' ? 'মুছুন' : 'Clear'}
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {recentSearches.map((term) => (
-                    <button
-                      key={term}
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery(term);
-                        executeSearch(term);
-                      }}
-                      className="w-full py-2.5 text-left text-sm text-[#374151] border-b border-[#F1F5F9] flex items-center gap-2"
-                    >
-                      <Search className="w-3.5 h-3.5 text-[#9CA3AF]" />
-                      <span>{term}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {!searchQuery.trim() && (
-              <div>
-                <p className="text-xs font-bold text-[#E11D48] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>{lang === 'bn' ? 'জনপ্রিয় পছন্দ' : 'Popular Picks'}</span>
-                </p>
-                <div className="divide-y divide-[#F1F5F9]">
-                  {popularProducts.map((p) => {
-                    const isSpotlit = activeTrendingProduct?.id === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          recordSearch(p.name);
-                          setMobileSearchOpen(false);
-                          navigate(`/product/${p.slug}`);
-                        }}
-                        className={`w-full px-2 py-3 rounded-lg flex items-center justify-between gap-3 text-left transition-colors duration-300 ${
-                          isSpotlit ? 'bg-[#EFF6FF]' : ''
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <TrendingUp
-                            className={`w-4 h-4 shrink-0 transition-transform duration-300 ${
-                              isSpotlit ? 'text-[#E11D48] scale-110' : 'text-[#0B5FD7]'
-                            }`}
-                          />
-                          <span
-                            className={`text-sm truncate ${
-                              isSpotlit ? 'font-bold text-[#0B192C]' : 'font-medium text-[#0B192C]'
-                            }`}
-                          >
-                            {p.name}
-                          </span>
-                        </span>
-                        <span className="text-xs font-bold text-[#C81E3A] tabular-nums shrink-0">
-                          {formatBDT(p.sellingPrice)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Amazon-Inspired Slide-Out Navigation Drawer (Mobile & Desktop) */}
-      {mobileDrawerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <div
-            className="fixed inset-0 bg-[#040E1F]/65 backdrop-blur-[2px] animate-backdrop-in"
-            onClick={() => setMobileDrawerOpen(false)}
-          />
-          <div className="relative w-[84%] max-w-[340px] bg-white h-full shadow-2xl flex flex-col animate-drawer-in">
-            {/* Midnight Sapphire Drawer Header */}
-            <div className="px-5 pt-4 pb-5 bg-bm-sapphire text-white">
-              <div className="flex items-center justify-between mb-4">
-                <button
-                  type="button"
-                  onClick={() => handleLink(accountRoute)}
-                  className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#FFD24C] btn-press"
-                >
-                  <span>{customerProfile ? customerProfile.fullName.split(' ')[0] : t.nav.signIn}</span>
-                  <User className="w-5 h-5" />
-                </button>
-              </div>
-              <p className="text-xs text-[#DCE6F2] font-medium">{t.nav.browseTitle}</p>
-              <p className="font-display text-2xl font-bold tracking-tight leading-tight">
-                {SITE_CONFIG.brandName}
-              </p>
-            </div>
-
-            <div className="flex-1 overflow-y-auto divide-y-[6px] divide-[#EEF2F7]">
-              {/* Language Switcher Row */}
-              <div className="py-3 px-5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#334155] inline-flex items-center gap-1.5">
-                  <Globe className="w-4 h-4 text-[#0B5FD7]" />
-                  <span>{t.nav.language}</span>
-                </span>
-                <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0]">
-                  <button
-                    type="button"
-                    onClick={() => setLang('en')}
-                    className={`px-3 py-1 rounded text-xs font-bold transition-all ${
-                      lang === 'en' ? 'bg-[#0A2247] text-white shadow-sm' : 'text-[#334155]'
-                    }`}
-                  >
-                    English
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLang('bn')}
-                    className={`px-3 py-1 rounded text-xs font-bold transition-all ${
-                      lang === 'bn' ? 'bg-[#0A2247] text-white shadow-sm' : 'text-[#334155]'
-                    }`}
-                  >
-                    বাংলা
-                  </button>
-                </div>
-              </div>
-
-              {/* Primary Navigation */}
-              <div className="py-3 px-5 space-y-1">
-                <p className="font-display text-sm font-bold text-[#0F1111] mb-2">{t.nav.shopSection}</p>
-                {[
-                  { label: t.nav.home, to: '/' },
-                  { label: t.nav.allCategories, to: '/categories' },
-                  { label: t.nav.todaysDeals, to: '/search?tag=deal' },
-                  { label: t.nav.bestSellers, to: '/search?tag=bestseller' },
-                  { label: t.nav.newArrivals, to: '/search?tag=new' },
-                  ...(blogPosts.length > 0 && settings.showBlogOnHomepage !== false
-                    ? [{ label: t.nav.blogUpdates, to: '/blog' }]
-                    : []),
-                  { label: t.nav.trackOrder, to: '/track-order' },
-                ].map((item) => (
-                  <button
-                    key={item.to}
-                    type="button"
-                    onClick={() => handleLink(item.to)}
-                    className="w-full py-2.5 text-left text-sm font-medium text-[#0B192C] hover:text-[#0B5FD7] flex items-center justify-between btn-press"
-                  >
-                    <span>{item.label}</span>
-                    <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
-                  </button>
-                ))}
-              </div>
-
-              {/* Top Departments */}
-              <div className="py-3 px-5">
-                <p className="font-display text-sm font-bold text-[#0B192C] mb-2">
-                  {t.nav.topDepartments}
-                </p>
-                {MEGA_MENU_GROUPS.map((group) => {
-                  const isOpen = expandedMobileGroup === group.title;
-                  return (
-                    <div key={group.key} className="border-b border-[#F1F5F9] last:border-b-0">
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => setExpandedMobileGroup(isOpen ? null : group.title)}
-                        className="w-full py-3 flex items-center justify-between text-sm font-medium text-[#0B192C]"
-                      >
-                        <span>{lang === 'bn' ? group.titleBn : group.title}</span>
-                        <ChevronDown
-                          className={`w-4 h-4 text-[#526277] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                        />
-                      </button>
-                      {isOpen && (
-                        <div className="pb-3 pl-2 space-y-2 animate-fade-up">
-                          {group.links.map((link) => (
-                            <button
-                              key={link.to}
-                              type="button"
-                              onClick={() => handleLink(link.to)}
-                              className="block w-full text-left py-1 text-sm text-[#334155] hover:text-[#0B5FD7]"
-                            >
-                              {lang === 'bn' ? link.labelBn : link.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Account & Direct Support */}
-              <div className="py-3 px-5 space-y-1">
-                <p className="font-display text-sm font-bold text-[#0B192C] mb-2">
-                  {t.nav.helpSettings}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleLink(accountRoute)}
-                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
-                >
-                  {customerProfile ? t.nav.myAccount : `${t.auth.signInTab} / ${t.auth.createAccountTab}`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/track-order')}
-                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
-                >
-                  {t.nav.trackOrder}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/wishlist')}
-                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
-                >
-                  {t.nav.myWishlist} ({wishlistIds.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/contact')}
-                  className="w-full py-2 text-left text-sm text-[#0B192C] hover:text-[#0B5FD7]"
-                >
-                  {t.nav.customerSupport}
-                </button>
-                <a
-                  href={buildWhatsAppUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2 text-left text-sm font-semibold text-[#047857] flex items-center gap-2"
-                >
-                  <SocialIcon id="whatsapp" className="w-4 h-4" />
-                  <span>WhatsApp ({SITE_CONFIG.contact.whatsappDisplay})</span>
-                </a>
-                <a
-                  href={SITE_CONFIG.contact.phoneHref}
-                  className="w-full py-2 text-left text-sm font-semibold text-[#0B5FD7] flex items-center gap-2"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>
-                    {lang === 'bn'
-                      ? `কল করুন ${SITE_CONFIG.contact.phoneDisplay}`
-                      : `Call ${SITE_CONFIG.contact.phoneDisplay}`}
-                  </span>
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(false)}
-            aria-label="Close navigation menu"
-            className="absolute top-3.5 right-3.5 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-sm btn-press"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      )}
+      {/* Meta-Inspired Full-Screen Animated Menu & Dedicated Search Overlay */}
+      <MetaMobileMenu
+        open={metaMenuOpen}
+        initialView={metaMenuView}
+        onClose={() => setMetaMenuOpen(false)}
+      />
     </>
   );
 };

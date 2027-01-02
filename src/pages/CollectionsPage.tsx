@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUp, Layers, Search, SlidersHorizontal, Sparkles, X } f
 import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductCard } from '../components/ProductCard';
+import { CollectionIconBanner } from '../components/CollectionIconBanner';
 import { useMerchandisingState } from '../utils/merchandisingStore';
 import {
   isCollectionPubliclyVisible,
@@ -249,27 +250,21 @@ export const CollectionsPage: React.FC<CollectionsPageProps> = ({ mode, slug }) 
                     e.preventDefault();
                     navigate(`/collections/${collection.slug}`);
                   }}
-                  className="group bg-white rounded-2xl border border-[#D5D9D9] hover:border-[#F3A847] overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col"
+                  className="group bg-white dark:bg-[#111827] rounded-2xl border border-[#D5D9D9] dark:border-white/10 hover:border-[#0B5FD7] overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col"
                 >
-                  <div className="aspect-[16/9] bg-[#EEF2F6] overflow-hidden relative">
-                    <img
-                      src={collection.coverImageUrl || '/src/assets/images/hero_marketplace_banner_1797880336526.jpg'}
-                      alt={collection.bannerAlt || title}
-                      width={640}
-                      height={360}
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <span className="absolute bottom-2.5 right-2.5 bg-[#131921]/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-md tabular-nums">
-                      {lang === 'bn' ? `${items.length}টি পণ্য` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
-                    </span>
-                  </div>
+                  <CollectionIconBanner
+                    slug={collection.slug}
+                    name={collection.name}
+                    collectionType={collection.type}
+                    itemCount={items.length}
+                    lang={lang}
+                  />
                   <div className="p-4 sm:p-5 flex-1 flex flex-col gap-1.5">
-                    <h2 className="font-display text-lg font-extrabold text-[#0F1111] group-hover:text-[#007185] transition-colors">
+                    <h2 className="font-display text-lg font-extrabold text-[#0F1111] dark:text-[#F1F5F9] group-hover:text-[#0B5FD7] dark:group-hover:text-[#60A5FA] transition-colors">
                       {title}
                     </h2>
-                    <p className="text-xs sm:text-sm text-[#565959] line-clamp-2 flex-1">{desc}</p>
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#007185] pt-2">
+                    <p className="text-xs sm:text-sm text-[#565959] dark:text-[#94A3B8] line-clamp-2 flex-1">{desc}</p>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0B5FD7] dark:text-[#60A5FA] pt-2">
                       <span>{lang === 'bn' ? 'কালেকশন দেখুন' : 'Explore collection'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>

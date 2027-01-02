@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -196,7 +197,7 @@ const AppRouter: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] pb-[calc(var(--mobile-nav-top)+1rem)] lg:pb-0">
+    <div className="min-h-screen flex flex-col bg-[#EAEDED] dark:bg-[#0B0F17] text-[#0F1111] dark:text-[#F1F5F9] pb-[calc(var(--mobile-nav-top)+1rem)] lg:pb-0 transition-colors duration-200">
       <ScrollProgressBar />
       <Header />
       <div className="flex-1">
@@ -217,11 +218,13 @@ const AppRouter: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary>
-      <LanguageProvider>
-        <StoreProvider>
-          <AppRouter />
-        </StoreProvider>
-      </LanguageProvider>
+      <ThemeProvider>
+        <LanguageProvider>
+          <StoreProvider>
+            <AppRouter />
+          </StoreProvider>
+        </LanguageProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

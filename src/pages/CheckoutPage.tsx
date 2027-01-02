@@ -629,7 +629,7 @@ export const CheckoutPage: React.FC = () => {
     }
   };
 
-  const whatsappQuickOrderText = `Assalamualaikum, BazarMart BD! আমি অর্ডার করতে চাই:\n${liveCart
+  const whatsappQuickOrderText = `হ্যালো, BazarMart BD! আমি অর্ডার করতে চাই:\n${liveCart
     .map((i) => `- ${i.name} × ${i.quantity} (${formatBDT(i.sellingPrice * i.quantity)})`)
     .join('\n')}\nEstimated Total: ${formatBDT(payableTotal)}`;
 

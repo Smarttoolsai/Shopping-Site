@@ -23,6 +23,7 @@ import { ProductCard, ProductCardSkeleton } from '../components/ProductCard';
 import { FlashSaleBanner } from '../components/FlashSaleBanner';
 import { RecentlyViewedSection } from '../components/RecentlyViewedSection';
 import { CategoryVisual } from '../components/CategoryVisual';
+import { CollectionIconBanner } from '../components/CollectionIconBanner';
 import { RevealSection } from '../components/RevealSection';
 import { SocialIcon } from '../components/SocialIcons';
 import { buildWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig';
@@ -744,26 +745,21 @@ export const HomePage: React.FC = () => {
                         e.preventDefault();
                         navigate(`/collections/${collection.slug}`);
                       }}
-                      className="group bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#60A5FA]/80 overflow-hidden shadow-[0_4px_16px_rgba(7,22,46,0.05)] hover:shadow-[0_14px_32px_rgba(7,22,46,0.1)] transition-all flex flex-col"
+                      className="group bg-white dark:bg-[#111827] rounded-2xl border border-[#E2E8F0] dark:border-white/10 hover:border-[#60A5FA]/80 overflow-hidden shadow-[0_4px_16px_rgba(7,22,46,0.05)] hover:shadow-[0_14px_32px_rgba(7,22,46,0.1)] transition-all flex flex-col"
                     >
-                      <div className="aspect-[16/9] bg-[#EEF2F7] overflow-hidden relative">
-                        <img
-                          src={collection.coverImageUrl || '/src/assets/images/hero_marketplace_banner_1797880336526.jpg'}
-                          alt={collection.bannerAlt || title}
-                          width={480}
-                          height={270}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <span className="absolute bottom-2 right-2 bg-[#07162E]/88 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-0.5 rounded-md tabular-nums">
-                          {items.length} {lang === 'bn' ? 'টি পণ্য' : 'items'}
-                        </span>
-                      </div>
+                      <CollectionIconBanner
+                        slug={collection.slug}
+                        name={collection.name}
+                        collectionType={collection.type}
+                        itemCount={items.length}
+                        lang={lang}
+                        compact
+                      />
                       <div className="p-3 sm:p-4">
-                        <h3 className="font-display text-sm sm:text-base font-extrabold text-[#0B192C] group-hover:text-[#0B5FD7] transition-colors truncate">
+                        <h3 className="font-display text-sm sm:text-base font-extrabold text-[#0B192C] dark:text-[#F1F5F9] group-hover:text-[#0B5FD7] dark:group-hover:text-[#60A5FA] transition-colors truncate">
                           {title}
                         </h3>
-                        <p className="text-[11px] text-[#526277] line-clamp-1 mt-0.5">
+                        <p className="text-[11px] text-[#526277] dark:text-[#94A3B8] line-clamp-1 mt-0.5">
                           {lang === 'bn' && collection.shortDescriptionBn
                             ? collection.shortDescriptionBn
                             : collection.shortDescription}

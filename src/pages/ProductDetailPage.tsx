@@ -25,6 +25,7 @@ import { useSeoMetadata, useStore } from '../context/StoreContext';
 import { buildCanonicalUrl, buildProductSeo } from '../utils/seo';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from '../components/ProductVisual';
+import { ProductLangToggle } from '../components/ProductLangToggle';
 import { ProductCard } from '../components/ProductCard';
 import { StarRating } from '../components/StarRating';
 import { Bell, Ruler } from 'lucide-react';
@@ -127,6 +128,11 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
   const [notifyContact, setNotifyContact] = useState('');
   const [notifySaved, setNotifySaved] = useState(false);
   const [notifyBusy, setNotifyBusy] = useState(false);
+  const [productLang, setProductLang] = useState<'en' | 'bn'>(lang);
+
+  useEffect(() => {
+    setProductLang(lang);
+  }, [lang, product?.id]);
 
   useEffect(() => {
     setActiveImageIdx(0);
@@ -440,11 +446,16 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
     if (redirectToCheckout) navigate('/checkout');
   };
 
+  const displayProductName = getLocalizedProductName(product, productLang);
+  const displayProductDesc = getLocalizedProductDescription(product, productLang);
+  const bnTranslationMissing =
+    productLang === 'bn' && !product.nameBn?.trim() && !product.descriptionBn?.trim();
+
   const sectionTabs = [
-    { id: 'description', label: t.pdp.overview },
-    { id: 'specs', label: t.pdp.specifications },
-    { id: 'delivery', label: t.pdp.deliveryReturns },
-    { id: 'returns', label: t.footer.returnPolicy },
+    { id: 'description', label: productLang === 'bn' ? 'বিবরণ' : 'Overview' },
+    { id: 'specs', label: productLang === 'bn' ? 'স্পেসিফিকেশন' : 'Specifications' },
+    { id: 'delivery', label: productLang === 'bn' ? 'ডেলিভারি' : 'Delivery' },
+    { id: 'returns', label: productLang === 'bn' ? 'রিটার্ন পলিসি' : 'Return Policy' },
   ] as const;
 
   return (
@@ -464,7 +475,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
         </button>
         <span>/</span>
         <span className="text-[#0F1111] font-semibold truncate max-w-[300px]">
-          {getLocalizedProductName(product, lang)}
+          {displayProductName}
         </span>
       </nav>
 
@@ -681,10 +692,16 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               <span className="text-xs text-[#565959]">
                 {product.brand} · SKU {product.sku}
               </span>
+              <ProductLangToggle value={productLang} onChange={setProductLang} className="ml-auto" />
             </div>
             <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-[#0F1111] leading-tight text-balance">
-              {getLocalizedProductName(product, lang)}
+              {displayProductName}
             </h1>
+            {bnTranslationMissing && (
+              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                এই পণ্যের বাংলা শিরোনাম/বিবরণ এখনো যুক্ত হয়নি — ইংরেজি তথ্য দেখানো হচ্ছে।
+              </p>
+            )}
             {(displayedReviewCount > 0 || displayedOrderCount > 0) && (
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                 {displayedReviewCount > 0 && (
@@ -740,18 +757,22 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">
-                {lang === 'bn' ? 'ক্যাশ অন ডেলিভারি সুবিধা' : 'Cash on Delivery Available'}
+                {productLang === 'bn' ? 'ক্যাশ অন ডেলিভারি সুবিধা' : 'Cash on Delivery Available'}
               </span>
               {inStock ? (
                 <span className="text-xs font-bold text-[#007600]">
-                  {t.product.inStock} ({product.stock})
+                  {productLang === 'bn' ? 'স্টকে আছে' : 'In Stock'} ({product.stock})
                 </span>
               ) : (
-                <span className="text-xs font-bold text-[#CC0C39]">{t.product.outOfStock}</span>
+                <span className="text-xs font-bold text-[#CC0C39]">
+                  {productLang === 'bn' ? 'স্টক শেষ' : 'Out of Stock'}
+                </span>
               )}
             </div>
             <p className="text-[11px] text-[#6B7280]">
-              {t.pdp.manualNote}
+              {productLang === 'bn'
+                ? 'অর্ডার নিশ্চিত করার আগে আমাদের টিম ফোন বা হোয়াটসঅ্যাপে যোগাযোগ করে।'
+                : 'Our team confirms every order promptly before dispatch via phone or WhatsApp.'}
             </p>
           </div>
 
@@ -761,10 +782,10 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold text-[#0F1111]">
                   {product.variants[0].type === 'size'
-                    ? lang === 'bn'
+                    ? productLang === 'bn'
                       ? 'সাইজ নির্বাচন করুন'
                       : 'Select Size'
-                    : lang === 'bn'
+                    : productLang === 'bn'
                     ? 'অপশন নির্বাচন করুন'
                     : 'Select Option'}
                   :{' '}
@@ -777,7 +798,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                     className="inline-flex items-center gap-1 text-xs font-bold text-[#0B5FD7] hover:underline cursor-pointer"
                   >
                     <Ruler className="w-3.5 h-3.5" />
-                    {lang === 'bn' ? 'সাইজ চার্ট' : 'Size Chart'}
+                    {productLang === 'bn' ? 'সাইজ চার্ট' : 'Size Chart'}
                   </button>
                 )}
               </div>
@@ -812,7 +833,9 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
 
           {/* Quantity Selector */}
           <div className="flex items-center gap-4">
-            <label className="text-xs font-bold text-[#0F1111]">{t.pdp.quantity}</label>
+            <label className="text-xs font-bold text-[#0F1111]">
+              {productLang === 'bn' ? 'পরিমাণ' : 'Quantity'}
+            </label>
             <div className="inline-flex items-center border border-[#D5D9D9] rounded-lg overflow-hidden h-9 bg-[#F0F2F2]">
               <button
                 type="button"
@@ -935,7 +958,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 className="h-12 px-5 rounded-xl btn-bm-gold disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:shadow-none text-sm font-extrabold flex items-center justify-center gap-2 transition-all btn-press cursor-pointer"
               >
                 <ShoppingCart className="w-4 h-4" />
-                <span>{t.product.addToCart}</span>
+                <span>{productLang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}</span>
               </button>
               <button
                 type="button"
@@ -943,7 +966,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 onClick={() => handleAddToCart(true)}
                 className="h-12 px-5 rounded-xl btn-bm-cobalt disabled:bg-[#E2E8F0] disabled:text-[#64748B] disabled:shadow-none text-sm font-extrabold transition-all btn-press cursor-pointer"
               >
-                {t.product.buyNow}
+                {productLang === 'bn' ? 'এখনই কিনুন' : 'Buy Now'}
               </button>
             </div>
 
@@ -957,14 +980,18 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
                 className="h-11 px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white text-[13px] font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
                 <SocialIcon id="whatsapp" className="w-4 h-4 shrink-0" />
-                <span>{t.pdp.askWhatsapp}</span>
+                <span>{productLang === 'bn' ? 'হোয়াটসঅ্যাপে জিজ্ঞাসা করুন' : 'Ask on WhatsApp'}</span>
               </a>
               <a
                 href={SITE_CONFIG.contact.phoneHref}
                 className="h-11 px-4 rounded-xl bg-[#232F3E] hover:bg-[#131921] text-white text-[13px] font-bold flex items-center justify-center gap-2 shadow-sm transition-all btn-press"
               >
                 <Phone className="w-4 h-4 shrink-0" />
-                <span>{lang === 'bn' ? `কল ${SITE_CONFIG.contact.phoneDisplay}` : `Call ${SITE_CONFIG.contact.phoneDisplay}`}</span>
+                <span>
+                  {productLang === 'bn'
+                    ? `কল ${SITE_CONFIG.contact.phoneDisplay}`
+                    : `Call ${SITE_CONFIG.contact.phoneDisplay}`}
+                </span>
               </a>
             </div>
 
@@ -1237,17 +1264,27 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
         <div className="p-6 lg:p-8 text-sm text-[#374151] leading-relaxed animate-fade-up" key={activeTab}>
           {activeTab === 'description' && (
             <div className="max-w-3xl space-y-4">
-              <p>{getLocalizedProductDescription(product, lang)}</p>
-              <div>
-                <h2 className="font-display text-base font-bold text-[#0F1111] mb-2">
-                  {lang === 'bn' ? 'প্রধান বৈশিষ্ট্য' : 'Key Highlights'}
-                </h2>
-                <ul className="list-disc pl-5 space-y-1.5">
-                  {product.features.map((feat) => (
-                    <li key={feat}>{feat}</li>
-                  ))}
-                </ul>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                  {productLang === 'bn'
+                    ? 'শুধুমাত্র এই পণ্যের বিবরণ বাংলায় দেখছেন'
+                    : 'Viewing this product in English'}
+                </span>
+                <ProductLangToggle value={productLang} onChange={setProductLang} />
               </div>
+              <p className="whitespace-pre-line">{displayProductDesc}</p>
+              {product.features.length > 0 && (
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#0F1111] mb-2">
+                    {productLang === 'bn' ? 'প্রধান বৈশিষ্ট্য' : 'Key Highlights'}
+                  </h2>
+                  <ul className="list-disc pl-5 space-y-1.5">
+                    {product.features.map((feat) => (
+                      <li key={feat}>{feat}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 
@@ -1399,7 +1436,7 @@ export const ProductDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
         >
           <div className="flex items-center justify-between text-white pb-3 gap-3">
             <span className="text-sm font-semibold truncate">
-              {product.name} ({activeImageIdx + 1}/{images.length})
+              {displayProductName} ({activeImageIdx + 1}/{images.length})
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button

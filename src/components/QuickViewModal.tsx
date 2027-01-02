@@ -3,6 +3,7 @@ import { Heart, Minus, Plus, ShoppingCart, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProductVisual } from './ProductVisual';
+import { ProductLangToggle } from './ProductLangToggle';
 import { openCartDrawer } from './CartDrawer';
 import { calculateDiscountPercent, formatBDT } from '../utils/commerce';
 import {
@@ -24,6 +25,11 @@ export const QuickViewModal: React.FC = () => {
   const [quantity, setQuantity] = useState(1);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [heartPop, setHeartPop] = useState(false);
+  const [productLang, setProductLang] = useState<'en' | 'bn'>(lang);
+
+  useEffect(() => {
+    setProductLang(lang);
+  }, [lang, quickViewProduct?.id]);
 
   useEffect(() => {
     if (quickViewProduct) {
@@ -52,8 +58,12 @@ export const QuickViewModal: React.FC = () => {
   const wished = isWishlisted(quickViewProduct.id);
   const activeImage = quickViewProduct.images[activeImgIdx] || quickViewProduct.images[0];
   const inStock = quickViewProduct.stock > 0;
-  const displayName = getLocalizedProductName(quickViewProduct, lang);
-  const displayDescription = getLocalizedProductDescription(quickViewProduct, lang);
+  const displayName = getLocalizedProductName(quickViewProduct, productLang);
+  const displayDescription = getLocalizedProductDescription(quickViewProduct, productLang);
+  const bnMissing =
+    productLang === 'bn' &&
+    !quickViewProduct.nameBn?.trim() &&
+    !quickViewProduct.descriptionBn?.trim();
 
   const handleToggleWishlist = () => {
     setHeartPop(false);
@@ -121,18 +131,30 @@ export const QuickViewModal: React.FC = () => {
         {/* Details & Purchase Controls */}
         <div className="p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div className="space-y-2.5">
-            <p className="text-xs text-[#565959] flex items-center gap-1.5 flex-wrap">
-              <span>{quickViewProduct.categoryName}</span>
-              <span aria-hidden="true">·</span>
-              <span className={inStock ? 'text-[#007600] font-semibold' : 'text-[#CC0C39] font-semibold'}>
-                {inStock
-                  ? `${quickViewProduct.stock} ${t.quickView.inStockCount}`
-                  : t.quickView.outOfStock}
-              </span>
-            </p>
+            <div className="flex items-center justify-between gap-2 pr-8 flex-wrap">
+              <p className="text-xs text-[#565959] flex items-center gap-1.5 flex-wrap">
+                <span>{quickViewProduct.categoryName}</span>
+                <span aria-hidden="true">·</span>
+                <span className={inStock ? 'text-[#007600] font-semibold' : 'text-[#CC0C39] font-semibold'}>
+                  {inStock
+                    ? productLang === 'bn'
+                      ? `${quickViewProduct.stock}টি স্টকে আছে`
+                      : `${quickViewProduct.stock} in stock`
+                    : productLang === 'bn'
+                    ? 'স্টক শেষ'
+                    : 'Out of stock'}
+                </span>
+              </p>
+              <ProductLangToggle value={productLang} onChange={setProductLang} />
+            </div>
             <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0F1111] leading-snug pr-6">
               {displayName}
             </h2>
+            {bnMissing && (
+              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                এই পণ্যের বাংলা বিবরণ এখনো যুক্ত করা হয়নি — ইংরেজি তথ্য দেখানো হচ্ছে।
+              </p>
+            )}
             <div className="flex items-baseline gap-2.5 flex-wrap">
               <span className="text-2xl font-extrabold text-[#B12704] tabular-nums">
                 {formatBDT(quickViewProduct.sellingPrice)}
@@ -149,7 +171,9 @@ export const QuickViewModal: React.FC = () => {
 
             {quickViewProduct.variants.length > 0 && (
               <div className="pt-1">
-                <p className="text-xs font-bold text-[#0F1111] mb-1.5">{t.quickView.selectOption}</p>
+                <p className="text-xs font-bold text-[#0F1111] mb-1.5">
+                  {productLang === 'bn' ? 'অপশন নির্বাচন করুন' : 'Select Option'}
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {quickViewProduct.variants.map((v) => (
                     <button
@@ -172,7 +196,7 @@ export const QuickViewModal: React.FC = () => {
             {inStock && (
               <div className="pt-1 flex items-center gap-3">
                 <span className="text-xs font-bold text-[#0F1111]">
-                  {lang === 'bn' ? 'পরিমাণ' : 'Qty'}
+                  {productLang === 'bn' ? 'পরিমাণ' : 'Qty'}
                 </span>
                 <div className="inline-flex items-center border border-[#D5D9D9] rounded-lg h-9 overflow-hidden bg-[#F0F2F2]">
                   <button
@@ -227,7 +251,7 @@ export const QuickViewModal: React.FC = () => {
                 className="flex-1 h-11 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] disabled:bg-[#D5D9D9] text-[#0F1111] text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all btn-press cursor-pointer"
               >
                 <ShoppingCart className="w-4 h-4" />
-                <span>{t.product.addToCart}</span>
+                <span>{productLang === 'bn' ? 'কার্টে যোগ করুন' : 'Add to Cart'}</span>
               </button>
               <button
                 type="button"
@@ -254,7 +278,7 @@ export const QuickViewModal: React.FC = () => {
               }}
               className="w-full h-10 rounded-full border border-[#D5D9D9] hover:border-[#131921] hover:bg-[#F3F4F6] text-[#0F1111] text-xs font-bold transition-colors btn-press cursor-pointer"
             >
-              {t.quickView.viewFullDetails}
+              {productLang === 'bn' ? 'সম্পূর্ণ বিবরণ দেখুন' : 'View Full Details'}
             </button>
           </div>
         </div>

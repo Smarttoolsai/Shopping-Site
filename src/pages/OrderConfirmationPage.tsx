@@ -205,7 +205,7 @@ export const OrderConfirmationPage: React.FC = () => {
           </button>
           <a
             href={buildWhatsAppUrl(
-              `Assalamualaikum, BazarMart BD! আমার অর্ডার কনফার্মেশন সম্পর্কে জানতে চাই। Order No: ${lastCreatedOrder.orderNumber}`
+              `হ্যালো, BazarMart BD! আমার অর্ডার কনফার্মেশন সম্পর্কে জানতে চাই। Order No: ${lastCreatedOrder.orderNumber}`
             )}
             target="_blank"
             rel="noopener noreferrer"
