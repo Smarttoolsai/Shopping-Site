@@ -66,6 +66,29 @@ const STORAGE_RECENT_VIEWED = 'bazarmart_recent_viewed_v1';
 const STORAGE_RECENT_SEARCHES = 'bazarmart_recent_searches_v1';
 const STORAGE_LOCATION = 'bazarmart_delivery_zone_v1';
 const STORAGE_COUPON = 'bazarmart_coupon_v1';
+const STORAGE_CATALOG_CACHE = 'bazarmart_catalog_cache_v1';
+const STORAGE_CATALOG_QUOTA_COOLDOWN = 'bazarmart_catalog_quota_until_v1';
+const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes — prevents redundant full-collection reads on reloads
+const CATALOG_QUOTA_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes backoff after daily quota exhaustion
+
+interface CachedCatalogSnapshot {
+  products: PublicProduct[];
+  categories: Category[];
+  coupons: CouponItem[];
+  blogPosts: BlogPost[];
+  settings: StoreSettings;
+  fetchedAt: number;
+}
+
+function isQuotaExceededError(err: unknown): boolean {
+  const raw =
+    err && typeof err === 'object' && 'message' in err
+      ? String((err as { message: unknown }).message)
+      : String(err || '');
+  return /quota limit exceeded|quota exceeded|resource[-_ ]exhausted|free daily .* read units/i.test(
+    raw
+  );
+}
 
 const DEFAULT_SETTINGS: StoreSettings = {
   storeName: 'BazarMart BD',
@@ -122,7 +145,7 @@ interface StoreContextValue {
   settings: StoreSettings;
   catalogLoading: boolean;
   catalogError: string | null;
-  refreshCatalog: () => Promise<void>;
+  refreshCatalog: (opts?: { force?: boolean }) => Promise<void>;
 
   cart: CartItem[];
   cartCount: number;
@@ -209,12 +232,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     search: window.location.search || '',
   }));
 
-  const [products, setProducts] = useState<PublicProduct[]>(() => mergeProductsWithBuiltInDigitals([]));
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [coupons, setCoupons] = useState<CouponItem[]>([]);
-  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(() => mergeBlogPostsWithBuiltIns([]));
-  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  const initialCatalogCache = useMemo<CachedCatalogSnapshot | null>(() => {
+    const cached = readStorage<CachedCatalogSnapshot | null>(STORAGE_CATALOG_CACHE, null);
+    if (!cached || typeof cached.fetchedAt !== 'number' || !Array.isArray(cached.products)) {
+      return null;
+    }
+    return cached;
+  }, []);
+
+  const [products, setProducts] = useState<PublicProduct[]>(() =>
+    mergeProductsWithBuiltInDigitals(initialCatalogCache?.products || [])
+  );
+  const [categories, setCategories] = useState<Category[]>(() =>
+    initialCatalogCache?.categories ? mergeCategoriesWithCatalog(initialCatalogCache.categories) : []
+  );
+  const [coupons, setCoupons] = useState<CouponItem[]>(() => initialCatalogCache?.coupons || []);
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(() =>
+    mergeBlogPostsWithBuiltIns(initialCatalogCache?.blogPosts || [])
+  );
+  const [settings, setSettings] = useState<StoreSettings>(() =>
+    initialCatalogCache?.settings
+      ? { ...DEFAULT_SETTINGS, ...initialCatalogCache.settings }
+      : DEFAULT_SETTINGS
+  );
+  const [catalogLoading, setCatalogLoading] = useState(() => !initialCatalogCache);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>(() => readStorage(STORAGE_CART, []));
@@ -284,8 +325,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
-  const refreshCatalog = useCallback(async () => {
-    setCatalogLoading(true);
+  const refreshCatalog = useCallback(async (opts?: { force?: boolean }) => {
+    const force = Boolean(opts?.force);
+    const now = Date.now();
+    const cached = readStorage<CachedCatalogSnapshot | null>(STORAGE_CATALOG_CACHE, null);
+    const hasUsableCache = Boolean(cached && Array.isArray(cached.products) && cached.products.length > 0);
+
+    if (!force && cached && typeof cached.fetchedAt === 'number') {
+      if (now - cached.fetchedAt < CATALOG_CACHE_TTL_MS) {
+        setCatalogLoading(false);
+        return;
+      }
+    }
+
+    if (!force) {
+      const quotaUntil = readStorage<number>(STORAGE_CATALOG_QUOTA_COOLDOWN, 0);
+      if (quotaUntil > now) {
+        setCatalogLoading(false);
+        if (!hasUsableCache) {
+          setCatalogError('QUOTA_EXCEEDED');
+        }
+        return;
+      }
+    }
+
+    if (!hasUsableCache) {
+      setCatalogLoading(true);
+    }
     setCatalogError(null);
     try {
       const [prods, cats, cfg, posts] = await Promise.all([
@@ -295,22 +361,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fetchPublicBlogPosts(),
       ]);
       const resolvedSettings = cfg ? { ...DEFAULT_SETTINGS, ...cfg } : DEFAULT_SETTINGS;
-      setProducts(mergeProductsWithBuiltInDigitals(prods));
-      setCategories(mergeCategoriesWithCatalog(cats));
+      const mergedProducts = mergeProductsWithBuiltInDigitals(prods);
+      const mergedCategories = mergeCategoriesWithCatalog(cats);
+      const mergedPosts = mergeBlogPostsWithBuiltIns(posts);
+      const cpns = resolvedSettings.showCouponsOnHomepage ? await fetchHomepageCoupons() : [];
+
+      setProducts(mergedProducts);
+      setCategories(mergedCategories);
       setSettings(resolvedSettings);
-      setBlogPosts(mergeBlogPostsWithBuiltIns(posts));
-      if (resolvedSettings.showCouponsOnHomepage) {
-        const cpns = await fetchHomepageCoupons();
-        setCoupons(cpns);
-      } else {
-        setCoupons([]);
+      setBlogPosts(mergedPosts);
+      setCoupons(cpns);
+
+      try {
+        const snapshot: CachedCatalogSnapshot = {
+          products: prods,
+          categories: cats,
+          coupons: cpns,
+          blogPosts: posts,
+          settings: resolvedSettings,
+          fetchedAt: Date.now(),
+        };
+        window.localStorage.setItem(STORAGE_CATALOG_CACHE, JSON.stringify(snapshot));
+        window.localStorage.removeItem(STORAGE_CATALOG_QUOTA_COOLDOWN);
+      } catch {
+        // ignore localStorage quota errors
       }
     } catch (err) {
-      const msg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : 'Failed to load catalog from Firestore.';
-      setCatalogError(msg);
+      const quotaHit = isQuotaExceededError(err);
+      if (quotaHit) {
+        try {
+          window.localStorage.setItem(
+            STORAGE_CATALOG_QUOTA_COOLDOWN,
+            JSON.stringify(Date.now() + CATALOG_QUOTA_COOLDOWN_MS)
+          );
+        } catch {
+          // ignore
+        }
+      }
+      // Keep stale cached catalog visible instead of dumping raw JSON errors on customers
+      if (!hasUsableCache) {
+        setCatalogError(quotaHit ? 'QUOTA_EXCEEDED' : 'CATALOG_LOAD_FAILED');
+      }
     } finally {
       setCatalogLoading(false);
     }

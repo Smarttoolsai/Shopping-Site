@@ -328,7 +328,7 @@ export const AdminDashboardPage: React.FC = () => {
   }, [isAdmin, loadAdminData]);
 
   const syncAll = useCallback(async () => {
-    await Promise.all([loadAdminData(), refreshCatalog()]);
+    await Promise.all([loadAdminData(), refreshCatalog({ force: true })]);
   }, [loadAdminData, refreshCatalog]);
 
   const adminMergedCategories = useMemo(

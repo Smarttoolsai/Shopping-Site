@@ -1316,12 +1316,20 @@ export const HomePage: React.FC = () => {
     <main className="pb-12">
       {catalogError && (
         <section className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-4">
-          <div className="bg-white border border-red-200 rounded-xl p-5 flex items-center justify-between gap-4">
-            <p className="text-sm text-red-700">{catalogError}</p>
+          <div className="bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-500/35 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm font-medium text-amber-900 dark:text-amber-200">
+              {catalogError === 'QUOTA_EXCEEDED'
+                ? lang === 'bn'
+                  ? 'এই মুহূর্তে পণ্যের লাইভ ক্যাটালগ সাময়িকভাবে ব্যস্ত আছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+                  : 'Live catalog is temporarily busy due to high traffic. Please try again shortly.'
+                : lang === 'bn'
+                ? 'পণ্য তালিকা লোড করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+                : 'Unable to refresh the catalog right now. Please try again.'}
+            </p>
             <button
               type="button"
-              onClick={() => void refreshCatalog()}
-              className="px-4 py-2 rounded-lg btn-bm-gold text-xs font-extrabold btn-press cursor-pointer"
+              onClick={() => void refreshCatalog({ force: true })}
+              className="px-4 py-2 rounded-lg btn-bm-gold text-xs font-extrabold btn-press cursor-pointer shrink-0"
             >
               {t.common.retry}
             </button>

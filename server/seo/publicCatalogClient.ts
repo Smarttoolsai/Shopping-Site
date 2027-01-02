@@ -33,7 +33,8 @@ import { mergeBlogPostsWithBuiltIns } from '../../src/config/builtInBlogPosts';
  * - Supports FIRESTORE_EMULATOR_HOST for isolated local emulator E2E testing.
  */
 
-const DEFAULT_CACHE_TTL_MS = 30_000;
+const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes — avoids exhausting Firestore free-tier daily read units
+const QUOTA_BACKOFF_MS = 5 * 60 * 1000;
 const DEFAULT_TIMEOUT_MS = 5_000;
 
 export interface PublicCatalogSnapshot {
@@ -478,9 +479,12 @@ interface CacheEntry {
 }
 
 const catalogCache = new Map<string, CacheEntry>();
+const inFlightLoads = new Map<string, Promise<PublicCatalogSnapshot>>();
+const quotaBackoffUntil = new Map<string, number>();
 
 export function invalidatePublicCatalogCache(): void {
   catalogCache.clear();
+  quotaBackoffUntil.clear();
 }
 
 export function getPublicCatalogCacheState(): { entries: number } {
@@ -506,117 +510,145 @@ export function createFirestorePublicCatalogLoader(options: {
         : DEFAULT_CACHE_TTL_MS;
     const cacheKey = `${target.emulatorHost || 'prod'}|${target.projectId}|${target.databaseId}`;
     const now = Date.now();
+    const cachedHit = catalogCache.get(cacheKey);
 
     if (!callOpts?.bypassCache && ttlMs > 0) {
-      const hit = catalogCache.get(cacheKey);
-      if (hit && hit.expiresAt > now) {
-        return hit.snapshot;
+      if (cachedHit && cachedHit.expiresAt > now) {
+        return cachedHit.snapshot;
       }
+      const backoff = quotaBackoffUntil.get(cacheKey) || 0;
+      if (backoff > now && cachedHit) {
+        return cachedHit.snapshot;
+      }
+    }
+
+    const existingFlight = inFlightLoads.get(cacheKey);
+    if (!callOpts?.bypassCache && existingFlight) {
+      return existingFlight;
     }
 
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-    // These exact equality/in filters satisfy both current firestore.rules AND
-    // hardened PROPOSED_commerce_batch01_firestore.rules without any admin creds.
-    const [prodRows, catRows, blogRows] = await Promise.all([
-      runPublicFirestoreQuery(
-        target,
-        {
-          from: [{ collectionId: 'products' }],
-          where: {
-            compositeFilter: {
-              op: 'AND',
-              filters: [
-                {
-                  fieldFilter: {
-                    field: { fieldPath: 'isArchived' },
-                    op: 'EQUAL',
-                    value: { booleanValue: false },
-                  },
-                },
-                {
-                  fieldFilter: {
-                    field: { fieldPath: 'status' },
-                    op: 'IN',
-                    value: {
-                      arrayValue: {
-                        values: [{ stringValue: 'active' }, { stringValue: 'out_of_stock' }],
+    const loadPromise = (async () => {
+      try {
+        // These exact equality/in filters satisfy both current firestore.rules AND
+        // hardened PROPOSED_commerce_batch01_firestore.rules without any admin creds.
+        const [prodRows, catRows, blogRows] = await Promise.all([
+          runPublicFirestoreQuery(
+            target,
+            {
+              from: [{ collectionId: 'products' }],
+              where: {
+                compositeFilter: {
+                  op: 'AND',
+                  filters: [
+                    {
+                      fieldFilter: {
+                        field: { fieldPath: 'isArchived' },
+                        op: 'EQUAL',
+                        value: { booleanValue: false },
                       },
                     },
-                  },
+                    {
+                      fieldFilter: {
+                        field: { fieldPath: 'status' },
+                        op: 'IN',
+                        value: {
+                          arrayValue: {
+                            values: [{ stringValue: 'active' }, { stringValue: 'out_of_stock' }],
+                          },
+                        },
+                      },
+                    },
+                  ],
                 },
-              ],
+              },
+              limit: 500,
             },
-          },
-          limit: 500,
-        },
-        timeoutMs
-      ),
-      runPublicFirestoreQuery(
-        target,
-        {
-          from: [{ collectionId: 'categories' }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'isArchived' },
-              op: 'EQUAL',
-              value: { booleanValue: false },
+            timeoutMs
+          ),
+          runPublicFirestoreQuery(
+            target,
+            {
+              from: [{ collectionId: 'categories' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'isArchived' },
+                  op: 'EQUAL',
+                  value: { booleanValue: false },
+                },
+              },
+              limit: 120,
             },
-          },
-          limit: 120,
-        },
-        timeoutMs
-      ),
-      runPublicFirestoreQuery(
-        target,
-        {
-          from: [{ collectionId: 'blogPosts' }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'published' },
-              op: 'EQUAL',
-              value: { booleanValue: true },
+            timeoutMs
+          ),
+          runPublicFirestoreQuery(
+            target,
+            {
+              from: [{ collectionId: 'blogPosts' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'published' },
+                  op: 'EQUAL',
+                  value: { booleanValue: true },
+                },
+              },
+              limit: 120,
             },
-          },
-          limit: 120,
-        },
-        timeoutMs
-      ),
-    ]);
+            timeoutMs
+          ),
+        ]);
 
-    const products = prodRows
-      .map((row) => sanitizePublicProduct(row.id, row.data))
-      .filter((p): p is PublicProduct => Boolean(p));
+        const products = prodRows
+          .map((row) => sanitizePublicProduct(row.id, row.data))
+          .filter((p): p is PublicProduct => Boolean(p));
 
-    const rawCategories = catRows
-      .map((row) => sanitizePublicCategory(row.id, row.data))
-      .filter((c): c is Category => Boolean(c));
-    const archivedSlugs = new Set(
-      catRows
-        .filter((row) => row.data.isArchived === true)
-        .map((row) => (typeof row.data.slug === 'string' ? row.data.slug.trim() : row.id))
-    );
-    const categories = mergeCategoriesWithCatalog(rawCategories).filter(
-      (cat) => !archivedSlugs.has(cat.slug)
-    );
+        const rawCategories = catRows
+          .map((row) => sanitizePublicCategory(row.id, row.data))
+          .filter((c): c is Category => Boolean(c));
+        const archivedSlugs = new Set(
+          catRows
+            .filter((row) => row.data.isArchived === true)
+            .map((row) => (typeof row.data.slug === 'string' ? row.data.slug.trim() : row.id))
+        );
+        const categories = mergeCategoriesWithCatalog(rawCategories).filter(
+          (cat) => !archivedSlugs.has(cat.slug)
+        );
 
-    const rawBlogPosts = blogRows
-      .map((row) => sanitizePublicBlogPost(row.id, row.data))
-      .filter((post): post is BlogPost => Boolean(post));
-    const blogPosts = mergeBlogPostsWithBuiltIns(rawBlogPosts);
+        const rawBlogPosts = blogRows
+          .map((row) => sanitizePublicBlogPost(row.id, row.data))
+          .filter((post): post is BlogPost => Boolean(post));
+        const blogPosts = mergeBlogPostsWithBuiltIns(rawBlogPosts);
 
-    const snapshot: PublicCatalogSnapshot = {
-      products,
-      categories,
-      blogPosts,
-      fetchedAt: now,
-      source: target.emulatorHost ? 'emulator-rest' : 'firestore-rest',
-    };
+        const snapshot: PublicCatalogSnapshot = {
+          products,
+          categories,
+          blogPosts,
+          fetchedAt: Date.now(),
+          source: target.emulatorHost ? 'emulator-rest' : 'firestore-rest',
+        };
 
-    if (ttlMs > 0) {
-      catalogCache.set(cacheKey, { snapshot, expiresAt: now + ttlMs });
-    }
-    return snapshot;
+        if (ttlMs > 0) {
+          catalogCache.set(cacheKey, { snapshot, expiresAt: Date.now() + ttlMs });
+        }
+        quotaBackoffUntil.delete(cacheKey);
+        return snapshot;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/429|quota|resource[-_ ]exhausted/i.test(msg)) {
+          quotaBackoffUntil.set(cacheKey, Date.now() + QUOTA_BACKOFF_MS);
+        }
+        if (cachedHit) {
+          return cachedHit.snapshot;
+        }
+        throw err;
+      } finally {
+        inFlightLoads.delete(cacheKey);
+      }
+    })();
+
+    inFlightLoads.set(cacheKey, loadPromise);
+    return loadPromise;
   };
 
   return {
